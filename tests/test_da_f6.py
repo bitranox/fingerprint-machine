@@ -42,6 +42,10 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.os_agnostic
 
+#: The PCI and storage trees name files with colons and use symbolic links, as sysfs does; Windows
+#: refuses a colon in a file name (WinError 123), so a test that writes one runs on POSIX only.
+_POSIX_TREE = pytest.mark.os_posix
+
 _SCSI = r"HKLM\HARDWARE\DEVICEMAP\Scsi"
 _ENUM_PCI = r"HKLM\SYSTEM\CurrentControlSet\Enum\PCI"
 _PVSCSI_MODEL = "VEN_15AD&DEV_07C0&SUBSYS_07C015AD&REV_02"
@@ -172,6 +176,7 @@ def _pci_device(pci: JsonObject, address: str) -> JsonObject:
     return next(_obj(d) for d in _list(pci["devices"]) if _obj(d)["address"] == address)
 
 
+@_POSIX_TREE
 def test_a_config_space_that_does_not_parse_is_recorded_and_names_no_pin(tmp_path: Path) -> None:
     root = _pci_tree(tmp_path)
     (root / "sys/bus/pci/devices/0000:00:15.0/config").write_bytes(bytes(10))
@@ -182,6 +187,7 @@ def test_a_config_space_that_does_not_parse_is_recorded_and_names_no_pin(tmp_pat
     assert _obj(_pci_device(pci, "0000:03:00.0")["interrupts"])["pin"] == "INTA"
 
 
+@_POSIX_TREE
 def test_a_slot_whose_address_cannot_be_read_names_no_device(tmp_path: Path) -> None:
     root = _pci_tree(tmp_path)
     answered = _obj(read_pci(_linux(root, linux_answers())))
@@ -193,6 +199,7 @@ def test_a_slot_whose_address_cannot_be_read_names_no_device(tmp_path: Path) -> 
     assert all(_obj(d)["slot"] is None for d in _list(refused["devices"]))
 
 
+@_POSIX_TREE
 def test_a_block_device_whose_link_cannot_be_read_hangs_on_no_controller(tmp_path: Path) -> None:
     answers = storage_net_answers(StorageFlavour.VMWARE)
     root = write_storage_net_tree(tmp_path, StorageFlavour.VMWARE)
@@ -208,6 +215,7 @@ def test_a_block_device_whose_link_cannot_be_read_hangs_on_no_controller(tmp_pat
     assert [_obj(c)["address"] for c in _list(refused["controllers"])] == ["0000:03:00.0"]
 
 
+@_POSIX_TREE
 def test_a_block_device_that_cannot_be_read_is_recorded_and_names_no_controller(tmp_path: Path) -> None:
     answers = storage_net_answers(StorageFlavour.KVM)
     root = write_storage_net_tree(tmp_path, StorageFlavour.KVM)
@@ -225,6 +233,7 @@ def test_a_block_device_that_cannot_be_read_is_recorded_and_names_no_controller(
     assert [_obj(c)["address"] for c in _list(refused["controllers"])] == ["0000:00:06.0", "0000:00:07.0"]
 
 
+@_POSIX_TREE
 def test_a_udev_database_that_cannot_be_listed_is_recorded_and_names_no_entry(tmp_path: Path) -> None:
     answers = storage_net_answers(StorageFlavour.VMWARE)
     root = write_storage_net_tree(tmp_path, StorageFlavour.VMWARE)
