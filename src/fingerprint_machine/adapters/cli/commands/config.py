@@ -515,6 +515,20 @@ def _report_deployment_result(
         safe_console.echo("Use --force to overwrite existing configuration files.")
 
 
+def _report_generated_examples(paths: list[Path]) -> None:
+    """Tell the user which example files were written, or that none were.
+
+    Args:
+        paths: The example files ``generate_examples`` wrote; empty when every one existed.
+    """
+    if paths:
+        safe_console.echo(f"\nGenerated {len(paths)} example file(s):")
+        for p in paths:
+            safe_console.echo(f"  {p}")
+    else:
+        safe_console.echo("\nNo files generated (all already exist). Use --force to overwrite.")
+
+
 @click.command("config-generate-examples", context_settings=CLICK_CONTEXT_SETTINGS)
 @option("--destination", type=click.Path(file_okay=False), required=True, help="Directory to write example files")
 @option("--force", is_flag=True, default=False, help="Overwrite existing files")
@@ -555,12 +569,9 @@ def cli_config_generate_examples(ctx: click.Context, destination: str, force: bo
                 app=__init__conf__.LAYEREDCONF_APP,
                 force=force,
             )
-            if paths:
-                safe_console.echo(f"\nGenerated {len(paths)} example file(s):")
-                for p in paths:
-                    safe_console.echo(f"  {p}")
-            else:
-                safe_console.echo("\nNo files generated (all already exist). Use --force to overwrite.")
+            # Inside the try on purpose: an error while reporting is handled like a failed
+            # generation, with the general error exit code.
+            _report_generated_examples(paths)
         except Exception as exc:
             logger.error("Failed to generate examples", extra={"error": str(exc)})
             safe_console.echo(f"\nError: {exc}", err=True)
