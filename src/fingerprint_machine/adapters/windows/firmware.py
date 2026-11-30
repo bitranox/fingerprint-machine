@@ -12,6 +12,7 @@ Contents:
     * :func:`firmware_table` - one firmware table.
     * :func:`firmware_table_ids` - the ids of every table a provider exposes.
     * :func:`firmware_type` - UEFI or BIOS.
+    * :func:`decode_firmware_type` - the word for one ``FIRMWARE_TYPE`` value.
     * :func:`tbs_device_info` - the raw TPM_DEVICE_INFO structure.
 """
 
@@ -20,18 +21,21 @@ from __future__ import annotations
 import ctypes
 import sys
 from types import MappingProxyType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
+from ...domain.efivars import FirmwareType
 from ...domain.machine_errors import SourceError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
 #: Provider signatures as GetSystemFirmwareTable takes them (the four characters, big-endian).
 RSMB = int.from_bytes(b"RSMB", "big")
 ACPI = int.from_bytes(b"ACPI", "big")
 
-_FIRMWARE_TYPES = MappingProxyType({1: "BIOS", 2: "UEFI"})
+# GetFirmwareType's FIRMWARE_TYPE values (FirmwareTypeBios, FirmwareTypeUefi); Unknown (0) and
+# Max (3) have no FirmwareType member and decode as unknown(<n>).
+_FIRMWARE_TYPES: Final[Mapping[int, FirmwareType]] = MappingProxyType({1: FirmwareType.BIOS, 2: FirmwareType.UEFI})
 # TPM_DEVICE_INFO is four u32 fields.
 _TBS_DEVICE_INFO_SIZE = 16
 _TBS_SUCCESS = 0
@@ -87,6 +91,17 @@ def firmware_table_ids(provider: int) -> list[int]:
     return list(dict.fromkeys(ids))
 
 
+def decode_firmware_type(value: int) -> str:
+    """Return the word for one ``FIRMWARE_TYPE`` value: ``"UEFI"``, ``"BIOS"`` or ``"unknown(<n>)"``.
+
+    Example:
+        >>> decode_firmware_type(2), decode_firmware_type(0)
+        ('UEFI', 'unknown(0)')
+    """
+    kind = _FIRMWARE_TYPES.get(value)
+    return kind.value if kind is not None else f"unknown({value})"
+
+
 def firmware_type() -> str:
     """Return ``"UEFI"``, ``"BIOS"`` or ``"unknown(<n>)"``.
 
@@ -99,7 +114,7 @@ def firmware_type() -> str:
     value = ctypes.c_uint(0)
     if not kernel32.GetFirmwareType(ctypes.byref(value)):
         raise SourceError(f"GetFirmwareType failed, Windows error {_last_error()}")
-    return _FIRMWARE_TYPES.get(value.value, f"unknown({value.value})")
+    return decode_firmware_type(value.value)
 
 
 def tbs_device_info() -> bytes:
@@ -121,4 +136,12 @@ def tbs_device_info() -> bytes:
     return buffer.raw
 
 
-__all__ = ["ACPI", "RSMB", "firmware_table", "firmware_table_ids", "firmware_type", "tbs_device_info"]
+__all__ = [
+    "ACPI",
+    "RSMB",
+    "decode_firmware_type",
+    "firmware_table",
+    "firmware_table_ids",
+    "firmware_type",
+    "tbs_device_info",
+]

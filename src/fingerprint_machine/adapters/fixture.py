@@ -30,6 +30,11 @@ The ``cpuid`` block uses the keys and register form of a reading's ``cpuid.raw``
 replays as a recording. A leaf it lacks answers four zero registers, as a CPU answers a leaf it
 does not implement; one recorded as ``{"error": "..."}`` raises :class:`SourceError`.
 
+The ``firmware``, ``system`` and ``cim_methods`` blocks have a fixed shape and are parsed into
+typed records when the sources are built. A wrong-typed entry in them is one the document lacks
+(:class:`SourceError` when it is asked for), hex is decoded when it is asked for, and a method
+entry that no call can match (its ``where`` not text, its ``arguments`` not an object) is dropped.
+
 A recorded Linux machine is a directory that mirrors ``/`` (``sys/``, ``proc/``, ``etc/``,
 ``run/``) plus a document for what is not a file::
 
@@ -59,10 +64,14 @@ Contents:
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, cast
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Annotated, cast
+
+from pydantic import BaseModel, Field, PlainValidator, StrictStr, ValidationError
 
 from ..domain.cim_method import CimMethodAnswer
 from ..domain.cpuid import CpuidQuery, CpuidRegs
+from ..domain.json_types import JsonObject, JsonValue
 from ..domain.machine_errors import MissingKeyError, NotAReadingError, SourceError
 from ..domain.numa import NumaNode
 from ..domain.smbios import RawSmbios
@@ -76,7 +85,6 @@ if TYPE_CHECKING:
     from ..application.machine_ports import NetlinkDump, RegistryData
     from ..domain.cim_method import CimArgument
     from ..domain.devprops import DeviceProperty
-    from ..domain.json_types import JsonObject, JsonValue
 
 # What a TPM answers NV_ReadPublic of an index it does not define: TPM_RC_HANDLE on handle 1.
 _TPM_RC_UNDEFINED_INDEX = 0x18B
@@ -107,11 +115,171 @@ def _register(regs: JsonObject, name: str) -> int:
     raise SourceError(f"cpuid register {name}: not recorded")
 
 
-def _numa_node(node: JsonObject) -> NumaNode:
-    number, group, mask = node.get("node"), node.get("group"), node.get("mask")
-    if not isinstance(number, int) or not isinstance(group, int) or not isinstance(mask, str):
-        raise SourceError(f"system.numa_nodes: {node} is not a recorded node")
-    return NumaNode(node=number, group=group, mask=int(mask, 16))
+@dataclass(frozen=True, slots=True)
+class _Refusal:
+    """A recorded entry that answers ``SourceError(message)`` when it is asked for.
+
+    The block is parsed when the sources are built, but a malformed entry fails only when a
+    caller asks for it, as it did before: one bad entry must not stop the rest of the reading.
+    """
+
+    message: str
+
+
+def _text_or_none(value: JsonValue) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _texts_or_none(value: JsonValue) -> tuple[str, ...] | None:
+    if not isinstance(value, list):
+        return None
+    return tuple(item for item in value if isinstance(item, str))
+
+
+def _flag_or_none(value: JsonValue) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
+def _as_text(value: JsonValue) -> str:
+    return str(value)
+
+
+def _exact_int(value: JsonValue) -> int:
+    # isinstance, not Pydantic's int: a JSON bool stays the bool it always was, and "1" or 1.0 is
+    # refused rather than coerced.
+    if isinstance(value, int):
+        return value
+    msg = "not an integer"
+    raise ValueError(msg)
+
+
+def _optional_int(value: JsonValue) -> int | None:
+    return None if value is None else _exact_int(value)
+
+
+def _json_object(value: JsonValue) -> JsonObject:
+    if isinstance(value, dict):
+        return value
+    msg = "not an object"
+    raise ValueError(msg)
+
+
+def _call_arguments(value: JsonValue) -> JsonObject:
+    # A falsy recorded value (null, [], "", 0) means "no arguments", as it always has.
+    return _json_object(value) if value else {}
+
+
+type _RecordedText = Annotated[str | None, PlainValidator(_text_or_none)]
+
+
+class _RecordedNode(BaseModel, frozen=True, extra="ignore"):
+    """One ``system.numa_nodes`` entry as written: the mask stays hex text until it is asked for."""
+
+    node: Annotated[int, PlainValidator(_exact_int)]
+    group: Annotated[int, PlainValidator(_exact_int)]
+    mask: StrictStr
+
+
+def _numa_outcome(item: JsonValue) -> _RecordedNode | _Refusal:
+    if not isinstance(item, dict):
+        return _Refusal("system.numa_nodes: not recorded")
+    try:
+        return _RecordedNode.model_validate(item)
+    except ValidationError:
+        return _Refusal(f"system.numa_nodes: {item} is not a recorded node")
+
+
+def _numa_outcomes(value: JsonValue) -> tuple[_RecordedNode | _Refusal, ...] | None:
+    if not isinstance(value, list):
+        return None
+    return tuple(_numa_outcome(item) for item in value)
+
+
+class _RecordedFirmware(BaseModel, frozen=True, extra="ignore"):
+    """The ``firmware`` block; None stands for an entry the document lacks or holds wrong-typed."""
+
+    smbios_hex: _RecordedText = None
+    smbios_version: Annotated[str, PlainValidator(_as_text)] = "0.0"
+    acpi_hex: Annotated[tuple[str, ...] | None, PlainValidator(_texts_or_none)] = None
+    tbs_hex: _RecordedText = None
+    firmware_type: _RecordedText = None
+
+
+class _RecordedSystem(BaseModel, frozen=True, extra="ignore"):
+    """The ``system`` block; None stands for an entry the document lacks or holds wrong-typed."""
+
+    numa_nodes: Annotated[tuple[_RecordedNode | _Refusal, ...] | None, PlainValidator(_numa_outcomes)] = None
+    kernel_dma_protection: Annotated[bool | None, PlainValidator(_flag_or_none)] = None
+
+
+class _CallKey(BaseModel, frozen=True, extra="ignore"):
+    """Which call one ``cim_methods`` entry answers."""
+
+    where: StrictStr | None = None
+    arguments: Annotated[JsonObject, PlainValidator(_call_arguments)] = Field(default_factory=dict[str, JsonValue])
+
+
+class _CallAnswer(BaseModel, frozen=True, extra="ignore"):
+    """What one ``cim_methods`` entry answers."""
+
+    instance_path: StrictStr
+    return_value: Annotated[int | None, PlainValidator(_optional_int)] = None
+    out: Annotated[JsonObject, PlainValidator(_json_object)] = Field(default_factory=dict[str, JsonValue])
+
+
+@dataclass(frozen=True, slots=True)
+class _RecordedCall:
+    """One ``cim_methods`` entry a call can match, with its answer or the refusal it raises."""
+
+    where: str | None
+    arguments: JsonObject
+    outcome: CimMethodAnswer | _Refusal
+
+
+def _call_outcome(key: str, entry: JsonObject) -> CimMethodAnswer | _Refusal:
+    try:
+        answer = _CallAnswer.model_validate(entry)
+    except ValidationError as exc:
+        failed = {error["loc"][0] for error in exc.errors() if error["loc"]}
+        # The path and return value were always checked before the out-parameters.
+        if failed & {"instance_path", "return_value"}:
+            return _Refusal(f"{key}: {entry} is not a recorded method answer")
+        return _Refusal(f"{key}: not recorded")
+    return CimMethodAnswer(instance_path=answer.instance_path, return_value=answer.return_value, out=answer.out)
+
+
+def _recorded_call(key: str, entry: JsonValue) -> _RecordedCall | None:
+    """One entry as a record, or None for one no call can match (it never answered nor failed)."""
+    if not isinstance(entry, dict):
+        return None
+    try:
+        call = _CallKey.model_validate(entry)
+    except ValidationError:
+        return None
+    return _RecordedCall(where=call.where, arguments=call.arguments, outcome=_call_outcome(key, entry))
+
+
+def _recorded_calls(key: str, entries: JsonValue) -> tuple[_RecordedCall, ...] | None:
+    if not isinstance(entries, list):
+        return None
+    return tuple(call for entry in entries if (call := _recorded_call(key, entry)) is not None)
+
+
+def _answered[T](outcome: T | _Refusal) -> T:
+    if isinstance(outcome, _Refusal):
+        raise SourceError(outcome.message)
+    return outcome
+
+
+def _numa_node(outcome: _RecordedNode | _Refusal) -> NumaNode:
+    node = _answered(outcome)
+    return NumaNode(node=node.node, group=node.group, mask=int(node.mask, 16))
+
+
+def _firmware_hex(name: str, text: str | None) -> bytes:
+    if text is None:
+        raise SourceError(f"firmware.{name}: not recorded")
+    return bytes.fromhex(text)
 
 
 def _recorded_cpuid(recorded: JsonObject, leaf: int, subleaf: int) -> CpuidRegs:
@@ -125,28 +293,17 @@ def _recorded_cpuid(recorded: JsonObject, leaf: int, subleaf: int) -> CpuidRegs:
     return CpuidRegs(*(_register(regs, r) for r in ("eax", "ebx", "ecx", "edx")))
 
 
-def _method_answer(entry: JsonObject, where: str) -> CimMethodAnswer:
-    path, value = entry.get("instance_path"), entry.get("return_value")
-    if not isinstance(path, str) or not (value is None or isinstance(value, int)):
-        raise SourceError(f"{where}: {entry} is not a recorded method answer")
-    return CimMethodAnswer(instance_path=path, return_value=value, out=_obj(entry.get("out", {}), where))
-
-
-def _same_call(entry: JsonObject, where: str | None, arguments: Mapping[str, CimArgument] | None) -> bool:
-    recorded = entry.get("arguments") or {}
-    return entry.get("where") == where and recorded == dict(arguments or {})
-
-
 class FixtureSources:
     """Both sources of one recorded machine."""
 
     def __init__(self, document: JsonObject) -> None:
         """Hold ``document`` (see the module docstring for its shape)."""
         self._cim = _obj(document.get("cim", {}), "cim")
-        self._methods = _obj(document.get("cim_methods", {}), "cim_methods")
-        self._firmware = _obj(document.get("firmware", {}), "firmware")
+        methods = _obj(document.get("cim_methods", {}), "cim_methods")
+        self._methods = {key: _recorded_calls(key, entries) for key, entries in methods.items()}
+        self._firmware = _RecordedFirmware.model_validate(_obj(document.get("firmware", {}), "firmware"))
         self._cpuid = _obj(document.get("cpuid", {}), "cpuid")
-        self._system = _obj(document.get("system", {}), "system")
+        self._system = _RecordedSystem.model_validate(_obj(document.get("system", {}), "system"))
         registry = _obj(document.get("registry", {}), "registry")
         self._keys = {path.casefold(): _obj(entry, path) for path, entry in registry.items()}
         properties = _obj(document.get("device_properties", {}), "device_properties")
@@ -173,37 +330,32 @@ class FixtureSources:
     ) -> list[CimMethodAnswer]:
         """Return the recorded answers of ``namespace:class_name.method_name`` for this call."""
         key = f"{namespace}:{class_name}.{method_name}"
-        entries = self._methods.get(key)
-        if not isinstance(entries, list):
+        calls = self._methods.get(key)
+        if calls is None:
             raise SourceError(f"{key}: not recorded")
-        recorded = [e for e in entries if isinstance(e, dict)]
-        return [_method_answer(e, key) for e in recorded if _same_call(e, where, arguments)]
-
-    def _hex(self, name: str) -> bytes:
-        text = self._firmware.get(name)
-        if not isinstance(text, str):
-            raise SourceError(f"firmware.{name}: not recorded")
-        return bytes.fromhex(text)
+        asked = dict(arguments or {})
+        return [_answered(c.outcome) for c in calls if c.where == where and c.arguments == asked]
 
     def smbios_table(self) -> RawSmbios:
         """Return the recorded SMBIOS table and version."""
-        return RawSmbios(table=self._hex("smbios_hex"), version=str(self._firmware.get("smbios_version", "0.0")))
+        table = _firmware_hex("smbios_hex", self._firmware.smbios_hex)
+        return RawSmbios(table=table, version=self._firmware.smbios_version)
 
     def acpi_tables(self) -> list[bytes]:
         """Return the recorded ACPI tables."""
-        tables = self._firmware.get("acpi_hex")
-        if not isinstance(tables, list):
+        tables = self._firmware.acpi_hex
+        if tables is None:
             raise SourceError("firmware.acpi_hex: not recorded")
-        return [bytes.fromhex(t) for t in tables if isinstance(t, str)]
+        return [bytes.fromhex(t) for t in tables]
 
     def tbs_device_info(self) -> bytes:
         """Return the recorded TPM_DEVICE_INFO."""
-        return self._hex("tbs_hex")
+        return _firmware_hex("tbs_hex", self._firmware.tbs_hex)
 
     def firmware_type(self) -> str:
         """Return the recorded firmware type."""
-        value = self._firmware.get("firmware_type")
-        if not isinstance(value, str):
+        value = self._firmware.firmware_type
+        if value is None:
             raise SourceError("firmware.firmware_type: not recorded")
         return value
 
@@ -216,15 +368,15 @@ class FixtureSources:
 
     def numa_nodes(self) -> list[NumaNode]:
         """Return the recorded NUMA nodes."""
-        nodes = self._system.get("numa_nodes")
-        if not isinstance(nodes, list):
+        nodes = self._system.numa_nodes
+        if nodes is None:
             raise SourceError("system.numa_nodes: not recorded")
-        return [_numa_node(_obj(n, "system.numa_nodes")) for n in nodes]
+        return [_numa_node(n) for n in nodes]
 
     def kernel_dma_protection(self) -> bool:
         """Return the recorded Kernel DMA Protection state."""
-        value = self._system.get("kernel_dma_protection")
-        if not isinstance(value, bool):
+        value = self._system.kernel_dma_protection
+        if value is None:
             raise SourceError("system.kernel_dma_protection: not recorded")
         return value
 
