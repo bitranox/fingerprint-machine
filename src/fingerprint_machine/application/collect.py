@@ -19,7 +19,8 @@ Contents:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 from ..domain.enums import MachineOs
 from ..domain.identity import (
@@ -35,7 +36,7 @@ from ..domain.smbios import decode_smbios
 from ..domain.summary import summarize
 from .collect_cpuid import read_cpuid
 from .collect_linux import LINUX_SECTIONS, read_linux_section
-from .guard import guarded
+from .guard import Answer, ask, guarded
 from .machine_ports import WindowsSources
 from .sections import Section
 from .windows_hardware import read_cpus, read_displays, read_numa, read_scsi_map
@@ -133,16 +134,6 @@ def _category_rows(src: WindowsSources, class_name: str) -> list[JsonObject]:
     return src.platform.cim(class_name, namespace=namespace)
 
 
-def _category_json(src: WindowsSources, class_name: str) -> JsonValue:
-    rows: list[JsonValue] = list(_category_rows(src, class_name))
-    return rows
-
-
-def _class_keys_json(src: WindowsSources) -> JsonValue:
-    keys: JsonObject = dict(_class_keys(src))
-    return keys
-
-
 def _subkeys_json(src: WindowsSources, key: str) -> JsonValue:
     names: list[JsonValue] = list(src.registry.subkeys(key))
     return names
@@ -154,23 +145,17 @@ def read_network(src: WindowsSources) -> JsonValue:
     categories: dict[str, Sequence[JsonObject]] = {}
     errors: JsonObject = {}
     for category, class_name in {**BY_NAME, **BY_INDEX}.items():
-        answer = guarded(lambda class_name=class_name: _category_json(src, class_name))
-        if isinstance(answer, list):
-            categories[category] = [r for r in answer if isinstance(r, dict)]
+        rows = ask(lambda class_name=class_name: _category_rows(src, class_name))
+        if isinstance(rows, Answer):
+            categories[category] = rows.value
         else:
-            errors[category] = answer
-    class_keys = guarded(lambda: _class_keys_json(src))
-    joined = join_adapters(adapters, categories, _as_class_keys(class_keys))
+            errors[category] = rows.as_json()
+    class_keys = ask(lambda: _class_keys(src))
+    joined = join_adapters(adapters, categories, class_keys.value if isinstance(class_keys, Answer) else {})
     joined["errors"] = errors
-    if not isinstance(class_keys, dict) or "error" in class_keys:
-        joined["class_keys_error"] = class_keys
+    if not isinstance(class_keys, Answer):
+        joined["class_keys_error"] = class_keys.as_json()
     return joined
-
-
-def _as_class_keys(value: JsonValue) -> dict[str, JsonObject]:
-    if not isinstance(value, dict) or "error" in value:
-        return {}
-    return {k: v for k, v in value.items() if isinstance(v, dict)}
 
 
 def _instances(src: WindowsSources) -> Iterable[str]:
@@ -248,82 +233,86 @@ def _current_version(src: WindowsSources) -> JsonValue:
 # --------------------------------------------------------------------------------------------
 
 #: Sections whose questions are independent: one guarded answer per item.
-ITEM_SECTIONS: Mapping[Section, Mapping[str, Reader]] = {
-    Section.ACPI: {"tables": _acpi_headers, "msdm": _msdm, "registry": _acpi_registry},
-    Section.PLATFORM: {
-        "bios": cim("Win32_BIOS"),
-        "computer_system": cim("Win32_ComputerSystem"),
-        "product": cim("Win32_ComputerSystemProduct"),
-        "baseboard": cim("Win32_BaseBoard"),
-        "enclosure": cim("Win32_SystemEnclosure"),
-        "registry_bios": reg(r"HKLM\HARDWARE\DESCRIPTION\System\BIOS"),
-        "registry_system": reg(r"HKLM\HARDWARE\DESCRIPTION\System"),
-    },
-    Section.CPU: {
-        "wmi": cim("Win32_Processor"),
-        "caches": cim("Win32_CacheMemory"),
-        "cpus": read_cpus,
-    },
-    Section.MEMORY: {
-        "modules": cim("Win32_PhysicalMemory"),
-        "arrays": cim("Win32_PhysicalMemoryArray"),
-        "totals": _memory_totals,
-        "page_files": cim("Win32_PageFileUsage"),
-        "page_file_settings": cim("Win32_PageFileSetting"),
-        "numa": read_numa,
-    },
-    Section.DISKS: {
-        "wmi": cim("Win32_DiskDrive"),
-        "storage": cim("MSFT_Disk", _STORAGE),
-        "physical": cim("MSFT_PhysicalDisk", _STORAGE),
-        "partitions": cim("MSFT_Partition", _STORAGE),
-        "volumes": cim("Win32_Volume"),
-        "initiator_ports": cim("MSFT_InitiatorPort", _STORAGE),
-        "scsi": read_scsi_map,
-    },
-    Section.HARDWARE: {
-        "scsi_controllers": cim("Win32_SCSIController"),
-        "ide_controllers": cim("Win32_IDEController"),
-        "usb_controllers": cim("Win32_USBController"),
-        "cdrom": cim("Win32_CDROMDrive"),
-        "keyboards": cim("Win32_Keyboard"),
-        "pointing": cim("Win32_PointingDevice"),
-        "sound": cim("Win32_SoundDevice"),
-        "monitors": cim("Win32_DesktopMonitor"),
-        "monitor_ids": cim("WmiMonitorID", _WMI),
-        "serial_ports": cim("Win32_SerialPort"),
-        "video": cim("Win32_VideoController"),
-    },
-    Section.WINDOWS: {
-        "operating_system": cim("Win32_OperatingSystem"),
-        "current_version": _current_version,
-        "machine_guid": reg_value(r"HKLM\SOFTWARE\Microsoft\Cryptography", "MachineGuid"),
-        "device_id": reg_value(r"HKLM\SOFTWARE\Microsoft\SQMClient", "MachineId"),
-        "sus_client_id": reg_value(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate", "SusClientId"),
-        "machine_sid": _local_sids,
-        "computer_name": reg(r"HKLM\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName"),
-        "tcpip": reg(r"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters"),
-        "time_zone": cim("Win32_TimeZone"),
-        "licensing_service": cim("SoftwareLicensingService"),
-        "licensing_products": cim(
-            "SoftwareLicensingProduct",
-            where=f"ApplicationID = '{_WINDOWS_PRODUCT}' AND PartialProductKey IS NOT NULL",
-        ),
-        "hotfixes": cim("Win32_QuickFixEngineering"),
-        "cloud_join": _cloud_join,
-    },
-    Section.SECURITY: SECURITY_READERS,
-    Section.SERVICES: {"all": cim("Win32_Service")},
-}
+ITEM_SECTIONS: Final[Mapping[Section, Mapping[str, Reader]]] = MappingProxyType(
+    {
+        Section.ACPI: {"tables": _acpi_headers, "msdm": _msdm, "registry": _acpi_registry},
+        Section.PLATFORM: {
+            "bios": cim("Win32_BIOS"),
+            "computer_system": cim("Win32_ComputerSystem"),
+            "product": cim("Win32_ComputerSystemProduct"),
+            "baseboard": cim("Win32_BaseBoard"),
+            "enclosure": cim("Win32_SystemEnclosure"),
+            "registry_bios": reg(r"HKLM\HARDWARE\DESCRIPTION\System\BIOS"),
+            "registry_system": reg(r"HKLM\HARDWARE\DESCRIPTION\System"),
+        },
+        Section.CPU: {
+            "wmi": cim("Win32_Processor"),
+            "caches": cim("Win32_CacheMemory"),
+            "cpus": read_cpus,
+        },
+        Section.MEMORY: {
+            "modules": cim("Win32_PhysicalMemory"),
+            "arrays": cim("Win32_PhysicalMemoryArray"),
+            "totals": _memory_totals,
+            "page_files": cim("Win32_PageFileUsage"),
+            "page_file_settings": cim("Win32_PageFileSetting"),
+            "numa": read_numa,
+        },
+        Section.DISKS: {
+            "wmi": cim("Win32_DiskDrive"),
+            "storage": cim("MSFT_Disk", _STORAGE),
+            "physical": cim("MSFT_PhysicalDisk", _STORAGE),
+            "partitions": cim("MSFT_Partition", _STORAGE),
+            "volumes": cim("Win32_Volume"),
+            "initiator_ports": cim("MSFT_InitiatorPort", _STORAGE),
+            "scsi": read_scsi_map,
+        },
+        Section.HARDWARE: {
+            "scsi_controllers": cim("Win32_SCSIController"),
+            "ide_controllers": cim("Win32_IDEController"),
+            "usb_controllers": cim("Win32_USBController"),
+            "cdrom": cim("Win32_CDROMDrive"),
+            "keyboards": cim("Win32_Keyboard"),
+            "pointing": cim("Win32_PointingDevice"),
+            "sound": cim("Win32_SoundDevice"),
+            "monitors": cim("Win32_DesktopMonitor"),
+            "monitor_ids": cim("WmiMonitorID", _WMI),
+            "serial_ports": cim("Win32_SerialPort"),
+            "video": cim("Win32_VideoController"),
+        },
+        Section.WINDOWS: {
+            "operating_system": cim("Win32_OperatingSystem"),
+            "current_version": _current_version,
+            "machine_guid": reg_value(r"HKLM\SOFTWARE\Microsoft\Cryptography", "MachineGuid"),
+            "device_id": reg_value(r"HKLM\SOFTWARE\Microsoft\SQMClient", "MachineId"),
+            "sus_client_id": reg_value(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate", "SusClientId"),
+            "machine_sid": _local_sids,
+            "computer_name": reg(r"HKLM\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName"),
+            "tcpip": reg(r"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters"),
+            "time_zone": cim("Win32_TimeZone"),
+            "licensing_service": cim("SoftwareLicensingService"),
+            "licensing_products": cim(
+                "SoftwareLicensingProduct",
+                where=f"ApplicationID = '{_WINDOWS_PRODUCT}' AND PartialProductKey IS NOT NULL",
+            ),
+            "hotfixes": cim("Win32_QuickFixEngineering"),
+            "cloud_join": _cloud_join,
+        },
+        Section.SECURITY: SECURITY_READERS,
+        Section.SERVICES: {"all": cim("Win32_Service")},
+    }
+)
 
 #: Sections read as one piece (their questions depend on each other).
-WHOLE_SECTIONS: Mapping[Section, Reader] = {
-    Section.CPUID: read_cpuid,
-    Section.SMBIOS: read_smbios,
-    Section.NETWORK: read_network,
-    Section.DEVICES: read_devices,
-    Section.PCI: read_windows_pci,
-}
+WHOLE_SECTIONS: Final[Mapping[Section, Reader]] = MappingProxyType(
+    {
+        Section.CPUID: read_cpuid,
+        Section.SMBIOS: read_smbios,
+        Section.NETWORK: read_network,
+        Section.DEVICES: read_devices,
+        Section.PCI: read_windows_pci,
+    }
+)
 
 
 def read_section(src: WindowsSources, section: Section) -> JsonValue:

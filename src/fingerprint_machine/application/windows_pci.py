@@ -45,7 +45,7 @@ from ..domain.windows_pci import (
     pci_location_from_address,
     unique_id_serial,
 )
-from .guard import ANSWER_ERRORS, guarded
+from .guard import Answer, ask, guarded
 from .windows_values import optional_values, values
 
 if TYPE_CHECKING:
@@ -161,10 +161,10 @@ class _Links(NamedTuple):
 
 
 def _index(build: Callable[[], dict[str, list[WmiReference]]]) -> _Links:
-    try:
-        return _Links(by_device=build(), error=None)
-    except ANSWER_ERRORS as exc:
-        return _Links(by_device={}, error={"error": f"{type(exc).__name__}: {exc}"})
+    found = ask(build)
+    if isinstance(found, Answer):
+        return _Links(by_device=found.value, error=None)
+    return _Links(by_device={}, error=found.as_json())
 
 
 class _Tables:
@@ -213,15 +213,16 @@ def _property(src: WindowsSources, instance_id: str, prop: DeviceProperty) -> Js
         return None
 
 
-def _properties(src: WindowsSources, instance_id: str) -> JsonObject:
-    return {p.value: guarded(lambda p=p: _property(src, instance_id, p)) for p in _WANTED}
+def _properties(src: WindowsSources, instance_id: str) -> Mapping[DeviceProperty, JsonValue]:
+    """Each wanted property, guarded, by the property; its ``.value`` names it only in the output."""
+    return {p: guarded(lambda p=p: _property(src, instance_id, p)) for p in _WANTED}
 
 
-def _location(registry: JsonObject, props: JsonObject) -> PciLocation | None:
-    bus, address = props.get("bus_number"), props.get("address")
+def _location(registry: JsonObject, props: Mapping[DeviceProperty, JsonValue]) -> PciLocation | None:
+    bus, address = props.get(DeviceProperty.BUS_NUMBER), props.get(DeviceProperty.ADDRESS)
     if isinstance(bus, int) and isinstance(address, int):
         return pci_location_from_address(bus=bus, address=address)
-    return pci_location(registry.get("LocationInformation")) or pci_location(props.get("location_info"))
+    return pci_location(registry.get("LocationInformation")) or pci_location(props.get(DeviceProperty.LOCATION_INFO))
 
 
 def _strings(value: JsonValue) -> list[str]:
@@ -250,7 +251,9 @@ def _irq_numbers(refs: list[WmiReference]) -> list[int]:
     return sorted(n for n in found if n is not None)
 
 
-def _interrupts(src: WindowsSources, instance_id: str, *, refs: list[WmiReference], props: JsonObject) -> JsonObject:
+def _interrupts(
+    src: WindowsSources, instance_id: str, *, refs: list[WmiReference], props: Mapping[DeviceProperty, JsonValue]
+) -> JsonObject:
     irqs = _irq_numbers(refs)
     line: list[JsonValue] = [n for n in irqs if n >= 0]
     message: list[JsonValue] = [n for n in irqs if n < 0]
@@ -259,8 +262,8 @@ def _interrupts(src: WindowsSources, instance_id: str, *, refs: list[WmiReferenc
         "irq": line,
         "msi_irqs": message,
         "msi": guarded(lambda: optional_values(src, msi_key)),
-        "interrupt_support": InterruptSupport.names(props.get(DeviceProperty.PCI_INTERRUPT_SUPPORT.value)),
-        "interrupt_message_maximum": props.get(DeviceProperty.PCI_INTERRUPT_MESSAGE_MAXIMUM.value),
+        "interrupt_support": InterruptSupport.names(props.get(DeviceProperty.PCI_INTERRUPT_SUPPORT)),
+        "interrupt_message_maximum": props.get(DeviceProperty.PCI_INTERRUPT_MESSAGE_MAXIMUM),
     }
 
 
@@ -298,20 +301,20 @@ def _device(src: WindowsSources, tables: _Tables, present: dict[str, JsonObject]
         "address": location.address if location is not None else None,
         "location": location.as_json() if location is not None else None,
         "location_information": registry.get("LocationInformation"),
-        "location_paths": props[DeviceProperty.LOCATION_PATHS.value],
-        "parent": props[DeviceProperty.PARENT.value],
+        "location_paths": props[DeviceProperty.LOCATION_PATHS],
+        "parent": props[DeviceProperty.PARENT],
         "bus": _bus(tables, instance_id),
         **_identity(registry, instance_id),
-        "link": {name: props.get(p.value) for name, p in _LINK},
-        "properties": {p.value: props.get(p.value) for p in _OTHER_PCI},
+        "link": {name: props.get(p) for name, p in _LINK},
+        "properties": {p.value: props.get(p) for p in _OTHER_PCI},
         "resources": _resources(tables, refs),
         "interrupts": _interrupts(src, instance_id, refs=refs, props=props),
     }
 
 
-def _present(src: WindowsSources) -> JsonValue:
+def _present(src: WindowsSources) -> dict[str, JsonObject]:
     """The PCI devices present now, by their instance id upper-cased."""
-    present: JsonObject = {}
+    present: dict[str, JsonObject] = {}
     for row in _rows(src, "Win32_PnPEntity"):
         device = str(row.get("DeviceID", "")).upper()
         if device.startswith("PCI\\"):
@@ -322,10 +325,8 @@ def _present(src: WindowsSources) -> JsonValue:
 def read_windows_pci(src: WindowsSources) -> JsonValue:
     """Read every PCI function one at a time, then the system's buses, IRQs and resource ranges."""
     tables = _Tables(src)
-    answer = guarded(lambda: _present(src))
-    refused = isinstance(answer, dict) and isinstance(answer.get("error"), str)
-    rows = answer if isinstance(answer, dict) and not refused else {}
-    present = {k: v for k, v in rows.items() if isinstance(v, dict)}
+    answer = ask(lambda: _present(src))
+    present = answer.value if isinstance(answer, Answer) else {}
     return {
         "devices": [guarded(lambda i=inst: _device(src, tables, present, i)) for inst in _instances(src)],
         "buses": guarded(lambda: _json_rows(src, "Win32_Bus")),
@@ -333,7 +334,7 @@ def read_windows_pci(src: WindowsSources) -> JsonValue:
         "ioports": tables.answers[ResourceClass.PORT],
         "iomem": tables.answers[ResourceClass.MEMORY],
         "dma": tables.answers[ResourceClass.DMA],
-        "present_error": answer if refused else None,
+        "present_error": None if isinstance(answer, Answer) else answer.as_json(),
         "join_errors": tables.join_errors(),
     }
 

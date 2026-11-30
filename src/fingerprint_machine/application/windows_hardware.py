@@ -20,7 +20,7 @@ Contents:
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from ..domain.edid import decode_edid
 from ..domain.machine_errors import MissingKeyError
@@ -92,23 +92,26 @@ def _unit(src: WindowsSources, key: str) -> JsonObject:
     }
 
 
-#: The SCSI map's levels: the name each is recorded under, and the prefix of its subkeys. A bus
-#: also lists its own adapter (``Initiator Id 7``), which is no target and is left out.
-_PORT, _BUS, _TARGET, _UNIT = (
-    ("port", "Scsi Port "),
-    ("bus", "Scsi Bus "),
-    ("target", "Target Id "),
-    ("lun", "Logical Unit Id "),
-)
+class _Level(NamedTuple):
+    """One level of the SCSI map: the name its number is recorded under, and its subkeys' prefix."""
+
+    recorded_as: str
+    prefix: str
 
 
-def _children(
-    src: WindowsSources, key: str, level: tuple[str, str], read: Callable[[str], JsonObject]
-) -> list[JsonValue]:
+#: The SCSI map's levels. A bus also lists its own adapter (``Initiator Id 7``), which is no
+#: target and is left out.
+_PORT = _Level(recorded_as="port", prefix="Scsi Port ")
+_BUS = _Level(recorded_as="bus", prefix="Scsi Bus ")
+_TARGET = _Level(recorded_as="target", prefix="Target Id ")
+_UNIT = _Level(recorded_as="lun", prefix="Logical Unit Id ")
+
+
+def _children(src: WindowsSources, key: str, level: _Level, read: Callable[[str], JsonObject]) -> list[JsonValue]:
     """Each subkey of ``key`` at ``level`` (``Target Id 0``, ...) as ``{name: N, **read(path)}``, guarded."""
     out: list[JsonValue] = []
-    name_of, prefix = level
-    for number, name in _numbered(optional_subkeys(src, key), prefix):
+    name_of = level.recorded_as
+    for number, name in _numbered(optional_subkeys(src, key), level.prefix):
         path = rf"{key}\{name}"
         answer = guarded(lambda path=path: read(path))
         out.append({name_of: number, **answer} if isinstance(answer, dict) else {name_of: number, "error": answer})

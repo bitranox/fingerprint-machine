@@ -25,13 +25,15 @@ from typing import TYPE_CHECKING
 from ..domain.identity import decode_acpi_header, msdm_product_key
 from ..domain.smbios import decode_smbios
 from ..domain.smbios_entry import decode_smbios_entry_point
-from .guard import guarded
+from .guard import Answer, ask, guarded
 from .linux_files import file_values, item_section, optional_dir
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from ..domain.json_types import JsonObject, JsonValue
+    from ..domain.smbios_entry import SmbiosEntryPoint
+    from .guard import Refusal
     from .machine_ports import LinuxSource, LinuxSources
 
 _DMI_TABLES = "/sys/firmware/dmi/tables"
@@ -75,15 +77,18 @@ def dmi_id_values(src: LinuxSource) -> JsonObject:
     return file_values(src, _DMI_ID, DMI_ID_FILES)
 
 
-def _entry_point(src: LinuxSource) -> JsonValue:
+def _entry_point(src: LinuxSource) -> SmbiosEntryPoint:
     raw = src.read_bytes(f"{_DMI_TABLES}/smbios_entry_point", max_bytes=_ENTRY_POINT_MAX)
-    return decode_smbios_entry_point(raw).as_json()
+    return decode_smbios_entry_point(raw)
 
 
-def _decoded_table(src: LinuxSource, entry: JsonValue) -> JsonValue:
-    version = entry.get("version") if isinstance(entry, dict) else None
+def _decoded_table(src: LinuxSource, version: str) -> JsonObject:
     table = src.read_bytes(f"{_DMI_TABLES}/DMI")
-    return decode_smbios(table, version if isinstance(version, str) else "unknown")
+    return decode_smbios(table, version)
+
+
+def _entry_json(entry: Answer[SmbiosEntryPoint] | Refusal) -> JsonValue:
+    return entry.value.as_json() if isinstance(entry, Answer) else entry.as_json()
 
 
 def read_linux_smbios(src: LinuxSources) -> JsonValue:
@@ -93,10 +98,12 @@ def read_linux_smbios(src: LinuxSources) -> JsonValue:
     error sits under ``table`` instead.
     """
     system = src.system
-    entry = guarded(lambda: _entry_point(system))
-    decoded = guarded(lambda: _decoded_table(system, entry))
-    body: JsonObject = decoded if isinstance(decoded, dict) and "error" not in decoded else {"table": decoded}
-    return {**body, "entry_point": entry, "dmi_id": dmi_id_values(system)}
+    entry = ask(lambda: _entry_point(system))
+    # Without an entry point the table still decodes; only its version is not known.
+    version = entry.value.version if isinstance(entry, Answer) else "unknown"
+    decoded = ask(lambda: _decoded_table(system, version))
+    body: JsonObject = decoded.value if isinstance(decoded, Answer) else {"table": decoded.as_json()}
+    return {**body, "entry_point": _entry_json(entry), "dmi_id": dmi_id_values(system)}
 
 
 def _table_files(src: LinuxSource) -> Iterator[str]:

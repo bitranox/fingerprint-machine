@@ -11,7 +11,8 @@ Contents:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Final
 
 from ..domain.machine_errors import SourceError
 from .collect_cpuid import read_cpuid
@@ -35,20 +36,22 @@ if TYPE_CHECKING:
     from .machine_ports import LinuxSources
 
 #: The sections of a Linux reading, in document order, each read as one piece.
-LINUX_SECTIONS: Mapping[Section, Callable[[LinuxSources], JsonValue]] = {
-    Section.CPUID: read_cpuid,
-    Section.SMBIOS: read_linux_smbios,
-    Section.ACPI: read_linux_acpi,
-    Section.PLATFORM: read_linux_platform,
-    Section.CPU: read_linux_cpu,
-    Section.MEMORY: read_linux_memory,
-    Section.DISKS: read_linux_disks,
-    Section.NETWORK: read_linux_network,
-    Section.SECURITY: read_linux_security,
-    Section.SERVICES: read_linux_services,
-    Section.PCI: read_pci,
-    Section.DEVICES: read_devices,
-}
+LINUX_SECTIONS: Final[Mapping[Section, Callable[[LinuxSources], JsonValue]]] = MappingProxyType(
+    {
+        Section.CPUID: read_cpuid,
+        Section.SMBIOS: read_linux_smbios,
+        Section.ACPI: read_linux_acpi,
+        Section.PLATFORM: read_linux_platform,
+        Section.CPU: read_linux_cpu,
+        Section.MEMORY: read_linux_memory,
+        Section.DISKS: read_linux_disks,
+        Section.NETWORK: read_linux_network,
+        Section.SECURITY: read_linux_security,
+        Section.SERVICES: read_linux_services,
+        Section.PCI: read_pci,
+        Section.DEVICES: read_devices,
+    }
+)
 
 
 def _not_read(section: Section) -> JsonValue:

@@ -12,13 +12,14 @@ reaches the reading, and neither does any recovery material (no method that reve
 and pwshpy refuses those anyway).
 
 Contents:
+    * :class:`CimCall` - one CIM method, by namespace, class and name.
     * :func:`bitlocker_volumes` - every encryptable volume with its method values.
     * :func:`tpm_with_methods` - the TPM with its method values.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from ..domain.cim_method import key_protector_name
 from ..domain.machine_errors import SourceError
@@ -47,6 +48,14 @@ _TPM_METHODS = (
 )
 
 
+class CimCall(NamedTuple):
+    """One CIM method: the namespace and class it belongs to, and its name."""
+
+    namespace: str
+    class_name: str
+    method: str
+
+
 def _only(answers: list[CimMethodAnswer], call: str) -> CimMethodAnswer:
     if len(answers) != 1:
         raise SourceError(f"{call}: {len(answers)} instances answered, expected one")
@@ -55,14 +64,15 @@ def _only(answers: list[CimMethodAnswer], call: str) -> CimMethodAnswer:
 
 def _ask(
     src: WindowsSources,
-    call: tuple[str, str, str],
+    call: CimCall,
     *,
     where: str | None,
     arguments: Mapping[str, CimArgument] | None = None,
 ) -> CimMethodAnswer:
-    namespace, class_name, method = call
-    answers = src.platform.cim_method(class_name, method, namespace=namespace, where=where, arguments=arguments)
-    return _only(answers, f"{class_name}.{method}")
+    answers = src.platform.cim_method(
+        call.class_name, call.method, namespace=call.namespace, where=where, arguments=arguments
+    )
+    return _only(answers, f"{call.class_name}.{call.method}")
 
 
 def _device_where(device_id: str) -> str:
@@ -78,7 +88,10 @@ def _device_where(device_id: str) -> str:
 
 def _protector_type(src: WindowsSources, where: str, protector_id: str) -> JsonValue:
     found = _ask(
-        src, (_BITLOCKER, _VOLUME, "GetKeyProtectorType"), where=where, arguments={"VolumeKeyProtectorID": protector_id}
+        src,
+        CimCall(_BITLOCKER, _VOLUME, "GetKeyProtectorType"),
+        where=where,
+        arguments={"VolumeKeyProtectorID": protector_id},
     )
     kind = found.out.get("KeyProtectorType")
     if found.return_value != 0 or not isinstance(kind, int):
@@ -87,7 +100,7 @@ def _protector_type(src: WindowsSources, where: str, protector_id: str) -> JsonV
 
 
 def _key_protector_types(src: WindowsSources, where: str) -> JsonValue:
-    found = _ask(src, (_BITLOCKER, _VOLUME, "GetKeyProtectors"), where=where)
+    found = _ask(src, CimCall(_BITLOCKER, _VOLUME, "GetKeyProtectors"), where=where)
     if found.return_value != 0:
         return {"return_value": found.return_value}
     ids = found.out.get("VolumeKeyProtectorID")
@@ -98,7 +111,7 @@ def _key_protector_types(src: WindowsSources, where: str) -> JsonValue:
 def _volume_methods(src: WindowsSources, device_id: str) -> JsonObject:
     where = _device_where(device_id)
     methods: JsonObject = {
-        name: guarded(lambda name=name: _ask(src, (_BITLOCKER, _VOLUME, name), where=where).as_json())
+        name: guarded(lambda name=name: _ask(src, CimCall(_BITLOCKER, _VOLUME, name), where=where).as_json())
         for name in _VOLUME_METHODS
     }
     methods["key_protector_types"] = guarded(lambda: _key_protector_types(src, where))
@@ -130,11 +143,11 @@ def tpm_with_methods(src: WindowsSources) -> JsonValue:
     out: list[JsonValue] = []
     for row in src.platform.cim(_TPM, namespace=_TPM_NAMESPACE):
         methods: JsonObject = {
-            name: guarded(lambda name=name: _ask(src, (_TPM_NAMESPACE, _TPM, name), where=None).as_json())
+            name: guarded(lambda name=name: _ask(src, CimCall(_TPM_NAMESPACE, _TPM, name), where=None).as_json())
             for name in _TPM_METHODS
         }
         out.append({**row, "methods": methods})
     return out
 
 
-__all__ = ["bitlocker_volumes", "tpm_with_methods"]
+__all__ = ["CimCall", "bitlocker_volumes", "tpm_with_methods"]
