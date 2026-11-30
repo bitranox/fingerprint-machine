@@ -6,6 +6,19 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+### Fixed
+
+- Linux `pci`: when `/proc/interrupts` cannot be read, every device's `interrupts.rows` and the
+  `interrupts` counters now record the same refusal. Before, only the first record kept the
+  original error and the rest recorded it wrapped as `SourceError: /proc/interrupts: ...`.
+- Linux `network`: a netlink error from the kernel now reports the OS error text (for example
+  `EINVAL Invalid argument`) instead of repeating the error name.
+
+### Changed
+
+- Internal data architecture: typed records and enums replace dicts, tuples and string literals
+  inside the package. Readings are unchanged apart from the two fixes above.
+
 ## [0.2.0] - 2026-11-27
 
 ### Added
