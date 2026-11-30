@@ -8,6 +8,8 @@ turned off in shim).
 Contents:
     * :class:`FirmwareType` - UEFI or BIOS.
     * :data:`EFI_GLOBAL`, :data:`SHIM_LOCK` - the vendor GUIDs.
+    * :class:`EfiVariable` - the variables read here, each with its vendor GUID.
+    * :data:`VARIABLE_GUIDS` - which vendor GUID each variable belongs to.
     * :func:`efivar_path` - the file a variable sits in.
     * :func:`decode_efivar_flag` - a one-byte flag variable.
 """
@@ -15,6 +17,11 @@ Contents:
 from __future__ import annotations
 
 from enum import StrEnum
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 class FirmwareType(StrEnum):
@@ -32,14 +39,49 @@ EFIVARS = "/sys/firmware/efi/efivars"
 _ATTRIBUTES = 4
 
 
-def efivar_path(name: str, guid: str) -> str:
+class EfiVariable(StrEnum):
+    """The UEFI variables read here, by name; each belongs to one vendor GUID."""
+
+    SECURE_BOOT = "SecureBoot"
+    SETUP_MODE = "SetupMode"
+    MOK_SB_STATE_RT = "MokSBStateRT"
+    MOK_LIST_RT = "MokListRT"
+
+    @property
+    def guid(self) -> str:
+        """The vendor GUID the variable is defined under."""
+        return VARIABLE_GUIDS[self]
+
+    @property
+    def file_name(self) -> str:
+        """The variable's file name under :data:`EFIVARS`: ``<Name>-<vendor GUID>``.
+
+        Example:
+            >>> EfiVariable.MOK_SB_STATE_RT.file_name
+            'MokSBStateRT-605dab50-e046-4300-abb6-3dd810dd8b23'
+        """
+        return f"{self.value}-{self.guid}"
+
+
+#: The vendor GUID each variable in :class:`EfiVariable` is defined under.
+VARIABLE_GUIDS: Final[Mapping[EfiVariable, str]] = MappingProxyType(
+    {
+        EfiVariable.SECURE_BOOT: EFI_GLOBAL,
+        EfiVariable.SETUP_MODE: EFI_GLOBAL,
+        EfiVariable.MOK_SB_STATE_RT: SHIM_LOCK,
+        EfiVariable.MOK_LIST_RT: SHIM_LOCK,
+    }
+)
+
+
+def efivar_path(variable: EfiVariable) -> str:
     """Return the path of one variable.
 
     Example:
-        >>> efivar_path("SecureBoot", EFI_GLOBAL)
+        >>> efivar_path(EfiVariable.SECURE_BOOT)
         '/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c'
     """
-    return f"{EFIVARS}/{name}-{guid}"
+    return f"{EFIVARS}/{variable.file_name}"
 
 
 def decode_efivar_flag(raw: bytes) -> bool:
@@ -58,4 +100,13 @@ def decode_efivar_flag(raw: bytes) -> bool:
     return raw[_ATTRIBUTES] == 1
 
 
-__all__ = ["EFIVARS", "EFI_GLOBAL", "SHIM_LOCK", "FirmwareType", "decode_efivar_flag", "efivar_path"]
+__all__ = [
+    "EFIVARS",
+    "EFI_GLOBAL",
+    "SHIM_LOCK",
+    "VARIABLE_GUIDS",
+    "EfiVariable",
+    "FirmwareType",
+    "decode_efivar_flag",
+    "efivar_path",
+]

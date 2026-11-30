@@ -73,7 +73,7 @@ def _guest(hypervisor: dict[CpuidQuery, CpuidRegs]) -> dict[CpuidQuery, CpuidReg
 
 @pytest.mark.os_agnostic
 def test_vmware_signature_family_model_brand_and_flags() -> None:
-    decoded = decode_cpuid(_guest({CpuidQuery(0x40000000): _hypervisor_leaf(0x40000010, b"VMwareVMware")}))
+    decoded = decode_cpuid(_guest({CpuidQuery(0x40000000): _hypervisor_leaf(0x40000010, b"VMwareVMware")})).as_json()
     assert decoded["vendor"] == "GenuineIntel"
     assert (decoded["family"], decoded["model"], decoded["stepping"]) == (6, 0x3E, 4)
     assert decoded["signature"] == "0x000306e4"
@@ -95,7 +95,7 @@ def test_vmware_signature_family_model_brand_and_flags() -> None:
 
 @pytest.mark.os_agnostic
 def test_kvm_signature_padded_with_nuls_reads_without_them() -> None:
-    decoded = decode_cpuid(_guest({CpuidQuery(0x40000000): _hypervisor_leaf(0x40000001, b"KVMKVMKVM\0\0\0")}))
+    decoded = decode_cpuid(_guest({CpuidQuery(0x40000000): _hypervisor_leaf(0x40000001, b"KVMKVMKVM\0\0\0")})).as_json()
     assert decoded["hypervisor_vendor"] == "KVMKVMKVM"
 
 
@@ -110,7 +110,7 @@ def test_hyperv_enlightenments_with_kvm_behind_them_list_both_bases() -> None:
                 CpuidQuery(0x40000100): _hypervisor_leaf(0x40000101, b"KVMKVMKVM\0\0\0"),
             }
         )
-    )
+    ).as_json()
     assert decoded["hypervisor_vendor"] == "Microsoft Hv"
     assert decoded["hypervisors"] == [
         {"base": "0x40000000", "vendor": "Microsoft Hv", "max_leaf": "0x4000000b"},
@@ -124,7 +124,7 @@ def test_bare_metal_has_no_hypervisor_even_though_the_range_returns_data() -> No
     garbage = CpuidRegs(eax=0x00000A8C, ebx=0x00000E10, ecx=0x00000064, edx=0)
     answers = _guest({CpuidQuery(0x40000000): garbage})
     answers[CpuidQuery(1)] = CpuidRegs(eax=_SIGNATURE, ebx=0, ecx=0, edx=0)
-    decoded = decode_cpuid(answers)
+    decoded = decode_cpuid(answers).as_json()
     assert decoded["hypervisor_present_bit"] is False
     assert decoded["hypervisors"] == []
     assert decoded["hypervisor_vendor"] is None
@@ -135,7 +135,7 @@ def test_bare_metal_has_no_hypervisor_even_though_the_range_returns_data() -> No
 def test_a_set_bit_without_a_documented_name_is_kept_by_number() -> None:
     answers = _guest({})
     answers[CpuidQuery(1)] = CpuidRegs(eax=_SIGNATURE, ebx=0, ecx=1 << 16, edx=1 << 10)
-    features = decode_cpuid(answers)["features"]
+    features = decode_cpuid(answers).as_json()["features"]
     assert isinstance(features, dict)
     assert (features["leaf_1_ecx"], features["leaf_1_edx"]) == (["bit16"], ["bit10"])
 
@@ -144,7 +144,7 @@ def test_a_set_bit_without_a_documented_name_is_kept_by_number() -> None:
 def test_extended_family_and_model_apply_to_family_15() -> None:
     # AMD Zen: base family 0xF, extended family 0x8 -> 0x17; extended model 3, base model 1 -> 0x31.
     answers = {CpuidQuery(0): _vendor_leaf(0x10, b"AuthenticAMD"), CpuidQuery(1): CpuidRegs(0x00830F10, 0, 0, 0)}
-    decoded = decode_cpuid(answers)
+    decoded = decode_cpuid(answers).as_json()
     assert (decoded["vendor"], decoded["family"], decoded["model"], decoded["stepping"]) == (
         "AuthenticAMD",
         0x17,
@@ -155,7 +155,7 @@ def test_extended_family_and_model_apply_to_family_15() -> None:
 
 @pytest.mark.os_agnostic
 def test_only_leaf_0_decodes_what_it_can_and_leaves_the_rest_none() -> None:
-    decoded = decode_cpuid({CpuidQuery(0): _vendor_leaf(1, b"GenuineIntel")})
+    decoded = decode_cpuid({CpuidQuery(0): _vendor_leaf(1, b"GenuineIntel")}).as_json()
     assert decoded["vendor"] == "GenuineIntel"
     assert decoded["family"] is None
     assert decoded["brand"] is None
@@ -217,7 +217,7 @@ def test_registers_and_queries_render_as_fixed_width_hex() -> None:
 def test_every_bit_of_every_feature_word_has_a_name_or_a_number() -> None:
     every = CpuidRegs(eax=0, ebx=0xFFFFFFFF, ecx=0xFFFFFFFF, edx=0xFFFFFFFF)
     answers = {CpuidQuery(1): every, CpuidQuery(7): every, CpuidQuery(0x80000001): every}
-    features = decode_cpuid(answers)["features"]
+    features = decode_cpuid(answers).as_json()["features"]
     assert isinstance(features, dict)
     for word, names in features.items():
         assert isinstance(names, list), word

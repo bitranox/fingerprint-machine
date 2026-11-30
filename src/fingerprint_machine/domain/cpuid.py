@@ -16,24 +16,38 @@ the first base and its own "KVMKVMKVM" at a later one, and only that second base
 from real Hyper-V.
 
 Contents:
+    * :class:`CpuidRegister` - the four register names.
     * :class:`CpuidRegs` - the four registers one CPUID returns.
     * :class:`CpuidQuery` - one leaf and sub-leaf to ask.
     * :data:`HYPERVISOR_BASES` - the hypervisor base leaves to probe.
     * :func:`basic_queries`, :func:`leaf7_subqueries`, :func:`extended_queries`,
       :func:`hypervisor_queries` - the leaves to ask next, from the answers so far.
     * :func:`hypervisor_answers` - whether a base leaf carries a hypervisor signature.
-    * :func:`decode_cpuid` - the decoded view of every answer.
+    * :class:`HypervisorLeaf` - one hypervisor base leaf that answered with a signature.
+    * :class:`ProcessorSignature` - leaf 1's signature, decoded.
+    * :class:`CpuidDecoded` - the decoded view of every answer.
+    * :func:`decode_cpuid` - decode the answers.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from .json_types import JsonObject, JsonValue
+
+
+class CpuidRegister(StrEnum):
+    """The four registers one CPUID instruction returns, by name."""
+
+    EAX = "eax"
+    EBX = "ebx"
+    ECX = "ecx"
+    EDX = "edx"
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +58,23 @@ class CpuidRegs:
     ebx: int
     ecx: int
     edx: int
+
+    def read(self, register: CpuidRegister) -> int:
+        """Return one register's value.
+
+        Example:
+            >>> CpuidRegs(eax=1, ebx=2, ecx=3, edx=4).read(CpuidRegister.ECX)
+            3
+        """
+        match register:
+            case CpuidRegister.EAX:
+                return self.eax
+            case CpuidRegister.EBX:
+                return self.ebx
+            case CpuidRegister.ECX:
+                return self.ecx
+            case CpuidRegister.EDX:
+                return self.edx
 
     def as_json(self) -> JsonObject:
         """Return the registers as fixed-width hex strings.
@@ -142,18 +173,18 @@ class _FeatureWord:
 
     name: str
     query: CpuidQuery
-    register: str
+    register: CpuidRegister
     names: Sequence[str]
 
 
 _FEATURE_WORDS: tuple[_FeatureWord, ...] = (
-    _FeatureWord("leaf_1_ecx", CpuidQuery(1), "ecx", _NAMES_1_ECX),
-    _FeatureWord("leaf_1_edx", CpuidQuery(1), "edx", _NAMES_1_EDX),
-    _FeatureWord("leaf_7_ebx", CpuidQuery(7), "ebx", _NAMES_7_EBX),
-    _FeatureWord("leaf_7_ecx", CpuidQuery(7), "ecx", _NAMES_7_ECX),
-    _FeatureWord("leaf_7_edx", CpuidQuery(7), "edx", _NAMES_7_EDX),
-    _FeatureWord("leaf_80000001_ecx", CpuidQuery(_EXTENDED + 1), "ecx", _NAMES_E1_ECX),
-    _FeatureWord("leaf_80000001_edx", CpuidQuery(_EXTENDED + 1), "edx", _NAMES_E1_EDX),
+    _FeatureWord("leaf_1_ecx", CpuidQuery(1), CpuidRegister.ECX, _NAMES_1_ECX),
+    _FeatureWord("leaf_1_edx", CpuidQuery(1), CpuidRegister.EDX, _NAMES_1_EDX),
+    _FeatureWord("leaf_7_ebx", CpuidQuery(7), CpuidRegister.EBX, _NAMES_7_EBX),
+    _FeatureWord("leaf_7_ecx", CpuidQuery(7), CpuidRegister.ECX, _NAMES_7_ECX),
+    _FeatureWord("leaf_7_edx", CpuidQuery(7), CpuidRegister.EDX, _NAMES_7_EDX),
+    _FeatureWord("leaf_80000001_ecx", CpuidQuery(_EXTENDED + 1), CpuidRegister.ECX, _NAMES_E1_ECX),
+    _FeatureWord("leaf_80000001_edx", CpuidQuery(_EXTENDED + 1), CpuidRegister.EDX, _NAMES_E1_EDX),
 )
 
 
@@ -238,41 +269,151 @@ def hypervisor_queries(base: int, regs: CpuidRegs) -> list[CpuidQuery]:
     return [CpuidQuery(leaf) for leaf in range(base + 1, last + 1)]
 
 
-def _flags(names: Sequence[str], value: int) -> list[JsonValue]:
-    return [names[bit] or f"bit{bit}" for bit in range(32) if value >> bit & 1]
+def _flags(names: Sequence[str], value: int) -> tuple[str, ...]:
+    return tuple(names[bit] or f"bit{bit}" for bit in range(32) if value >> bit & 1)
 
 
-def _features(answers: Mapping[CpuidQuery, CpuidRegs]) -> JsonObject:
+def _hex_or_none(value: int | None) -> str | None:
+    return None if value is None else _hex(value)
+
+
+@dataclass(frozen=True, slots=True)
+class HypervisorLeaf:
+    """One hypervisor base leaf that answered with a printable signature.
+
+    Attributes:
+        base: the base leaf (``0x40000000``, ``0x40000100``, ...).
+        vendor: the signature it spelled in EBX, ECX, EDX ("KVMKVMKVM", "Microsoft Hv").
+        max_leaf: its EAX, the highest leaf of its range.
+    """
+
+    base: int
+    vendor: str
+    max_leaf: int
+
+    def as_json(self) -> JsonObject:
+        """Return the leaf as JSON, base and maximum as fixed-width hex.
+
+        Example:
+            >>> HypervisorLeaf(base=0x40000000, vendor="KVMKVMKVM", max_leaf=0x40000001).as_json()
+            {'base': '0x40000000', 'vendor': 'KVMKVMKVM', 'max_leaf': '0x40000001'}
+        """
+        return {"base": _hex(self.base), "vendor": self.vendor, "max_leaf": _hex(self.max_leaf)}
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessorSignature:
+    """Leaf 1's processor signature (EAX) and logical processor count, decoded per the SDM.
+
+    Attributes:
+        raw: leaf 1 EAX as returned.
+        family: the display family (base family, plus the extended family when it is 0xF).
+        model: the display model (base model, plus the extended model for family 6 and 0xF).
+        stepping: the stepping id.
+        logical_processor_count: leaf 1 EBX bits 23:16.
+    """
+
+    raw: int
+    family: int
+    model: int
+    stepping: int
+    logical_processor_count: int
+
+    @classmethod
+    def from_leaf1(cls, leaf1: CpuidRegs) -> ProcessorSignature:
+        """Decode leaf 1's answer.
+
+        Example:
+            >>> sig = ProcessorSignature.from_leaf1(CpuidRegs(eax=0x000306E4, ebx=0x00200800, ecx=0, edx=0))
+            >>> (sig.family, sig.model, sig.stepping, sig.logical_processor_count)
+            (6, 62, 4, 32)
+        """
+        eax = leaf1.eax
+        base_family, base_model = eax >> 8 & 0xF, eax >> 4 & 0xF
+        family = base_family + (eax >> 20 & 0xFF) if base_family == 0xF else base_family  # noqa: PLR2004 - SDM rule
+        model = base_model + ((eax >> 16 & 0xF) << 4) if base_family in (6, 0xF) else base_model
+        return cls(
+            raw=eax, family=family, model=model, stepping=eax & 0xF, logical_processor_count=leaf1.ebx >> 16 & 0xFF
+        )
+
+
+def _processor_json(processor: ProcessorSignature | None) -> JsonObject:
+    if processor is None:
+        return {"signature": None, "family": None, "model": None, "stepping": None, "logical_processor_count": None}
+    return {
+        "signature": _hex(processor.raw),
+        "family": processor.family,
+        "model": processor.model,
+        "stepping": processor.stepping,
+        "logical_processor_count": processor.logical_processor_count,
+    }
+
+
+def _features_json(features: Mapping[str, tuple[str, ...] | None]) -> JsonObject:
     out: JsonObject = {}
-    for word in _FEATURE_WORDS:
-        regs = answers.get(word.query)
-        out[word.name] = None if regs is None else _flags(word.names, getattr(regs, word.register))
+    for name, flags in features.items():
+        listed: list[JsonValue] | None = None if flags is None else list(flags)
+        out[name] = listed
     return out
 
 
-def _vendor(answers: Mapping[CpuidQuery, CpuidRegs]) -> JsonObject:
-    leaf0 = answers.get(CpuidQuery(0))
-    if leaf0 is None:
-        return {"vendor": None, "max_basic_leaf": None}
+@dataclass(frozen=True, slots=True)
+class CpuidDecoded:
+    """What a set of CPUID answers says. A leaf that was not answered leaves its fields None.
+
+    Attributes:
+        vendor: the CPU vendor string from leaf 0 ("GenuineIntel", "AuthenticAMD").
+        max_basic_leaf: leaf 0 EAX, the highest basic leaf.
+        max_extended_leaf: leaf ``0x80000000`` EAX, when it names extended leaves at all.
+        processor: leaf 1's signature, decoded.
+        brand: the brand string from leaves ``0x80000002`` to ``0x80000004``.
+        features: each feature word's set bits, by name, keyed as the reading names the word;
+            None where its leaf was not answered.
+        hypervisor_present_bit: leaf 1 ECX bit 31.
+        hypervisors: every hypervisor base leaf that answered with a signature, lowest first.
+    """
+
+    vendor: str | None
+    max_basic_leaf: int | None
+    max_extended_leaf: int | None
+    processor: ProcessorSignature | None
+    brand: str | None
+    features: Mapping[str, tuple[str, ...] | None]
+    hypervisor_present_bit: bool | None
+    hypervisors: tuple[HypervisorLeaf, ...]
+
+    @property
+    def hypervisor_vendor(self) -> str | None:
+        """The signature of the first hypervisor base leaf that answered, or None."""
+        return self.hypervisors[0].vendor if self.hypervisors else None
+
+    def as_json(self) -> JsonObject:
+        """Return the decoded view as JSON, leaves and the signature in fixed-width hex."""
+        hypervisors: list[JsonValue] = [h.as_json() for h in self.hypervisors]
+        return {
+            "vendor": self.vendor,
+            "max_basic_leaf": _hex_or_none(self.max_basic_leaf),
+            "max_extended_leaf": _hex_or_none(self.max_extended_leaf),
+            **_processor_json(self.processor),
+            "brand": self.brand,
+            "features": _features_json(self.features),
+            "hypervisor_present_bit": self.hypervisor_present_bit,
+            "hypervisor_vendor": self.hypervisor_vendor,
+            "hypervisors": hypervisors,
+        }
+
+
+def _features(answers: Mapping[CpuidQuery, CpuidRegs]) -> dict[str, tuple[str, ...] | None]:
+    out: dict[str, tuple[str, ...] | None] = {}
+    for word in _FEATURE_WORDS:
+        regs = answers.get(word.query)
+        out[word.name] = None if regs is None else _flags(word.names, regs.read(word.register))
+    return out
+
+
+def _vendor(leaf0: CpuidRegs) -> str:
     # Leaf 0 spells the vendor in EBX, EDX, ECX - not the hypervisor leaves' order.
-    vendor = _printable(_bytes(leaf0.ebx, leaf0.edx, leaf0.ecx).rstrip(b"\0"))
-    return {"vendor": vendor, "max_basic_leaf": _hex(leaf0.eax)}
-
-
-def _signature_fields(leaf1: CpuidRegs | None) -> JsonObject:
-    if leaf1 is None:
-        return {"signature": None, "family": None, "model": None, "stepping": None, "logical_processor_count": None}
-    eax = leaf1.eax
-    base_family, base_model = eax >> 8 & 0xF, eax >> 4 & 0xF
-    family = base_family + (eax >> 20 & 0xFF) if base_family == 0xF else base_family  # noqa: PLR2004 - SDM rule
-    model = base_model + ((eax >> 16 & 0xF) << 4) if base_family in (6, 0xF) else base_model
-    return {
-        "signature": _hex(eax),
-        "family": family,
-        "model": model,
-        "stepping": eax & 0xF,
-        "logical_processor_count": leaf1.ebx >> 16 & 0xFF,
-    }
+    return _printable(_bytes(leaf0.ebx, leaf0.edx, leaf0.ecx).rstrip(b"\0"))
 
 
 def _brand(answers: Mapping[CpuidQuery, CpuidRegs]) -> str | None:
@@ -283,45 +424,48 @@ def _brand(answers: Mapping[CpuidQuery, CpuidRegs]) -> str | None:
     return _printable(raw.split(b"\0", 1)[0]).strip()
 
 
-def _hypervisors(answers: Mapping[CpuidQuery, CpuidRegs]) -> list[JsonValue]:
-    found: list[JsonValue] = []
+def _hypervisors(answers: Mapping[CpuidQuery, CpuidRegs]) -> tuple[HypervisorLeaf, ...]:
+    found: list[HypervisorLeaf] = []
     for base in HYPERVISOR_BASES:
         regs = answers.get(CpuidQuery(base))
         if regs is not None and hypervisor_answers(base, regs):
-            found.append({"base": _hex(base), "vendor": _printable(_signature(regs)), "max_leaf": _hex(regs.eax)})
-    return found
+            found.append(HypervisorLeaf(base=base, vendor=_printable(_signature(regs)), max_leaf=regs.eax))
+    return tuple(found)
 
 
-def decode_cpuid(answers: Mapping[CpuidQuery, CpuidRegs]) -> JsonObject:
+def decode_cpuid(answers: Mapping[CpuidQuery, CpuidRegs]) -> CpuidDecoded:
     """Return what the answers say: vendor, signature, brand, feature names, hypervisors.
 
     A leaf missing from ``answers`` (not asked, or its question failed) leaves its fields None.
 
     Example:
         >>> leaf0 = CpuidRegs(eax=1, ebx=0x756E6547, ecx=0x6C65746E, edx=0x49656E69)
-        >>> decode_cpuid({CpuidQuery(0): leaf0})["vendor"]
+        >>> decode_cpuid({CpuidQuery(0): leaf0}).vendor
         'GenuineIntel'
     """
+    leaf0 = answers.get(CpuidQuery(0))
     leaf1 = answers.get(CpuidQuery(1))
     ext0 = answers.get(CpuidQuery(_EXTENDED))
-    hypervisors = _hypervisors(answers)
-    first = hypervisors[0] if hypervisors else None
-    return {
-        **_vendor(answers),
-        "max_extended_leaf": _hex(ext0.eax) if ext0 is not None and ext0.eax > _EXTENDED else None,
-        **_signature_fields(leaf1),
-        "brand": _brand(answers),
-        "features": _features(answers),
-        "hypervisor_present_bit": None if leaf1 is None else bool(leaf1.ecx >> _HYPERVISOR_BIT & 1),
-        "hypervisor_vendor": first.get("vendor") if isinstance(first, dict) else None,
-        "hypervisors": hypervisors,
-    }
+    return CpuidDecoded(
+        vendor=None if leaf0 is None else _vendor(leaf0),
+        max_basic_leaf=None if leaf0 is None else leaf0.eax,
+        max_extended_leaf=ext0.eax if ext0 is not None and ext0.eax > _EXTENDED else None,
+        processor=None if leaf1 is None else ProcessorSignature.from_leaf1(leaf1),
+        brand=_brand(answers),
+        features=_features(answers),
+        hypervisor_present_bit=None if leaf1 is None else bool(leaf1.ecx >> _HYPERVISOR_BIT & 1),
+        hypervisors=_hypervisors(answers),
+    )
 
 
 __all__ = [
     "HYPERVISOR_BASES",
+    "CpuidDecoded",
     "CpuidQuery",
+    "CpuidRegister",
     "CpuidRegs",
+    "HypervisorLeaf",
+    "ProcessorSignature",
     "basic_queries",
     "decode_cpuid",
     "extended_queries",

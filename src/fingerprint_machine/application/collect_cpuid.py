@@ -99,7 +99,7 @@ def read_cpuid(src: MachineSources) -> JsonValue:
     if ext0 is not None:
         asker.ask_all(extended_queries(ext0))
     _hypervisor_leaves(asker)
-    return {**decode_cpuid(asker.answers), "raw": asker.raw}
+    return {**decode_cpuid(asker.answers).as_json(), "raw": asker.raw}
 
 
 __all__ = ["read_cpuid"]

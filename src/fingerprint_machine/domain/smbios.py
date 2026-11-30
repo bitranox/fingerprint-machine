@@ -45,6 +45,10 @@ _DEVICE_SHIFT = 3
 _ENABLED_BIT = 0x80
 _TYPE_BITS = 0x7F
 _CHASSIS_LOCK_BIT = 0x80
+# The little-endian integer widths the field readers decode, compiled once.
+_U16: Final = struct.Struct("<H")
+_U32: Final = struct.Struct("<I")
+_U64: Final = struct.Struct("<Q")
 
 
 class SmbiosType(IntEnum):
@@ -92,20 +96,20 @@ class SmbiosStructure:
 
     def word(self, offset: int) -> int | None:
         """Return the little-endian u16 at ``offset``, or None past the formatted area's end."""
-        return self._unpack("<H", offset)
+        return self._unpack(_U16, offset)
 
     def dword(self, offset: int) -> int | None:
         """Return the little-endian u32 at ``offset``, or None past the formatted area's end."""
-        return self._unpack("<I", offset)
+        return self._unpack(_U32, offset)
 
     def qword(self, offset: int) -> int | None:
         """Return the little-endian u64 at ``offset``, or None past the formatted area's end."""
-        return self._unpack("<Q", offset)
+        return self._unpack(_U64, offset)
 
-    def _unpack(self, fmt: str, offset: int) -> int | None:
-        if offset + struct.calcsize(fmt) > len(self.formatted):
+    def _unpack(self, layout: struct.Struct, offset: int) -> int | None:
+        if offset + layout.size > len(self.formatted):
             return None
-        return int(struct.unpack_from(fmt, self.formatted, offset)[0])
+        return int(layout.unpack_from(self.formatted, offset)[0])
 
 
 def parse_smbios_structures(table: bytes) -> list[SmbiosStructure]:
@@ -150,7 +154,7 @@ def _structure_at(table: bytes, pos: int) -> _Parsed | None:
         return None
     raw = table[pos + length : end]
     strings = tuple(s.decode("latin-1") for s in raw.split(b"\0")) if raw else ()
-    handle = int(struct.unpack_from("<H", table, pos + 2)[0])
+    handle = int(_U16.unpack_from(table, pos + 2)[0])
     return _Parsed(structure=SmbiosStructure(stype, handle, table[pos : pos + length], strings), next_pos=end + 2)
 
 

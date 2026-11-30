@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 
 from ..domain.certificates import describe_certificate
 from ..domain.devmapper import DmKind, classify_dm_uuid
-from ..domain.efivars import EFI_GLOBAL, EFIVARS, SHIM_LOCK, FirmwareType, decode_efivar_flag, efivar_path
+from ..domain.efivars import EFIVARS, EfiVariable, FirmwareType, decode_efivar_flag, efivar_path
 from ..domain.luks import LUKS_PROBE_BYTES, decode_luks_header, luks_header_size
 from ..domain.machine_errors import MissingPathError, SourceError
 from ..domain.procfs import parse_apparmor_modes, parse_choice, parse_module_names
@@ -64,8 +64,8 @@ def _firmware_type(src: LinuxSource) -> FirmwareType:
     return FirmwareType.UEFI if optional_dir(src, _EFI) else FirmwareType.BIOS
 
 
-def _flag(src: LinuxSource, name: str, guid: str) -> int:
-    return int(decode_efivar_flag(src.read_bytes(efivar_path(name, guid), max_bytes=_EFIVAR_MAX)))
+def _flag(src: LinuxSource, variable: EfiVariable) -> int:
+    return int(decode_efivar_flag(src.read_bytes(efivar_path(variable), max_bytes=_EFIVAR_MAX)))
 
 
 def _efivar_names(src: LinuxSource) -> set[str]:
@@ -83,8 +83,8 @@ def _secure_boot(src: LinuxSources) -> JsonValue:
         return None
     _efivar_names(src.system)
     return {
-        "UEFISecureBootEnabled": guarded(lambda: _flag(src.system, "SecureBoot", EFI_GLOBAL)),
-        "SetupMode": guarded(lambda: _flag(src.system, "SetupMode", EFI_GLOBAL)),
+        "UEFISecureBootEnabled": guarded(lambda: _flag(src.system, EfiVariable.SECURE_BOOT)),
+        "SetupMode": guarded(lambda: _flag(src.system, EfiVariable.SETUP_MODE)),
     }
 
 
@@ -92,9 +92,9 @@ def _mok(src: LinuxSources) -> JsonValue:
     if _firmware_type(src.system) is FirmwareType.BIOS:
         return None
     names = _efivar_names(src.system)
-    state = f"MokSBStateRT-{SHIM_LOCK}"
-    disabled = guarded(lambda: _flag(src.system, "MokSBStateRT", SHIM_LOCK)) if state in names else False
-    return {"validation_disabled": disabled, "mok_list_present": f"MokListRT-{SHIM_LOCK}" in names}
+    state = EfiVariable.MOK_SB_STATE_RT
+    disabled = guarded(lambda: _flag(src.system, state)) if state.file_name in names else False
+    return {"validation_disabled": disabled, "mok_list_present": EfiVariable.MOK_LIST_RT.file_name in names}
 
 
 def _driver_name(src: LinuxSource, link: str) -> str | None:
