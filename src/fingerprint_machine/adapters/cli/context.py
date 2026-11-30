@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import lib_cli_exit_tools
 
@@ -13,8 +13,23 @@ if TYPE_CHECKING:
 
     from fingerprint_machine.composition import AppServices
 
-TracebackState = tuple[bool, bool]
-"""Captured traceback configuration: (traceback_enabled, force_color)."""
+
+class TracebackState(NamedTuple):
+    """Captured traceback configuration, restored by :func:`restore_traceback_state`.
+
+    A NamedTuple so a snapshot still compares equal to the plain ``(bool, bool)`` pair.
+
+    Attributes:
+        traceback: Whether full tracebacks were enabled.
+        force_color: Whether tracebacks were forced to colour.
+
+    Example:
+        >>> TracebackState(traceback=True, force_color=False) == (True, False)
+        True
+    """
+
+    traceback: bool
+    force_color: bool
 
 
 @dataclass(slots=True)
@@ -136,16 +151,16 @@ def snapshot_traceback_state() -> TracebackState:
     """Capture the current traceback configuration for later restoration.
 
     Returns:
-        Tuple of (traceback_enabled, force_color) booleans.
+        The traceback and force-colour flags as they are now.
 
     Example:
         >>> state = snapshot_traceback_state()
-        >>> isinstance(state, tuple) and len(state) == 2
+        >>> isinstance(state, TracebackState)
         True
     """
-    return (
-        bool(getattr(lib_cli_exit_tools.config, "traceback", False)),
-        bool(getattr(lib_cli_exit_tools.config, "traceback_force_color", False)),
+    return TracebackState(
+        traceback=bool(getattr(lib_cli_exit_tools.config, "traceback", False)),
+        force_color=bool(getattr(lib_cli_exit_tools.config, "traceback_force_color", False)),
     )
 
 
@@ -153,17 +168,17 @@ def restore_traceback_state(state: TracebackState) -> None:
     """Reapply a previously captured traceback configuration.
 
     Args:
-        state: Tuple from :func:`snapshot_traceback_state`.
+        state: A snapshot from :func:`snapshot_traceback_state`.
 
     Example:
         >>> original = snapshot_traceback_state()
         >>> apply_traceback_preferences(True)
         >>> restore_traceback_state(original)
-        >>> lib_cli_exit_tools.config.traceback == original[0]
+        >>> lib_cli_exit_tools.config.traceback == original.traceback
         True
     """
-    lib_cli_exit_tools.config.traceback = state[0]
-    lib_cli_exit_tools.config.traceback_force_color = state[1]
+    lib_cli_exit_tools.config.traceback = state.traceback
+    lib_cli_exit_tools.config.traceback_force_color = state.force_color
 
 
 __all__ = [
