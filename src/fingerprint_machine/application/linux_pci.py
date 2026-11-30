@@ -26,7 +26,7 @@ from ..domain.kernel_tables import addresses_hidden, parse_dma, parse_resource_t
 from ..domain.machine_errors import MissingPathError, NeedsRootError, SourceError
 from ..domain.pci_config import HEADER_BYTES, decode_capabilities, parse_header, walk_capabilities
 from ..domain.pci_sysfs import parse_pci_resources, pci_placement, slot_address
-from .guard import ANSWER_ERRORS, Answer, Refusal, ask, guarded
+from .guard import Answer, ask, guarded
 from .linux_files import ATTRIBUTE_MAX_BYTES, optional_dir, text
 from .linux_values import int_value, link_name, numeric_names, optional
 
@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 
     from ..domain.interrupts import InterruptTable
     from ..domain.json_types import JsonObject, JsonValue
+    from .guard import Refusal
     from .machine_ports import LinuxSource, LinuxSources
 
 _DEVICES = "/sys/bus/pci/devices"
@@ -73,24 +74,24 @@ _IRQ_FILES = ("chip_name", "hwirq", "type", "name", "actions", "wakeup")
 
 
 class _Interrupts:
-    """``/proc/interrupts``, read and parsed once for every device, or the error that refused it."""
+    """``/proc/interrupts``, read and parsed once for every device, or the refusal in its place.
+
+    Every record that needs the table (each device's ``rows``, the system's counters) gets the
+    same answer, so a refused read is recorded in the same words wherever it lands, whichever
+    record asked first.
+    """
 
     def __init__(self, system: LinuxSource) -> None:
         self._system = system
-        self._table: InterruptTable | None = None
-        self._refusal: Refusal | None = None
+        self._found: Answer[InterruptTable] | Refusal | None = None
 
-    def table(self) -> InterruptTable:
-        """The parsed table; raises the reason again, naming the file, when it could not be read."""
-        if self._refusal is not None:
-            raise SourceError(f"{_PROC_INTERRUPTS}: {self._refusal.reason}")
-        if self._table is None:
-            try:
-                self._table = parse_interrupts(self._system.read_text(_PROC_INTERRUPTS, max_bytes=_TABLE_BYTES))
-            except ANSWER_ERRORS as exc:
-                self._refusal = Refusal.of(exc)
-                raise
-        return self._table
+    def table(self) -> Answer[InterruptTable] | Refusal:
+        """The parsed table, or why it could not be read; asked of the source once."""
+        if self._found is None:
+            self._found = ask(
+                lambda: parse_interrupts(self._system.read_text(_PROC_INTERRUPTS, max_bytes=_TABLE_BYTES))
+            )
+        return self._found
 
 
 def _text(system: LinuxSource, path: str) -> JsonValue:
@@ -181,9 +182,17 @@ def _irq_numbers(irq: JsonValue, msi: Sequence[int]) -> list[int]:
     return sorted(numbers)
 
 
-def _rows(interrupts: _Interrupts, irqs: list[int]) -> JsonValue:
-    by_irq = interrupts.table().by_irq()
+def _table_rows(table: InterruptTable, irqs: list[int]) -> JsonValue:
+    by_irq = table.by_irq()
     return [by_irq[irq].as_json() for irq in irqs if irq in by_irq]
+
+
+def _rows(interrupts: _Interrupts, irqs: list[int]) -> JsonValue:
+    """The device's ``/proc/interrupts`` rows, or the table's refusal in their place."""
+    found = interrupts.table()
+    if not isinstance(found, Answer):
+        return found.as_json()
+    return guarded(lambda: _table_rows(found.value, irqs))
 
 
 def _affinity(system: LinuxSource, irq: int) -> JsonObject:
@@ -204,7 +213,7 @@ def _device_interrupts(system: LinuxSource, interrupts: _Interrupts, base: str, 
         "irq": irq,
         "pin": pin,
         "msi_irqs": msi.recorded,
-        "rows": guarded(lambda: _rows(interrupts, irqs)),
+        "rows": _rows(interrupts, irqs),
         "affinity": [_affinity(system, n) for n in irqs],
     }
 
@@ -278,10 +287,17 @@ def _irq_descriptors(system: LinuxSource) -> JsonValue:
     return [_irq_descriptor(system, irq) for irq in numeric_names(system, _KERNEL_IRQ)]
 
 
-def _counters(interrupts: _Interrupts) -> JsonValue:
-    table = interrupts.table()
+def _table_counters(table: InterruptTable) -> JsonValue:
     cpus: list[JsonValue] = list(table.cpus)
     return {"cpus": cpus, "named": [row.as_json() for row in table.named()]}
+
+
+def _counters(interrupts: _Interrupts) -> JsonValue:
+    """The system's named interrupt counters, or the table's refusal in their place."""
+    found = interrupts.table()
+    if not isinstance(found, Answer):
+        return found.as_json()
+    return guarded(lambda: _table_counters(found.value))
 
 
 def _hidden(path: str) -> JsonValue:
@@ -312,7 +328,7 @@ def read_pci(src: LinuxSources) -> JsonValue:
             for address in optional_dir(system, _DEVICES)
         ],
         "slots": slots.recorded,
-        "interrupts": guarded(lambda: _counters(interrupts)),
+        "interrupts": _counters(interrupts),
         "irq_descriptors": optional(lambda: _irq_descriptors(system)),
         "ioports": guarded(lambda: _resource_tree(system, "/proc/ioports")),
         "iomem": guarded(lambda: _resource_tree(system, "/proc/iomem")),
