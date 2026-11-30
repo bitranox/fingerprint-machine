@@ -19,7 +19,10 @@ Contents:
     * :class:`PciePortType` - the device/port type a PCI Express capability names.
     * :class:`PciCapability` - one capability found by the walk.
     * :class:`CapabilityWalk` - every capability found, and where the walk ran out of bytes.
-    * :func:`decode_header` - the 64-byte header.
+    * :class:`BridgeBuses`, :class:`SubsystemIds` - the header fields that depend on its type.
+    * :class:`PciHeader` - the 64-byte header, decoded.
+    * :func:`parse_header` - the 64-byte header as a :class:`PciHeader`.
+    * :func:`decode_header` - the 64-byte header as a reading records it.
     * :func:`walk_capabilities` - follow both capability lists.
     * :func:`decode_capabilities` - the walk, plus the fields of the capabilities that identify.
     * :func:`device_serial_number` - the Device Serial Number as a number.
@@ -242,16 +245,114 @@ def _cap_pointer(cfg: bytes) -> int | None:
     return cfg[_CARDBUS_CAP_POINTER if kind == _HEADER_CARDBUS else _CAP_POINTER] & _POINTER_MASK
 
 
-def _type_fields(cfg: bytes, kind: int) -> JsonObject:
-    if kind == _HEADER_BRIDGE:
-        return {"primary_bus": cfg[0x18], "secondary_bus": cfg[0x19], "subordinate_bus": cfg[0x1A]}
-    if kind == 0:
-        return {"subsystem_vendor_id": _hex(_int(cfg, 0x2C, 2), 4), "subsystem_id": _hex(_int(cfg, 0x2E, 2), 4)}
-    return {}
+class BridgeBuses(NamedTuple):
+    """The bus numbers a PCI-to-PCI bridge header (type 1) carries."""
+
+    primary: int
+    secondary: int
+    subordinate: int
+
+
+class SubsystemIds(NamedTuple):
+    """The subsystem ids an endpoint header (type 0) carries."""
+
+    vendor_id: int
+    subsystem_id: int
+
+
+@dataclass(frozen=True, slots=True)
+class PciHeader:
+    """The 64-byte header every device has, decoded.
+
+    ``interrupt_pin`` is the legacy pin by name (``INTA`` to ``INTD``), None when the device uses
+    none, ``unknown(<n>)`` for a value the specification does not define. ``buses`` is set for a
+    bridge header, ``subsystem`` for an endpoint header; a CardBus header has neither.
+    """
+
+    vendor_id: int
+    device_id: int
+    command: int
+    status: int
+    revision: int
+    class_code: int
+    header_type: int
+    multifunction: bool
+    interrupt_line: int
+    interrupt_pin: str | None
+    capabilities_pointer: int | None
+    buses: BridgeBuses | None = None
+    subsystem: SubsystemIds | None = None
+
+    def _type_fields(self) -> JsonObject:
+        if self.buses is not None:
+            return {
+                "primary_bus": self.buses.primary,
+                "secondary_bus": self.buses.secondary,
+                "subordinate_bus": self.buses.subordinate,
+            }
+        if self.subsystem is not None:
+            return {
+                "subsystem_vendor_id": _hex(self.subsystem.vendor_id, 4),
+                "subsystem_id": _hex(self.subsystem.subsystem_id, 4),
+            }
+        return {}
+
+    def as_json(self) -> JsonObject:
+        """Return the header as a reading records it, ids in ``0x``-prefixed hex.
+
+        Example:
+            >>> parse_header(bytes([0x86, 0x80]) + bytes(62)).as_json()["vendor_id"]
+            '0x8086'
+        """
+        return {
+            "vendor_id": _hex(self.vendor_id, 4),
+            "device_id": _hex(self.device_id, 4),
+            "command": _hex(self.command, 4),
+            "status": _hex(self.status, 4),
+            "revision": _hex(self.revision, 2),
+            "class_code": _hex(self.class_code, 6),
+            "header_type": self.header_type,
+            "multifunction": self.multifunction,
+            "interrupt_line": self.interrupt_line,
+            "interrupt_pin": self.interrupt_pin,
+            "capabilities_pointer": _hex(self.capabilities_pointer, 2),
+            **self._type_fields(),
+        }
+
+
+def parse_header(cfg: bytes) -> PciHeader:
+    """Return the 64-byte header every device has.
+
+    Raises:
+        ValueError: fewer than 64 bytes were given.
+
+    Example:
+        >>> parse_header(bytes(61) + bytes([1]) + bytes(2)).interrupt_pin
+        'INTA'
+    """
+    if len(cfg) < HEADER_BYTES:
+        raise ValueError(f"a PCI header is {HEADER_BYTES} bytes, got {len(cfg)}")
+    kind = cfg[0x0E] & _HEADER_TYPE_MASK
+    pin = cfg[0x3D]
+    return PciHeader(
+        vendor_id=_int(cfg, 0x00, 2),
+        device_id=_int(cfg, 0x02, 2),
+        command=_int(cfg, 0x04, 2),
+        status=_int(cfg, 0x06, 2),
+        revision=cfg[0x08],
+        class_code=_int(cfg, 0x09, 3),
+        header_type=kind,
+        multifunction=bool(cfg[0x0E] & _MULTIFUNCTION),
+        interrupt_line=cfg[0x3C],
+        interrupt_pin=_PINS[pin] if pin < len(_PINS) else f"unknown({pin})",
+        capabilities_pointer=_cap_pointer(cfg),
+        buses=BridgeBuses(cfg[0x18], cfg[0x19], cfg[0x1A]) if kind == _HEADER_BRIDGE else None,
+        subsystem=SubsystemIds(_int(cfg, 0x2C, 2), _int(cfg, 0x2E, 2)) if kind == 0 else None,
+    )
 
 
 def decode_header(cfg: bytes) -> JsonObject:
-    """Return the fields of the 64-byte header every device has.
+    """Return the fields of the 64-byte header every device has, as a reading records them.
 
     Raises:
         ValueError: fewer than 64 bytes were given.
@@ -260,25 +361,7 @@ def decode_header(cfg: bytes) -> JsonObject:
         >>> decode_header(bytes([0x86, 0x80]) + bytes(62))["vendor_id"]
         '0x8086'
     """
-    if len(cfg) < HEADER_BYTES:
-        raise ValueError(f"a PCI header is {HEADER_BYTES} bytes, got {len(cfg)}")
-    kind = cfg[0x0E] & _HEADER_TYPE_MASK
-    pin = cfg[0x3D]
-    pointer = _cap_pointer(cfg)
-    return {
-        "vendor_id": _hex(_int(cfg, 0x00, 2), 4),
-        "device_id": _hex(_int(cfg, 0x02, 2), 4),
-        "command": _hex(_int(cfg, 0x04, 2), 4),
-        "status": _hex(_int(cfg, 0x06, 2), 4),
-        "revision": _hex(cfg[0x08], 2),
-        "class_code": _hex(_int(cfg, 0x09, 3), 6),
-        "header_type": kind,
-        "multifunction": bool(cfg[0x0E] & _MULTIFUNCTION),
-        "interrupt_line": cfg[0x3C],
-        "interrupt_pin": _PINS[pin] if pin < len(_PINS) else f"unknown({pin})",
-        "capabilities_pointer": _hex(pointer, 2),
-        **_type_fields(cfg, kind),
-    }
+    return parse_header(cfg).as_json()
 
 
 class _StandardWalk(NamedTuple):
@@ -474,12 +557,16 @@ def decode_capabilities(cfg: bytes, walk: CapabilityWalk) -> JsonObject:
 __all__ = [
     "EXTENDED_START",
     "HEADER_BYTES",
+    "BridgeBuses",
     "CapabilityWalk",
     "PciCapability",
+    "PciHeader",
     "PciePortType",
+    "SubsystemIds",
     "decode_capabilities",
     "decode_header",
     "device_serial_number",
+    "parse_header",
     "serial_number_text",
     "walk_capabilities",
 ]

@@ -13,24 +13,33 @@ error. A value only root may read (some VPD pages, the PCI serial number) is rec
 root.
 
 Contents:
+    * :class:`StorageClass` - the sysfs classes of storage hosts and ports.
+    * :data:`STORAGE_CLASS_LEAVES` - the leaves each storage class publishes.
     * :func:`read_linux_disks` - read the section.
+
+Every storage class names the leaves it publishes:
+
+    >>> set(STORAGE_CLASS_LEAVES) == set(StorageClass)
+    True
 """
 
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, NamedTuple
+from enum import StrEnum
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 from ..domain.blockdev import parse_scheduler, parse_udev_record, pci_addresses
 from ..domain.identity import vmware_pvscsi_sas_wwid_from_dsn
 from ..domain.vpd import decode_vpd_page80, decode_vpd_page83
 from .guard import guarded
 from .linux_files import optional_dir
-from .linux_leaves import Leaf, flag, integer, pci_function, read_leaves, serial_number
+from .linux_leaves import Leaf, flag, integer, read_leaves, read_pci_function, serial_number
 from .linux_values import link_name, optional
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from ..domain.json_types import JsonObject, JsonValue
     from .machine_ports import LinuxSource, LinuxSources
@@ -87,12 +96,60 @@ _SAS_DEVICE_LEAVES = (
 )  # fmt: skip
 
 
-def _place(src: LinuxSource, path: str) -> JsonObject:
+class StorageClass(StrEnum):
+    """A sysfs class of storage hosts or ports (``/sys/class/<value>``) that a reading lists."""
+
+    SCSI_HOST = "scsi_host"
+    FC_HOST = "fc_host"
+    SAS_PHY = "sas_phy"
+    SAS_DEVICE = "sas_device"
+
+
+#: The leaves each storage class publishes per device.
+STORAGE_CLASS_LEAVES: Final[Mapping[StorageClass, tuple[Leaf, ...]]] = MappingProxyType(
+    {
+        StorageClass.SCSI_HOST: _SCSI_HOST_LEAVES,
+        StorageClass.FC_HOST: _FC_HOST_LEAVES,
+        StorageClass.SAS_PHY: _SAS_PHY_LEAVES,
+        StorageClass.SAS_DEVICE: _SAS_DEVICE_LEAVES,
+    }
+)
+
+
+class _Placed(NamedTuple):
+    """A device record and the PCI controller it hangs on (None: no PCI function above it)."""
+
+    fields: JsonObject
+    controller: str | None
+
+
+class _Record(NamedTuple):
+    """A device as the reading records it (its record or the error that refused it), and its controller."""
+
+    recorded: JsonValue
+    controller: str | None
+
+
+def _guarded_record(build: Callable[[], _Placed]) -> _Record:
+    """Build one record guarded; a record that could not be built hangs on no controller."""
+    built: list[_Placed] = []
+
+    def read() -> JsonValue:
+        built.append(build())
+        return built[0].fields
+
+    recorded = guarded(read)
+    return _Record(recorded=recorded, controller=built[0].controller if built else None)
+
+
+def _place(src: LinuxSource, path: str) -> _Placed:
     """Where a device sits: its sysfs device path and the PCI functions above it, controller last."""
     target = guarded(lambda: src.readlink(path))
+    addresses = pci_addresses(target) if isinstance(target, str) else []
     chain: list[JsonValue] = []
-    chain.extend(pci_addresses(target) if isinstance(target, str) else [])
-    return {"device_path": target, "pci_chain": chain, "controller": chain[-1] if chain else None}
+    chain.extend(addresses)
+    controller = addresses[-1] if addresses else None
+    return _Placed(fields={"device_path": target, "pci_chain": chain, "controller": controller}, controller=controller)
 
 
 def _udev(src: LinuxSource, udev_names: frozenset[str], dev: JsonValue) -> JsonValue:
@@ -158,13 +215,14 @@ def _queue(src: LinuxSource, directory: str) -> JsonObject:
     return out
 
 
-def _block_device(src: LinuxSource, name: str, udev_names: frozenset[str]) -> JsonObject:
+def _block_device(src: LinuxSource, name: str, udev_names: frozenset[str]) -> _Placed:
     directory = f"{_BLOCK}/{name}"
     names = src.list_dir(directory)
     leaves = read_leaves(src, directory, _BLOCK_LEAVES)
-    return {
+    place = _place(src, directory)
+    fields: JsonObject = {
         "name": name,
-        **_place(src, directory),
+        **place.fields,
         "size_bytes": _size(src, directory),
         **leaves,
         "queue": guarded(lambda: _queue(src, f"{directory}/queue")) if "queue" in names else None,
@@ -172,6 +230,7 @@ def _block_device(src: LinuxSource, name: str, udev_names: frozenset[str]) -> Js
         "udev": _udev(src, udev_names, leaves.get("dev")),
         "partitions": _partitions(src, name, names, udev_names),
     }
+    return _Placed(fields=fields, controller=place.controller)
 
 
 def _namespaces(src: LinuxSource, directory: str) -> list[JsonValue]:
@@ -183,24 +242,40 @@ def _namespaces(src: LinuxSource, directory: str) -> list[JsonValue]:
     return out
 
 
-def _nvme_controller(src: LinuxSource, name: str) -> JsonObject:
+def _nvme_controller(src: LinuxSource, name: str) -> _Placed:
     directory = f"/sys/class/nvme/{name}"
-    return {
+    place = _place(src, directory)
+    fields: JsonObject = {
         "name": name,
-        **_place(src, directory),
+        **place.fields,
         **read_leaves(src, directory, _NVME_LEAVES),
         "namespaces": guarded(lambda: _namespaces(src, directory)),
     }
+    return _Placed(fields=fields, controller=place.controller)
 
 
-def _class_device(src: LinuxSource, directory: str, leaves: Sequence[Leaf]) -> JsonObject:
-    return {"name": directory.rsplit("/", 1)[-1], **_place(src, directory), **read_leaves(src, directory, leaves)}
+def _class_device(src: LinuxSource, directory: str, leaves: Sequence[Leaf]) -> _Placed:
+    place = _place(src, directory)
+    fields: JsonObject = {
+        "name": directory.rsplit("/", 1)[-1],
+        **place.fields,
+        **read_leaves(src, directory, leaves),
+    }
+    return _Placed(fields=fields, controller=place.controller)
 
 
-def _class_devices(src: LinuxSource, device_class: str, leaves: Sequence[Leaf]) -> list[JsonValue]:
+def _class_devices(src: LinuxSource, device_class: StorageClass) -> list[_Record]:
     """Every device of a sysfs class (none when the class does not exist), its place and leaves."""
-    base = f"/sys/class/{device_class}"
-    return [guarded(lambda name=name: _class_device(src, f"{base}/{name}", leaves)) for name in optional_dir(src, base)]
+    base = f"/sys/class/{device_class.value}"
+    leaves = STORAGE_CLASS_LEAVES[device_class]
+    return [
+        _guarded_record(lambda name=name: _class_device(src, f"{base}/{name}", leaves))
+        for name in optional_dir(src, base)
+    ]
+
+
+def _recorded(records: Sequence[_Record]) -> list[JsonValue]:
+    return [r.recorded for r in records]
 
 
 def _pvscsi_wwid(src: LinuxSource, address: str) -> JsonValue:
@@ -213,19 +288,19 @@ def _pvscsi_wwid(src: LinuxSource, address: str) -> JsonValue:
 
 def _controller(src: LinuxSource, address: str) -> JsonObject:
     """A storage controller's PCI ids; a PVSCSI controller also its sasWWID (None without a DSN)."""
-    ids = pci_function(src, address)
-    if (ids.get("vendor"), ids.get("device")) == _PVSCSI:
+    function = read_pci_function(src, address)
+    ids = function.as_json()
+    if (function.vendor, function.device) == _PVSCSI:
         ids["sas_wwid"] = guarded(lambda: _pvscsi_wwid(src, address))
     return ids
 
 
-def _controllers(records: Sequence[JsonValue]) -> list[str]:
+def _controllers(records: Sequence[_Record]) -> list[str]:
     """The distinct PCI controllers the records hang on, in first-seen order."""
     seen: dict[str, None] = {}
     for record in records:
-        controller = record.get("controller") if isinstance(record, dict) else None
-        if isinstance(controller, str):
-            seen.setdefault(controller, None)
+        if record.controller is not None:
+            seen.setdefault(record.controller, None)
     return list(seen)
 
 
@@ -262,28 +337,29 @@ def read_linux_disks(src: LinuxSources) -> JsonValue:
     """Read every block device, storage controller and storage port of the machine."""
     system = src.system
     udev = _udev_names(system)
-    disks: list[JsonValue] = [
-        guarded(lambda name=name: _block_device(system, name, udev.names)) for name in system.list_dir(_BLOCK)
+    disks = [
+        _guarded_record(lambda name=name: _block_device(system, name, udev.names)) for name in system.list_dir(_BLOCK)
     ]
-    nvme: list[JsonValue] = [
-        guarded(lambda name=name: _nvme_controller(system, name)) for name in optional_dir(system, "/sys/class/nvme")
+    nvme = [
+        _guarded_record(lambda name=name: _nvme_controller(system, name))
+        for name in optional_dir(system, "/sys/class/nvme")
     ]
-    hosts = _class_devices(system, "scsi_host", _SCSI_HOST_LEAVES)
+    hosts = _class_devices(system, StorageClass.SCSI_HOST)
     controllers: list[JsonValue] = [
         guarded(lambda address=address: _controller(system, address))
         for address in _controllers([*disks, *nvme, *hosts])
     ]
     return {
-        "block_devices": disks,
-        "nvme_controllers": nvme,
-        "scsi_hosts": hosts,
-        "fc_hosts": _class_devices(system, "fc_host", _FC_HOST_LEAVES),
-        "sas_phys": _class_devices(system, "sas_phy", _SAS_PHY_LEAVES),
-        "sas_devices": _class_devices(system, "sas_device", _SAS_DEVICE_LEAVES),
+        "block_devices": _recorded(disks),
+        "nvme_controllers": _recorded(nvme),
+        "scsi_hosts": _recorded(hosts),
+        "fc_hosts": _recorded(_class_devices(system, StorageClass.FC_HOST)),
+        "sas_phys": _recorded(_class_devices(system, StorageClass.SAS_PHY)),
+        "sas_devices": _recorded(_class_devices(system, StorageClass.SAS_DEVICE)),
         "controllers": controllers,
         "disk_links": guarded(lambda: _disk_links(system)),
         "udev_database": udev.record,
     }
 
 
-__all__ = ["read_linux_disks"]
+__all__ = ["STORAGE_CLASS_LEAVES", "StorageClass", "read_linux_disks"]

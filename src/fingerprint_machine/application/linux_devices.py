@@ -58,7 +58,7 @@ class DeviceBus(StrEnum):
     @property
     def directory(self) -> str:
         """Where the bus lists its devices."""
-        if self is DeviceBus.INPUT:
+        if self == DeviceBus.INPUT:
             return "/sys/class/input"
         return f"/sys/bus/{self.value}/devices"
 
@@ -98,7 +98,7 @@ def _instance(system: LinuxSource, bus: DeviceBus, name: str) -> JsonObject:
 def _names(system: LinuxSource, bus: DeviceBus) -> list[str]:
     """The devices on ``bus``: none when this machine does not have it."""
     names = optional_dir(system, bus.directory)
-    return [n for n in names if n.startswith("input")] if bus is DeviceBus.INPUT else names
+    return [n for n in names if n.startswith("input")] if bus == DeviceBus.INPUT else names
 
 
 def _instances(system: LinuxSource) -> Iterator[JsonValue]:

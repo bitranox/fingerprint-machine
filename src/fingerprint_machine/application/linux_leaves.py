@@ -11,7 +11,9 @@ Contents:
     * :class:`Leaf` - one leaf name and how to parse it.
     * :func:`stripped`, :func:`integer`, :func:`flag` - the parsers.
     * :func:`read_leaves` - every listed leaf a directory holds, each guarded.
-    * :func:`pci_function` - the ids, driver and Device Serial Number of one PCI function.
+    * :class:`PciFunction` - the ids, driver and Device Serial Number of one PCI function.
+    * :func:`read_pci_function` - read one :class:`PciFunction`.
+    * :func:`pci_function` - the same, as a reading records it.
     * :func:`serial_number` - a PCI function's Device Serial Number as a number.
 """
 
@@ -111,7 +113,38 @@ def _serial_text(src: LinuxSource, address: str) -> JsonValue:
     return None if value is None else serial_number_text(value)
 
 
-def pci_function(src: LinuxSource, address: str) -> JsonObject:
+def _text_leaf(leaves: JsonObject, name: str) -> str | None:
+    value = leaves.get(name)
+    return value if isinstance(value, str) else None
+
+
+@dataclass(frozen=True, slots=True)
+class PciFunction:
+    """One PCI function's identity as sysfs gives it.
+
+    ``vendor`` and ``device`` are the ids as sysfs writes them (``0x15ad``), None when the leaf is
+    absent or could not be read. ``ids`` holds every id leaf the function has, each its value or
+    the error that refused it; ``driver`` and ``device_serial_number`` likewise.
+    """
+
+    address: str
+    vendor: str | None
+    device: str | None
+    ids: JsonObject
+    driver: JsonValue
+    device_serial_number: JsonValue
+
+    def as_json(self) -> JsonObject:
+        """Return the function as a reading records it."""
+        return {
+            "address": self.address,
+            **self.ids,
+            "driver": self.driver,
+            "device_serial_number": self.device_serial_number,
+        }
+
+
+def read_pci_function(src: LinuxSource, address: str) -> PciFunction:
     """Return the ids, class, revision, driver and Device Serial Number of a PCI function.
 
     The serial is written as the ``pci`` section writes it; ``None`` when the function has none.
@@ -122,12 +155,34 @@ def pci_function(src: LinuxSource, address: str) -> JsonObject:
         SourceError: the function's directory cannot be listed.
     """
     directory = f"/sys/bus/pci/devices/{address}"
-    return {
-        "address": address,
-        **read_leaves(src, directory, _PCI_IDS),
-        "driver": optional(lambda: link_name(src, f"{directory}/driver")),
-        "device_serial_number": guarded(lambda: _serial_text(src, address)),
-    }
+    ids = read_leaves(src, directory, _PCI_IDS)
+    return PciFunction(
+        address=address,
+        vendor=_text_leaf(ids, "vendor"),
+        device=_text_leaf(ids, "device"),
+        ids=ids,
+        driver=optional(lambda: link_name(src, f"{directory}/driver")),
+        device_serial_number=guarded(lambda: _serial_text(src, address)),
+    )
 
 
-__all__ = ["Leaf", "flag", "integer", "pci_function", "read_leaves", "serial_number", "stripped"]
+def pci_function(src: LinuxSource, address: str) -> JsonObject:
+    """Return :func:`read_pci_function` as a reading records it.
+
+    Raises:
+        SourceError: the function's directory cannot be listed.
+    """
+    return read_pci_function(src, address).as_json()
+
+
+__all__ = [
+    "Leaf",
+    "PciFunction",
+    "flag",
+    "integer",
+    "pci_function",
+    "read_leaves",
+    "read_pci_function",
+    "serial_number",
+    "stripped",
+]

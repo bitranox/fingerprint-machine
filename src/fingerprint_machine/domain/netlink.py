@@ -11,16 +11,20 @@ and ``type`` carry the same numbers the link messages do.
 
 Contents:
     * :class:`DumpKind` - the four dumps, each with its request message type.
+    * :data:`REQUEST_HEADER_BYTES` - the size of the family header each dump request carries.
+    * :class:`InterfaceRow` - one decoded row and the interface index it names.
     * :func:`dump_request` - the request message for one dump.
     * :func:`split_messages` - the messages of one received buffer.
     * :func:`message_type`, :func:`error_number` - what a message is.
-    * :func:`decode_link`, :func:`decode_address`, :func:`decode_route`, :func:`decode_neighbour`.
+    * :func:`link_row`, :func:`address_row`, :func:`route_row`, :func:`neighbour_row` - one message
+      decoded, with the interface it names.
+    * :func:`decode_link`, :func:`decode_address`, :func:`decode_route`, :func:`decode_neighbour` -
+      the same rows as a reading records them.
     * :func:`interface_flags`, :func:`hardware_type` - the numbers sysfs and netlink share, by name.
 
 Every dump has its request header:
 
-    >>> from fingerprint_machine.domain.netlink import _REQUEST_BODY
-    >>> set(_REQUEST_BODY) == set(DumpKind)
+    >>> set(REQUEST_HEADER_BYTES) == set(DumpKind)
     True
 """
 
@@ -30,7 +34,7 @@ import ipaddress
 import struct
 from enum import IntEnum
 from types import MappingProxyType
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
@@ -54,6 +58,7 @@ _AF_INET6 = 10
 _IFA_FLAGS = 8
 _RTA_DST = 1
 _RTA_SRC = 2
+_RTA_OIF = 4
 _RTA_TABLE = 15
 _NDA_DST = 1
 _NDA_LLADDR = 2
@@ -68,8 +73,21 @@ class DumpKind(IntEnum):
     NEIGHBOURS = 30
 
 
-# The family header each request carries, all zero (every family, every interface).
-_REQUEST_BODY = MappingProxyType(
+class InterfaceRow(NamedTuple):
+    """One decoded rtnetlink row and the index of the interface it belongs to.
+
+    The index is the one the kernel uses to name the interface (``ifindex``); ``None`` when the
+    row names no interface, as a route without an output interface does. ``fields`` is the row as
+    a reading records it.
+    """
+
+    interface_index: int | None
+    fields: JsonObject
+
+
+#: The size of the family header each dump request carries; it is sent all zero (every family,
+#: every interface).
+REQUEST_HEADER_BYTES: Final[Mapping[DumpKind, int]] = MappingProxyType(
     {
         DumpKind.LINKS: _IFINFO.size,
         DumpKind.ADDRESSES: _IFADDR.size,
@@ -154,7 +172,7 @@ def dump_request(kind: DumpKind, *, sequence: int) -> bytes:
         >>> len(dump_request(DumpKind.LINKS, sequence=1))
         32
     """
-    body = bytes(_REQUEST_BODY[kind])
+    body = bytes(REQUEST_HEADER_BYTES[kind])
     return _HEADER.pack(_HEADER.size + len(body), kind, _NLM_F_REQUEST | _NLM_F_DUMP, sequence, 0) + body
 
 
@@ -321,8 +339,8 @@ _LINK_ATTRS: Mapping[str, _Attr] = MappingProxyType(
 )
 
 
-def decode_link(message: bytes) -> JsonObject:
-    """Return one link (``RTM_NEWLINK``): index, name, addresses, MTU, queues, kind, parent device.
+def link_row(message: bytes) -> InterfaceRow:
+    """Return one link (``RTM_NEWLINK``) and the interface it is.
 
     Raises:
         ValueError: the message is cut short.
@@ -331,12 +349,22 @@ def decode_link(message: bytes) -> JsonObject:
     family, kind, index, flags, _ = parts.header
     data = parts.attributes
     del family
-    return {
+    fields: JsonObject = {
         "index": index,
         "type": hardware_type(kind),
         "flags": interface_flags(flags),
         **_fields(_attributes(data), _LINK_ATTRS),
     }
+    return InterfaceRow(interface_index=index, fields=fields)
+
+
+def decode_link(message: bytes) -> JsonObject:
+    """Return one link (``RTM_NEWLINK``): index, name, addresses, MTU, queues, kind, parent device.
+
+    Raises:
+        ValueError: the message is cut short.
+    """
+    return link_row(message).fields
 
 
 _ADDRESS_ATTRS: Mapping[str, _Attr] = MappingProxyType(
@@ -349,8 +377,8 @@ _ADDRESS_ATTRS: Mapping[str, _Attr] = MappingProxyType(
 )
 
 
-def decode_address(message: bytes) -> JsonObject:
-    """Return one interface address (``RTM_NEWADDR``).
+def address_row(message: bytes) -> InterfaceRow:
+    """Return one interface address (``RTM_NEWADDR``) and the interface it is assigned to.
 
     Raises:
         ValueError: the message is cut short.
@@ -359,7 +387,7 @@ def decode_address(message: bytes) -> JsonObject:
     family, prefix, flags, scope, index = parts.header
     attrs = _attributes(parts.attributes)
     all_flags = _u32(attrs[_IFA_FLAGS]) if _IFA_FLAGS in attrs else flags  # IFA_FLAGS widens the 8-bit field
-    return {
+    fields: JsonObject = {
         "index": index,
         "family": _family(family),
         "prefix_length": prefix,
@@ -367,6 +395,16 @@ def decode_address(message: bytes) -> JsonObject:
         "flags": _flag_names(all_flags, _IFA_FLAG_NAMES),
         **_fields(attrs, _ADDRESS_ATTRS),
     }
+    return InterfaceRow(interface_index=index, fields=fields)
+
+
+def decode_address(message: bytes) -> JsonObject:
+    """Return one interface address (``RTM_NEWADDR``).
+
+    Raises:
+        ValueError: the message is cut short.
+    """
+    return address_row(message).fields
 
 
 def _prefix(attrs: Mapping[int, bytes], kind: int, length: int, family: int) -> str | None:
@@ -380,7 +418,7 @@ def _prefix(attrs: Mapping[int, bytes], kind: int, length: int, family: int) -> 
 _ROUTE_ATTRS: Mapping[str, _Attr] = MappingProxyType(
     {
         "gateway": _Attr(kind=5, decode=_ip),
-        "output_index": _Attr(kind=4, decode=_u32),
+        "output_index": _Attr(kind=_RTA_OIF, decode=_u32),
         "input_index": _Attr(kind=3, decode=_u32),
         "preferred_source": _Attr(kind=7, decode=_ip),
         "priority": _Attr(kind=6, decode=_u32),
@@ -388,8 +426,8 @@ _ROUTE_ATTRS: Mapping[str, _Attr] = MappingProxyType(
 )
 
 
-def decode_route(message: bytes) -> JsonObject:
-    """Return one route (``RTM_NEWROUTE``), its table, protocol, scope and type by name.
+def route_row(message: bytes) -> InterfaceRow:
+    """Return one route (``RTM_NEWROUTE``) and its output interface; None when it names none.
 
     Raises:
         ValueError: the message is cut short.
@@ -398,7 +436,7 @@ def decode_route(message: bytes) -> JsonObject:
     family, dst_len, src_len, _, table, protocol, scope, kind, _ = parts.header
     attrs = _attributes(parts.attributes)
     table_id = _u32(attrs[_RTA_TABLE]) if _RTA_TABLE in attrs else table  # RTA_TABLE holds tables past 255
-    return {
+    fields: JsonObject = {
         "family": _family(family),
         "destination": _prefix(attrs, _RTA_DST, dst_len, family),
         "source": _prefix(attrs, _RTA_SRC, src_len, family) if src_len else None,
@@ -408,6 +446,36 @@ def decode_route(message: bytes) -> JsonObject:
         "type": _indexed(kind, _ROUTE_TYPES),
         **_fields(attrs, _ROUTE_ATTRS),
     }
+    output = _u32(attrs[_RTA_OIF]) if _RTA_OIF in attrs else None
+    return InterfaceRow(interface_index=output, fields=fields)
+
+
+def decode_route(message: bytes) -> JsonObject:
+    """Return one route (``RTM_NEWROUTE``), its table, protocol, scope and type by name.
+
+    Raises:
+        ValueError: the message is cut short.
+    """
+    return route_row(message).fields
+
+
+def neighbour_row(message: bytes) -> InterfaceRow:
+    """Return one neighbour (``RTM_NEWNEIGH``) and the interface it was seen on.
+
+    Raises:
+        ValueError: the message is cut short.
+    """
+    parts = _body(message, _NDMSG, "neighbour")
+    family, index, state, _, _ = parts.header
+    attrs = _attributes(parts.attributes)
+    fields: JsonObject = {
+        "index": index,
+        "family": _family(family),
+        "address": _ip(attrs[_NDA_DST]) if _NDA_DST in attrs else None,
+        "link_address": _mac(attrs[_NDA_LLADDR]) if _NDA_LLADDR in attrs else None,
+        "state": _flag_names(state, _NUD),
+    }
+    return InterfaceRow(interface_index=index, fields=fields)
 
 
 def decode_neighbour(message: bytes) -> JsonObject:
@@ -416,20 +484,14 @@ def decode_neighbour(message: bytes) -> JsonObject:
     Raises:
         ValueError: the message is cut short.
     """
-    parts = _body(message, _NDMSG, "neighbour")
-    family, index, state, _, _ = parts.header
-    attrs = _attributes(parts.attributes)
-    return {
-        "index": index,
-        "family": _family(family),
-        "address": _ip(attrs[_NDA_DST]) if _NDA_DST in attrs else None,
-        "link_address": _mac(attrs[_NDA_LLADDR]) if _NDA_LLADDR in attrs else None,
-        "state": _flag_names(state, _NUD),
-    }
+    return neighbour_row(message).fields
 
 
 __all__ = [
+    "REQUEST_HEADER_BYTES",
     "DumpKind",
+    "InterfaceRow",
+    "address_row",
     "decode_address",
     "decode_link",
     "decode_neighbour",
@@ -439,6 +501,9 @@ __all__ = [
     "hardware_type",
     "interface_flags",
     "is_done",
+    "link_row",
     "message_type",
+    "neighbour_row",
+    "route_row",
     "split_messages",
 ]

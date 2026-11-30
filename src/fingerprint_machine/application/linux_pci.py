@@ -18,20 +18,24 @@ Contents:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, NamedTuple
 
 from ..domain.interrupts import parse_interrupts
 from ..domain.kernel_tables import addresses_hidden, parse_dma, parse_resource_tree
 from ..domain.machine_errors import NeedsRootError, SourceError
-from ..domain.pci_config import HEADER_BYTES, decode_capabilities, decode_header, walk_capabilities
+from ..domain.pci_config import HEADER_BYTES, decode_capabilities, parse_header, walk_capabilities
 from ..domain.pci_sysfs import parse_pci_resources, pci_placement, slot_address
 from .guard import ANSWER_ERRORS, guarded
 from .linux_files import ATTRIBUTE_MAX_BYTES, optional_dir, text
 from .linux_values import int_value, link_name, numeric_names, optional
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from ..domain.interrupts import InterruptTable
     from ..domain.json_types import JsonObject, JsonValue
+    from ..domain.pci_config import PciHeader
     from .machine_ports import LinuxSource, LinuxSources
 
 _DEVICES = "/sys/bus/pci/devices"
@@ -121,33 +125,57 @@ def _capabilities(cfg: bytes, path: str) -> JsonValue:
     raise SourceError(where)
 
 
-def _config(system: LinuxSource, base: str) -> JsonValue:
+class _Config(NamedTuple):
+    """A device's configuration space as the reading records it, and the interrupt pin it names."""
+
+    recorded: JsonValue
+    pin: str | None
+
+
+def _config(system: LinuxSource, base: str) -> _Config:
+    """Read and decode the configuration space guarded; the pin is None when it was not read."""
     path = f"{base}/config"
-    cfg = system.read_bytes(path, max_bytes=_CONFIG_BYTES)
-    return {
-        "bytes_read": len(cfg),
-        "header": decode_header(cfg),
-        "capabilities": guarded(lambda: _capabilities(cfg, path)),
-    }
+    headers: list[PciHeader] = []
+
+    def read() -> JsonValue:
+        cfg = system.read_bytes(path, max_bytes=_CONFIG_BYTES)
+        headers.append(parse_header(cfg))
+        return {
+            "bytes_read": len(cfg),
+            "header": headers[0].as_json(),
+            "capabilities": guarded(lambda: _capabilities(cfg, path)),
+        }
+
+    recorded = guarded(read)
+    return _Config(recorded=recorded, pin=headers[0].interrupt_pin if headers else None)
 
 
-def _pin(config: JsonValue) -> JsonValue:
-    header = config.get("header") if isinstance(config, dict) else None
-    return header.get("interrupt_pin") if isinstance(header, dict) else None
+class _Msi(NamedTuple):
+    """A device's MSI/MSI-X vectors as the reading records them, and their IRQ numbers."""
+
+    recorded: JsonValue
+    numbers: tuple[int, ...]
 
 
-def _msi_irqs(system: LinuxSource, base: str) -> JsonValue:
-    return [
-        {"irq": irq, "mode": optional(lambda irq=irq: _text(system, f"{base}/msi_irqs/{irq}"))}
-        for irq in numeric_names(system, f"{base}/msi_irqs")
-    ]
+def _msi_irqs(system: LinuxSource, base: str) -> _Msi:
+    """Each vector's IRQ and mode; None recorded (and no numbers) when the device has none."""
+    numbers: list[int] = []
+
+    def read() -> JsonValue:
+        found = numeric_names(system, f"{base}/msi_irqs")
+        numbers.extend(found)
+        return [
+            {"irq": irq, "mode": optional(lambda irq=irq: _text(system, f"{base}/msi_irqs/{irq}"))} for irq in found
+        ]
+
+    recorded = optional(read)
+    return _Msi(recorded=recorded, numbers=tuple(numbers))
 
 
-def _irq_numbers(irq: JsonValue, msi: JsonValue) -> list[int]:
-    numbers = {irq} if isinstance(irq, int) and irq > 0 else set[int]()
-    for entry in msi if isinstance(msi, list) else []:
-        if isinstance(entry, dict) and isinstance(number := entry.get("irq"), int):
-            numbers.add(number)
+def _irq_numbers(irq: JsonValue, msi: Sequence[int]) -> list[int]:
+    numbers = set(msi)
+    if isinstance(irq, int) and irq > 0:
+        numbers.add(irq)
     return sorted(numbers)
 
 
@@ -166,14 +194,14 @@ def _affinity(system: LinuxSource, irq: int) -> JsonObject:
     }
 
 
-def _device_interrupts(system: LinuxSource, interrupts: _Interrupts, base: str, config: JsonValue) -> JsonObject:
+def _device_interrupts(system: LinuxSource, interrupts: _Interrupts, base: str, pin: str | None) -> JsonObject:
     irq = optional(lambda: int_value(system, f"{base}/irq"))
-    msi = optional(lambda: _msi_irqs(system, base))
-    irqs = _irq_numbers(irq, msi)
+    msi = _msi_irqs(system, base)
+    irqs = _irq_numbers(irq, msi.numbers)
     return {
         "irq": irq,
-        "pin": _pin(config),
-        "msi_irqs": msi,
+        "pin": pin,
+        "msi_irqs": msi.recorded,
         "rows": guarded(lambda: _rows(interrupts, irqs)),
         "affinity": [_affinity(system, n) for n in irqs],
     }
@@ -181,7 +209,7 @@ def _device_interrupts(system: LinuxSource, interrupts: _Interrupts, base: str, 
 
 def _device(system: LinuxSource, interrupts: _Interrupts, slots: dict[str, str], address: str) -> JsonObject:
     base = f"{_DEVICES}/{address}"
-    config = guarded(lambda: _config(system, base))
+    config = _config(system, base)
     return {
         "address": address,
         "placement": guarded(lambda: _placement(system, address)),
@@ -195,26 +223,50 @@ def _device(system: LinuxSource, interrupts: _Interrupts, slots: dict[str, str],
         **_optional_texts(system, base, _OPTIONAL_TEXT),
         "link": _optional_texts(system, base, _LINK_FILES),
         "resources": guarded(lambda: _resources(system, base)),
-        "config": config,
-        "interrupts": _device_interrupts(system, interrupts, base, config),
+        "config": config.recorded,
+        "interrupts": _device_interrupts(system, interrupts, base, config.pin),
     }
 
 
-def _slot(system: LinuxSource, name: str) -> JsonObject:
+@dataclass(frozen=True, slots=True)
+class _Slot:
+    """One physical slot: its name, its address (or the error that refused it), its bus speeds."""
+
+    name: str
+    address: JsonValue
+    speeds: JsonObject
+
+    def as_json(self) -> JsonObject:
+        return {"name": self.name, "address": self.address, **self.speeds}
+
+
+def _slot(system: LinuxSource, name: str) -> _Slot:
     base = f"{_SLOTS}/{name}"
-    return {
-        "name": name,
-        "address": guarded(lambda: _text(system, f"{base}/address")),
-        **{f: optional(lambda f=f: _text(system, f"{base}/{f}")) for f in _SLOT_FILES},
-    }
+    return _Slot(
+        name=name,
+        address=guarded(lambda: _text(system, f"{base}/address")),
+        speeds={f: optional(lambda f=f: _text(system, f"{base}/{f}")) for f in _SLOT_FILES},
+    )
 
 
-def _slot_names(slots: JsonValue) -> dict[str, str]:
-    if not isinstance(slots, list):
-        return {}
-    return {
-        str(s["address"]): str(s["name"]) for s in slots if isinstance(s, dict) and isinstance(s.get("address"), str)
-    }
+class _Slots(NamedTuple):
+    """The slots as the reading records them, and each slot's name by its address."""
+
+    recorded: JsonValue
+    names: dict[str, str]
+
+
+def _slots(system: LinuxSource) -> _Slots:
+    """Read every slot guarded; a slot whose address could not be read names no device."""
+    found: list[_Slot] = []
+
+    def read() -> JsonValue:
+        slots = [_slot(system, name) for name in optional_dir(system, _SLOTS)]
+        found.extend(slots)
+        return [s.as_json() for s in slots]
+
+    recorded = guarded(read)
+    return _Slots(recorded=recorded, names={s.address: s.name for s in found if isinstance(s.address, str)})
 
 
 def _irq_descriptor(system: LinuxSource, irq: int) -> JsonObject:
@@ -253,14 +305,13 @@ def read_pci(src: LinuxSources) -> JsonValue:
     """Read every PCI device one at a time, then the system's interrupts, I/O and memory maps."""
     system = src.system
     interrupts = _Interrupts(system)
-    slots = guarded(lambda: [_slot(system, name) for name in optional_dir(system, _SLOTS)])
-    names = _slot_names(slots)
+    slots = _slots(system)
     return {
         "devices": [
-            guarded(lambda a=address: _device(system, interrupts, names, a))
+            guarded(lambda a=address: _device(system, interrupts, slots.names, a))
             for address in optional_dir(system, _DEVICES)
         ],
-        "slots": slots,
+        "slots": slots.recorded,
         "interrupts": guarded(lambda: _counters(interrupts)),
         "irq_descriptors": optional(lambda: _irq_descriptors(system)),
         "ioports": guarded(lambda: _resource_tree(system, "/proc/ioports")),

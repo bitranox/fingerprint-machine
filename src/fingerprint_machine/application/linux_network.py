@@ -48,7 +48,15 @@ from ..domain.ethtool import (
     wake_on_lan_request,
 )
 from ..domain.machine_errors import MissingPathError
-from ..domain.netlink import decode_address, decode_link, decode_neighbour, decode_route, hardware_type, interface_flags
+from ..domain.netlink import (
+    InterfaceRow,
+    address_row,
+    hardware_type,
+    interface_flags,
+    link_row,
+    neighbour_row,
+    route_row,
+)
 from ..domain.resolv import parse_resolv_conf
 from .guard import ANSWER_ERRORS, guarded
 from .linux_files import optional_dir
@@ -125,22 +133,39 @@ _ETHTOOL: Mapping[str, Callable[[LinuxSource, str], JsonValue]] = {
 # ---------------------------------------------------------------------------------------------
 
 
+class _Row(NamedTuple):
+    """One message as the reading records it (a decoded row or its error), and the interface it names."""
+
+    interface_index: int | None
+    recorded: JsonValue
+
+
+def _decoded(decode: Callable[[bytes], InterfaceRow], message: bytes) -> _Row:
+    """Decode one message guarded; a message that cannot be decoded names no interface."""
+    found: list[InterfaceRow] = []
+
+    def fields() -> JsonValue:
+        found.append(decode(message))
+        return found[0].fields
+
+    recorded = guarded(fields)
+    return _Row(interface_index=found[0].interface_index if found else None, recorded=recorded)
+
+
 class _Table:
     """The rows of one netlink table by interface index, and what the dump recorded about itself."""
 
-    def __init__(self, *, key: str) -> None:
+    def __init__(self) -> None:
         self.rows: dict[int | None, list[JsonValue]] = {}
-        self._key = key
 
-    def read(self, messages: Iterable[bytes], decode: Callable[[bytes], JsonObject]) -> JsonValue:
+    def read(self, messages: Iterable[bytes], decode: Callable[[bytes], InterfaceRow]) -> JsonValue:
         """Decode every message (each guarded), keep at most :data:`MAX_TABLE_ENTRIES` rows."""
         count = 0
         for message in messages:
             if count == MAX_TABLE_ENTRIES:
                 return {"rows": count, "truncated": True}
-            row = guarded(lambda message=message: decode(message))
-            index = row.get(self._key) if isinstance(row, dict) else None
-            self.rows.setdefault(index if isinstance(index, int) else None, []).append(row)
+            row = _decoded(decode, message)
+            self.rows.setdefault(row.interface_index, []).append(row.recorded)
             count += 1
         return {"rows": count, "truncated": False}
 
@@ -166,19 +191,18 @@ class NetTable(StrEnum):
 
 
 class _TableSpec(NamedTuple):
-    """How one netlink table is read: its dump, its decoder, and the row key naming the interface."""
+    """How one netlink table is read: its dump, and its decoder (which names each row's interface)."""
 
     table: NetTable
     dump: NetlinkDump
-    decode: Callable[[bytes], JsonObject]
-    key: str
+    decode: Callable[[bytes], InterfaceRow]
 
 
 _TABLES: tuple[_TableSpec, ...] = (
-    _TableSpec(NetTable.LINKS, NetlinkDump.LINKS, decode_link, "index"),
-    _TableSpec(NetTable.ADDRESSES, NetlinkDump.ADDRESSES, decode_address, "index"),
-    _TableSpec(NetTable.ROUTES, NetlinkDump.ROUTES, decode_route, "output_index"),
-    _TableSpec(NetTable.NEIGHBOURS, NetlinkDump.NEIGHBOURS, decode_neighbour, "index"),
+    _TableSpec(NetTable.LINKS, NetlinkDump.LINKS, link_row),
+    _TableSpec(NetTable.ADDRESSES, NetlinkDump.ADDRESSES, address_row),
+    _TableSpec(NetTable.ROUTES, NetlinkDump.ROUTES, route_row),
+    _TableSpec(NetTable.NEIGHBOURS, NetlinkDump.NEIGHBOURS, neighbour_row),
 )
 
 
@@ -193,7 +217,7 @@ def _tables(src: LinuxSource) -> _Tables:
     tables: dict[NetTable, _Table] = {}
     status: JsonObject = {}
     for spec in _TABLES:
-        table = _Table(key=spec.key)
+        table = _Table()
         status[spec.table.value] = guarded(
             lambda spec=spec, table=table: table.read(src.netlink_dump(spec.dump), spec.decode)
         )
