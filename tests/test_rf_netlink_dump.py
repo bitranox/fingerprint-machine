@@ -8,6 +8,8 @@ of the adapter itself.
 
 from __future__ import annotations
 
+import errno
+import os
 from typing import Self
 
 import netlink_messages as nl
@@ -97,7 +99,7 @@ def test_rf_another_kernel_error_raises_a_source_error_named_by_errno(monkeypatc
     with pytest.raises(SourceError) as caught:
         list(netlink_dump(NetlinkDump.ROUTES))
     assert type(caught.value) is SourceError
-    assert str(caught.value) == "netlink routes: EINVAL EINVAL"
+    assert str(caught.value) == f"netlink routes: EINVAL {os.strerror(errno.EINVAL)}"
 
 
 @pytest.mark.os_posix
@@ -105,4 +107,4 @@ def test_rf_an_unknown_errno_is_named_by_its_number(monkeypatch: pytest.MonkeyPa
     _kernel(monkeypatch, [nl.error(9999)])
     with pytest.raises(SourceError) as caught:
         list(netlink_dump(NetlinkDump.ADDRESSES))
-    assert str(caught.value) == "netlink addresses: 9999 9999"
+    assert str(caught.value) == f"netlink addresses: 9999 {os.strerror(9999)}"

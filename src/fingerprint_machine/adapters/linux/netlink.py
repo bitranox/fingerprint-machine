@@ -10,7 +10,7 @@ Contents:
 
 from __future__ import annotations
 
-import errno
+import os
 import socket
 import sys
 from typing import TYPE_CHECKING
@@ -71,7 +71,7 @@ def netlink_dump(table: NetlinkDump) -> Iterator[bytes]:
                 return
             code = error_number(message)
             if code is not None:
-                raise typed_os_error(what, OSError(code, errno.errorcode.get(code, str(code))))
+                raise typed_os_error(what, OSError(code, os.strerror(code)))
             yield message
 
 
