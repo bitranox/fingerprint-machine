@@ -11,6 +11,7 @@ Contents:
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import TYPE_CHECKING, NamedTuple
 
 from .identity import TPM_VERSION_NAMES, vmware_pvscsi_sas_wwid_from_dsn
@@ -41,6 +42,7 @@ from .summary_values import (
     split_pci_address,
     text,
 )
+from .vpd import Association
 
 if TYPE_CHECKING:
     from .json_types import JsonObject, JsonValue
@@ -71,15 +73,22 @@ def _system(body: JsonObject) -> SystemSummary:
     return fill_missing(smbios_system(body), fallback)
 
 
-def _topology(body: JsonObject) -> list[tuple[str, str]]:
+class _CoreId(NamedTuple):
+    """Where one logical CPU sits: its physical package (socket) and its core within it."""
+
+    package: str
+    core: str
+
+
+def _topology(body: JsonObject) -> list[_CoreId]:
     """Package and core id of each logical CPU, from sysfs; empty when any CPU lacks them."""
-    pairs: list[tuple[str, str]] = []
+    pairs: list[_CoreId] = []
     for cpu in rows(body, "cpu", "cpus"):
         topology = obj(cpu, "topology")
         package, core = text(topology.get("physical_package_id")), text(topology.get("core_id"))
         if package is None or core is None:
             return []
-        pairs.append((package, core))
+        pairs.append(_CoreId(package=package, core=core))
     return pairs
 
 
@@ -90,7 +99,7 @@ def _cpu(body: JsonObject) -> CpuSummary:
     procfs = CpuSummary(
         vendor=text(head.get("vendor_id")),
         name=text(head.get("model_name")),
-        sockets=len({p for p, _ in topology}) or None,
+        sockets=len({cpu.package for cpu in topology}) or None,
         cores=len(set(topology)) or None,
         # Counted from the same sysfs list as the cores: inside a container /proc/cpuinfo can
         # show only the CPUs it may use, which would give fewer threads than cores.
@@ -165,6 +174,23 @@ def _controller(row: JsonObject, host_drivers: dict[str, str]) -> ScsiController
     )
 
 
+class _PartitionTableType(StrEnum):
+    """The udev ``ID_PART_TABLE_TYPE`` values the summary reads an identifier from."""
+
+    DOS = "dos"
+    GPT = "gpt"
+
+
+def _partition_table_type(value: str | None) -> _PartitionTableType | None:
+    """The partition table type udev named; None for none or one the summary does not read."""
+    if value is None:
+        return None
+    try:
+        return _PartitionTableType(value)
+    except ValueError:
+        return None
+
+
 class _PartitionTable(NamedTuple):
     """What identifies a disk's partition table: an MBR signature or a GPT disk GUID."""
 
@@ -175,10 +201,11 @@ class _PartitionTable(NamedTuple):
 def _partition_table(record: JsonObject) -> _PartitionTable:
     """The MBR disk signature or the GPT disk GUID udev read from the partition table."""
     table = obj(record, "udev", "properties")
-    kind, uid = text(table.get("ID_PART_TABLE_TYPE")), text(table.get("ID_PART_TABLE_UUID"))
-    if kind == "dos" and uid is not None:
+    kind = _partition_table_type(text(table.get("ID_PART_TABLE_TYPE")))
+    uid = text(table.get("ID_PART_TABLE_UUID"))
+    if kind == _PartitionTableType.DOS and uid is not None:
         return _PartitionTable(mbr_signature=integer(f"0x{uid}"), gpt_guid=None)
-    if kind == "gpt":
+    if kind == _PartitionTableType.GPT:
         return _PartitionTable(mbr_signature=None, gpt_guid=canonical_uuid(uid))
     return _PartitionTable(mbr_signature=None, gpt_guid=None)
 
@@ -186,7 +213,7 @@ def _partition_table(record: JsonObject) -> _PartitionTable:
 def _logical_unit_designator(device: JsonObject) -> str | None:
     """The first VPD page 0x83 designator naming the logical unit, as Windows takes it for UniqueId."""
     for designator in rows(device, "vpd_identifiers"):
-        if designator.get("association") == "logical_unit":
+        if designator.get("association") == Association.LOGICAL_UNIT.value:
             return text(designator.get("value"))
     return None
 

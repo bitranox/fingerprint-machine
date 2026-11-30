@@ -3,7 +3,7 @@
 Contents:
     * :data:`MAX_READING_BYTES`, :func:`load_reading` - a reading from a JSON file, and its cap.
     * :func:`save_json` - write any JSON document to a file, atomically.
-    * :class:`ComparisonResult` - a comparison and the JSON document that reports it.
+    * :class:`ComparisonResult` - a comparison, its labels and score, and the JSON document.
     * :func:`compare_files` - compare two saved readings.
     * :func:`check` - compare a saved baseline with a fresh reading of this machine.
 """
@@ -15,7 +15,7 @@ import os
 import secrets
 from typing import TYPE_CHECKING, NamedTuple, cast
 
-from ..domain.compare import Comparison, compare_readings, comparison_document
+from ..domain.compare import Comparison, ReadingLabels, Score, compare_readings, comparison_document, score
 from ..domain.machine_errors import NotAReadingError
 
 if TYPE_CHECKING:
@@ -120,24 +120,29 @@ def save_json(path: Path, document: JsonValue) -> None:
 
 
 class ComparisonResult(NamedTuple):
-    """A comparison of two readings and the JSON document that reports it."""
+    """A comparison of two readings, its labels and score, and the JSON document that reports it."""
 
     comparison: Comparison
     document: JsonObject
+    labels: ReadingLabels
+    score: Score
+
+
+def _result(cmp: Comparison, labels: ReadingLabels) -> ComparisonResult:
+    return ComparisonResult(comparison=cmp, document=comparison_document(cmp, labels), labels=labels, score=score(cmp))
 
 
 def compare_files(original: Path, actual: Path) -> ComparisonResult:
     """Compare two saved readings; return the comparison and its JSON document."""
     a, b = load_reading(original), load_reading(actual)
-    cmp = compare_readings(a, b)
-    return ComparisonResult(cmp, comparison_document(cmp, (_label(a, original.name), _label(b, actual.name))))
+    labels = ReadingLabels(original=_label(a, original.name), actual=_label(b, actual.name))
+    return _result(compare_readings(a, b), labels)
 
 
 def check(baseline: JsonObject, fresh: JsonObject) -> ComparisonResult:
     """Compare a baseline reading with a fresh one; return the comparison and its document."""
-    cmp = compare_readings(baseline, fresh)
-    labels = (_label(baseline, "baseline"), _label(fresh, "this machine"))
-    return ComparisonResult(cmp, comparison_document(cmp, labels))
+    labels = ReadingLabels(original=_label(baseline, "baseline"), actual=_label(fresh, "this machine"))
+    return _result(compare_readings(baseline, fresh), labels)
 
 
 __all__ = ["MAX_READING_BYTES", "ComparisonResult", "check", "compare_files", "load_reading", "save_json"]

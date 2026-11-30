@@ -18,14 +18,18 @@ Contents:
     * :class:`Comparison` - all compared fields.
     * :func:`flatten` - a JSON tree as ``(path, value)`` pairs.
     * :func:`compare_readings` - compare two readings.
+    * :class:`Score` - the status counts and the identical share.
+    * :class:`ReadingLabels` - the names of the two compared readings.
     * :func:`score` - the counts and the identical share.
     * :func:`comparison_document` - the comparison as JSON.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from enum import StrEnum
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from .sources import path_shape, source_of
@@ -181,12 +185,9 @@ class Comparison:
 
     rows: list[FieldRow] = field(default_factory=list["FieldRow"])
 
-    def counts(self) -> dict[str, int]:
-        """Return how many fields have each status."""
-        out: dict[str, int] = {}
-        for row in self.rows:
-            out[row.status.value] = out.get(row.status.value, 0) + 1
-        return out
+    def counts(self) -> Counter[FieldStatus]:
+        """Return how many fields have each status, in the order the statuses first occur."""
+        return Counter(row.status for row in self.rows)
 
     def differences(self) -> list[str]:
         """Return the paths whose status says the machine looks different."""
@@ -276,31 +277,62 @@ def compare_readings(a: JsonObject, b: JsonObject) -> Comparison:
     return out
 
 
-def score(cmp: Comparison) -> JsonObject:
+@dataclass(frozen=True, slots=True)
+class Score:
+    """How many fields have each status, how many were scored, and the identical share."""
+
+    #: Fields per status, in the order the statuses first occur among the rows.
+    counts: Mapping[FieldStatus, int]
+    #: Fields whose status counts towards the score (:data:`SCORED`).
+    scored: int
+    #: Scored fields that are the same on both sides.
+    identical: int
+    #: ``identical`` as a percentage of ``scored``, one decimal; 0.0 when nothing was scored.
+    identical_pct: float
+
+    def as_json(self) -> JsonObject:
+        """Return the score as the comparison document records it."""
+        counts: JsonObject = {status.value: n for status, n in self.counts.items()}
+        return {
+            "counts": counts,
+            "scored": self.scored,
+            "identical": self.identical,
+            "identical_pct": self.identical_pct,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ReadingLabels:
+    """The names of the two compared readings, as the report shows them."""
+
+    original: str
+    actual: str
+
+
+def score(cmp: Comparison) -> Score:
     """Return the status counts, how many fields were scored, and the identical share.
 
     Examples:
         >>> s = score(compare_readings({"a": 1, "b": 2}, {"a": 1, "b": 3}))
-        >>> s["scored"], s["identical"], s["identical_pct"]
+        >>> s.scored, s.identical, s.identical_pct
         (2, 1, 50.0)
     """
     counts = cmp.counts()
-    scored = sum(counts.get(status.value, 0) for status in SCORED)
-    same = counts.get(FieldStatus.SAME.value, 0)
-    counts_json: JsonObject = dict(counts)
-    return {
-        "counts": counts_json,
-        "scored": scored,
-        "identical": same,
-        "identical_pct": round(100.0 * same / scored, 1) if scored else 0.0,
-    }
+    scored = sum(counts[status] for status in SCORED)
+    same = counts[FieldStatus.SAME]
+    return Score(
+        counts=MappingProxyType(dict(counts)),
+        scored=scored,
+        identical=same,
+        identical_pct=round(100.0 * same / scored, 1) if scored else 0.0,
+    )
 
 
-def comparison_document(cmp: Comparison, labels: tuple[str, str]) -> JsonObject:
+def comparison_document(cmp: Comparison, labels: ReadingLabels) -> JsonObject:
     """Return the comparison as JSON: the score, the differing paths and every row.
 
     Examples:
-        >>> doc = comparison_document(compare_readings({"x": 1}, {"x": 2}), ("vmware", "kvm"))
+        >>> doc = comparison_document(compare_readings({"x": 1}, {"x": 2}), ReadingLabels("vmware", "kvm"))
         >>> doc["rows"], doc["differences"]
         ([{'field': 'x', 'original': 1, 'actual': 2, 'status': 'diff', 'source': None}], ['x'])
     """
@@ -310,9 +342,9 @@ def comparison_document(cmp: Comparison, labels: tuple[str, str]) -> JsonObject:
     ]
     differences: list[JsonValue] = list(cmp.differences())
     return {
-        "original": labels[0],
-        "actual": labels[1],
-        **score(cmp),
+        "original": labels.original,
+        "actual": labels.actual,
+        **score(cmp).as_json(),
         "differences": differences,
         "rows": rows,
     }
@@ -326,6 +358,8 @@ __all__ = [
     "Comparison",
     "FieldRow",
     "FieldStatus",
+    "ReadingLabels",
+    "Score",
     "compare_readings",
     "comparison_document",
     "flatten",

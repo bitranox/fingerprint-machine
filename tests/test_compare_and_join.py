@@ -29,7 +29,7 @@ def test_a_counter_property_is_shown_but_not_scored() -> None:
     cmp = compare_readings(a, b)
     assert _statuses(a, b)["cpu.wmi[0].LoadPercentage"] is FieldStatus.VOLATILE
     assert cmp.differences() == []
-    assert score(cmp)["identical_pct"] == 100.0
+    assert score(cmp).identical_pct == 100.0
 
 
 @pytest.mark.os_agnostic

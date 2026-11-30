@@ -15,7 +15,8 @@ Contents:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -23,29 +24,33 @@ if TYPE_CHECKING:
     from .json_types import JsonObject, JsonValue
 
 #: Category -> the CIM class it comes from; joined on ``Name``.
-BY_NAME: Mapping[str, str] = {
-    "hardware": "MSFT_NetAdapterHardwareInfoSettingData",
-    "advanced_properties": "MSFT_NetAdapterAdvancedPropertySettingData",
-    "rss": "MSFT_NetAdapterRssSettingData",
-    "lso": "MSFT_NetAdapterLsoSettingData",
-    "checksum_offload": "MSFT_NetAdapterChecksumOffloadSettingData",
-    "rsc": "MSFT_NetAdapterRscSettingData",
-    "vmq": "MSFT_NetAdapterVmqSettingData",
-    "sriov": "MSFT_NetAdapterSriovSettingData",
-    "power_management": "MSFT_NetAdapterPowerManagementSettingData",
-    "bindings": "MSFT_NetAdapterBindingSettingData",
-}
+BY_NAME: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "hardware": "MSFT_NetAdapterHardwareInfoSettingData",
+        "advanced_properties": "MSFT_NetAdapterAdvancedPropertySettingData",
+        "rss": "MSFT_NetAdapterRssSettingData",
+        "lso": "MSFT_NetAdapterLsoSettingData",
+        "checksum_offload": "MSFT_NetAdapterChecksumOffloadSettingData",
+        "rsc": "MSFT_NetAdapterRscSettingData",
+        "vmq": "MSFT_NetAdapterVmqSettingData",
+        "sriov": "MSFT_NetAdapterSriovSettingData",
+        "power_management": "MSFT_NetAdapterPowerManagementSettingData",
+        "bindings": "MSFT_NetAdapterBindingSettingData",
+    }
+)
 
 #: Category -> the CIM class it comes from; joined on ``InterfaceIndex``.
-BY_INDEX: Mapping[str, str] = {
-    "wmi_adapter": "Win32_NetworkAdapter",
-    "wmi_configuration": "Win32_NetworkAdapterConfiguration",
-    "ip_interfaces": "MSFT_NetIPInterface",
-    "ip_addresses": "MSFT_NetIPAddress",
-    "routes": "MSFT_NetRoute",
-    "dns_servers": "MSFT_DNSClientServerAddress",
-    "connection_profile": "MSFT_NetConnectionProfile",
-}
+BY_INDEX: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "wmi_adapter": "Win32_NetworkAdapter",
+        "wmi_configuration": "Win32_NetworkAdapterConfiguration",
+        "ip_interfaces": "MSFT_NetIPInterface",
+        "ip_addresses": "MSFT_NetIPAddress",
+        "routes": "MSFT_NetRoute",
+        "dns_servers": "MSFT_DNSClientServerAddress",
+        "connection_profile": "MSFT_NetConnectionProfile",
+    }
+)
 
 
 def _upper(value: JsonValue) -> str | None:
@@ -63,15 +68,14 @@ def _join(
     adapters: Sequence[JsonObject],
     rows: Sequence[JsonObject],
     *,
-    row_key: str,
-    adapter_key: str,
+    key: str,
 ) -> _Joined:
-    """Distribute ``rows`` over ``adapters``; return each adapter's rows and the leftovers."""
-    position = {a.get(adapter_key): i for i, a in enumerate(adapters) if a.get(adapter_key) is not None}
+    """Distribute ``rows`` over ``adapters`` by the CIM property ``key`` both carry."""
+    position = {a.get(key): i for i, a in enumerate(adapters) if a.get(key) is not None}
     per_adapter: list[list[JsonValue]] = [[] for _ in adapters]
     unmatched: list[JsonValue] = []
     for row in rows:
-        index = position.get(row.get(row_key))
+        index = position.get(row.get(key))
         if index is None:
             unmatched.append(row)
         else:
@@ -114,14 +118,12 @@ def join_adapters(
     """
     records: list[JsonObject] = [{"adapter": a, "class_key": _class_key(a, class_keys)} for a in adapters]
     unmatched: JsonObject = {}
-    keyed = [(name, "Name", "Name") for name in BY_NAME] + [
-        (name, "InterfaceIndex", "InterfaceIndex") for name in BY_INDEX
-    ]
-    for category, row_key, adapter_key in keyed:
+    keyed = [(name, "Name") for name in BY_NAME] + [(name, "InterfaceIndex") for name in BY_INDEX]
+    for category, key in keyed:
         rows = categories.get(category)
         if rows is None:
             continue
-        joined = _join(adapters, rows, row_key=row_key, adapter_key=adapter_key)
+        joined = _join(adapters, rows, key=key)
         for record, mine in zip(records, joined.per_adapter, strict=True):
             record[category] = mine
         if joined.unmatched:

@@ -29,7 +29,7 @@ from ...domain.compare import DIFFERING, flatten
 from . import safe_console
 
 if TYPE_CHECKING:
-    from ...domain.compare import Comparison
+    from ...application.readings import ComparisonResult
     from ...domain.json_types import JsonObject, JsonValue
 
 
@@ -122,23 +122,22 @@ def render_reading(reading: JsonObject) -> str:
     return text
 
 
-def render_comparison(cmp: Comparison, document: JsonObject, *, diff_only: bool) -> str:
+def render_comparison(result: ComparisonResult, *, diff_only: bool) -> str:
     """Return the compared fields as a table (only the differing ones with ``diff_only``) and the score.
 
     The ``source`` column names the hardware or firmware field a value comes from, so a difference
     between two machines reads as the thing to adjust; it is empty for an operating-system value.
     """
-    table = Table(title=f"{document['original']} -> {document['actual']}")
+    labels, score = result.labels, result.score
+    table = Table(title=f"{labels.original} -> {labels.actual}")
     for column in ("field", "original", "actual", "status", "source"):
         table.add_column(column)
-    for row in cmp.rows:
+    for row in result.comparison.rows:
         if diff_only and row.status not in DIFFERING:
             continue
         table.add_row(row.path, _short(row.original, 40), _short(row.actual, 40), row.status.value, row.source or "")
-    score = (
-        f"identical: {document['identical']} of {document['scored']} scored fields ({document['identical_pct']} %)\n"
-    )
-    return _render(table) + score
+    summary = f"identical: {score.identical} of {score.scored} scored fields ({score.identical_pct} %)\n"
+    return _render(table) + summary
 
 
 __all__ = [

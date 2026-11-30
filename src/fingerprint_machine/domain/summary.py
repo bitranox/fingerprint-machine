@@ -32,7 +32,7 @@ def summarize(body: JsonObject, *, machine_os: MachineOs) -> JsonObject:
         >>> list(summarize({}, machine_os=MachineOs.LINUX))
         ['system', 'cpu', 'memory', 'nics', 'scsi_controllers', 'disks', 'os', 'windows', 'security']
     """
-    builder = summarize_windows if machine_os is MachineOs.WINDOWS else summarize_linux
+    builder = summarize_windows if machine_os == MachineOs.WINDOWS else summarize_linux
     return builder(body).as_json()
 
 

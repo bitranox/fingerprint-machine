@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from fingerprint_machine.domain.compare import FieldStatus, compare_readings, comparison_document
+from fingerprint_machine.domain.compare import FieldStatus, ReadingLabels, compare_readings, comparison_document
 from fingerprint_machine.domain.sources import source_of
 
 if TYPE_CHECKING:
@@ -141,7 +141,7 @@ def test_a_path_with_no_known_source_names_none() -> None:
 def test_the_comparison_document_carries_the_source_of_each_row() -> None:
     a: JsonObject = {"meta": _META, "smbios": {"system": {"uuid": "1"}}}
     b: JsonObject = {"meta": _META, "smbios": {"system": {"uuid": "2"}}}
-    rows = comparison_document(compare_readings(a, b), ("a", "b"))["rows"]
+    rows = comparison_document(compare_readings(a, b), ReadingLabels("a", "b"))["rows"]
     assert isinstance(rows, list)
     (row,) = [r for r in rows if isinstance(r, dict) and r["field"] == "smbios.system.uuid"]
     assert (row["status"], row["source"]) == ("diff", "smbios type 1 system uuid")

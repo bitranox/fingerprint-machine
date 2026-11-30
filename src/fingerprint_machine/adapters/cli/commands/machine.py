@@ -95,7 +95,7 @@ def _finish_comparison(
 ) -> None:
     if out is not None:
         save_json(out, result.document)
-    human = render_comparison(result.comparison, result.document, diff_only=diff_only)
+    human = render_comparison(result, diff_only=diff_only)
     emit_success(mode, command, result.document, skipped=[], human=human)
     ctx.exit(int(MachineExit.DIFFERENT if result.comparison.differences() else MachineExit.DONE))
 
