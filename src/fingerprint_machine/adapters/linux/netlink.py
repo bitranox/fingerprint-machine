@@ -40,6 +40,12 @@ def _batches(sock: socket.socket, what: str) -> Iterator[bytes]:
         yield buffer
 
 
+def _messages(sock: socket.socket, what: str) -> Iterator[bytes]:
+    # Flattened lazily: a batch is received only when the previous one's messages are consumed.
+    for buffer in _batches(sock, what):
+        yield from split_messages(buffer)
+
+
 def netlink_dump(table: NetlinkDump) -> Iterator[bytes]:
     """Yield every message of one rtnetlink dump of ``table``, header included.
 
@@ -60,14 +66,13 @@ def netlink_dump(table: NetlinkDump) -> Iterator[bytes]:
             sock.sendall(dump_request(DumpKind[table.name], sequence=1))
         except OSError as exc:
             raise typed_os_error(what, exc) from exc
-        for buffer in _batches(sock, what):
-            for message in split_messages(buffer):
-                if is_done(message):
-                    return
-                code = error_number(message)
-                if code is not None:
-                    raise typed_os_error(what, OSError(code, errno.errorcode.get(code, str(code))))
-                yield message
+        for message in _messages(sock, what):
+            if is_done(message):
+                return
+            code = error_number(message)
+            if code is not None:
+                raise typed_os_error(what, OSError(code, errno.errorcode.get(code, str(code))))
+            yield message
 
 
 __all__ = ["netlink_dump"]
