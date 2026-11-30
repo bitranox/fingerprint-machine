@@ -24,17 +24,12 @@ from fingerprint_machine.application.machine_ports import LinuxSources
 from fingerprint_machine.domain.netlink import (
     REQUEST_HEADER_BYTES,
     DumpKind,
-    InterfaceRow,
     address_row,
-    decode_address,
-    decode_link,
-    decode_neighbour,
-    decode_route,
     link_row,
     neighbour_row,
     route_row,
 )
-from fingerprint_machine.domain.pci_config import BridgeBuses, SubsystemIds, decode_header, parse_header
+from fingerprint_machine.domain.pci_config import BridgeBuses, SubsystemIds, parse_header
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -82,15 +77,15 @@ def test_input_devices_are_listed_from_their_class_and_every_other_bus_from_its_
 
 
 @pytest.mark.os_agnostic
-def test_each_netlink_row_names_its_interface_and_records_what_the_json_decoder_returns() -> None:
+def test_each_netlink_row_names_its_interface() -> None:
     one_link = link(index=2, name="eth0", mac="00:50:56:00:00:01")
     one_address = address(index=3, ip="192.0.2.10", prefix=24, label="eth0")
     one_route = route(destination="198.51.100.0", gateway=None, out_index=4, prefix=24)
     one_neighbour = neighbour(index=5, ip="192.0.2.1", mac="02:00:00:00:00:fe")
-    assert link_row(one_link) == InterfaceRow(interface_index=2, fields=decode_link(one_link))
-    assert address_row(one_address) == InterfaceRow(interface_index=3, fields=decode_address(one_address))
-    assert route_row(one_route) == InterfaceRow(interface_index=4, fields=decode_route(one_route))
-    assert neighbour_row(one_neighbour) == InterfaceRow(interface_index=5, fields=decode_neighbour(one_neighbour))
+    assert link_row(one_link).interface_index == 2
+    assert address_row(one_address).interface_index == 3
+    assert route_row(one_route).interface_index == 4
+    assert neighbour_row(one_neighbour).interface_index == 5
 
 
 @pytest.mark.os_agnostic
@@ -122,13 +117,6 @@ def test_a_netlink_row_is_joined_to_the_interface_it_names_and_a_bad_one_to_none
 # ---------------------------------------------------------------------------------------------
 # The PCI header as a typed record.
 # ---------------------------------------------------------------------------------------------
-
-
-@pytest.mark.os_agnostic
-def test_the_typed_header_is_what_the_reading_records() -> None:
-    for config in (endpoint_config(), root_port_config()):
-        cfg = config.bytes(64)
-        assert parse_header(cfg).as_json() == decode_header(cfg)
 
 
 @pytest.mark.os_agnostic

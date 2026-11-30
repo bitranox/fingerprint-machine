@@ -9,15 +9,15 @@ from netlink_messages import address, attr, done, error, link, message, neighbou
 
 from fingerprint_machine.domain.netlink import (
     DumpKind,
-    decode_address,
-    decode_link,
-    decode_neighbour,
-    decode_route,
+    address_row,
     dump_request,
     error_number,
     hardware_type,
     interface_flags,
     is_done,
+    link_row,
+    neighbour_row,
+    route_row,
     split_messages,
 )
 
@@ -52,7 +52,7 @@ def test_a_message_longer_than_the_buffer_is_refused() -> None:
 
 @pytest.mark.os_agnostic
 def test_a_link_names_its_addresses_queues_and_kind() -> None:
-    decoded = decode_link(link(index=2, name="eth0", mac="00:50:56:00:00:01", mtu=9000, kind="veth"))
+    decoded = link_row(link(index=2, name="eth0", mac="00:50:56:00:00:01", mtu=9000, kind="veth")).fields
     assert decoded == {
         "index": 2,
         "type": "ether",
@@ -71,12 +71,12 @@ def test_a_link_names_its_addresses_queues_and_kind() -> None:
 def test_a_link_lists_every_alternative_name() -> None:
     props = attr(53, b"enp11s0\0") + attr(53, b"enx005056000001\0")
     body = struct.pack("<BxHiII", 0, 1, 3, 0, 0) + attr(3, b"eth1\0") + attr(0x8000 | 52, props)
-    assert decode_link(message(16, body))["alt_names"] == ["enp11s0", "enx005056000001"]
+    assert link_row(message(16, body)).fields["alt_names"] == ["enp11s0", "enx005056000001"]
 
 
 @pytest.mark.os_agnostic
 def test_addresses_routes_and_neighbours_decode() -> None:
-    assert decode_address(address(index=2, ip="192.0.2.10", prefix=24, label="eth0")) == {
+    assert address_row(address(index=2, ip="192.0.2.10", prefix=24, label="eth0")).fields == {
         "index": 2,
         "family": "ipv4",
         "prefix_length": 24,
@@ -86,7 +86,7 @@ def test_addresses_routes_and_neighbours_decode() -> None:
         "local": "192.0.2.10",
         "label": "eth0",
     }
-    default = decode_route(route(destination=None, gateway="192.0.2.1", out_index=2))
+    default = route_row(route(destination=None, gateway="192.0.2.1", out_index=2)).fields
     assert (default["destination"], default["gateway"], default["table"], default["protocol"]) == (
         "0.0.0.0/0",
         "192.0.2.1",
@@ -94,7 +94,7 @@ def test_addresses_routes_and_neighbours_decode() -> None:
         "static",
     )
     assert (default["type"], default["output_index"]) == ("unicast", 2)
-    assert decode_neighbour(neighbour(index=2, ip="192.0.2.1", mac="02:00:00:00:00:fe")) == {
+    assert neighbour_row(neighbour(index=2, ip="192.0.2.1", mac="02:00:00:00:00:fe")).fields == {
         "index": 2,
         "family": "ipv4",
         "address": "192.0.2.1",
@@ -105,8 +105,8 @@ def test_addresses_routes_and_neighbours_decode() -> None:
 
 @pytest.mark.os_agnostic
 def test_ipv6_addresses_and_prefix_routes_print_as_text() -> None:
-    assert decode_address(address(index=2, ip="2001:db8::10", prefix=64, label="eth0"))["address"] == "2001:db8::10"
-    assert decode_route(route(destination="198.51.100.0", gateway=None, out_index=2, prefix=24))["destination"] == (
+    assert address_row(address(index=2, ip="2001:db8::10", prefix=64, label="eth0")).fields["address"] == "2001:db8::10"
+    assert route_row(route(destination="198.51.100.0", gateway=None, out_index=2, prefix=24)).fields["destination"] == (
         "198.51.100.0/24"
     )
 
@@ -120,7 +120,7 @@ def test_flags_and_hardware_types_keep_unnamed_numbers() -> None:
 @pytest.mark.os_agnostic
 def test_a_cut_message_is_refused() -> None:
     with pytest.raises(ValueError, match="shorter"):
-        decode_link(message(16, b"\x00\x00"))
+        link_row(message(16, b"\x00\x00"))
 
 
 @pytest.mark.os_agnostic

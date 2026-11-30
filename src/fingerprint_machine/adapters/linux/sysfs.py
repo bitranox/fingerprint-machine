@@ -27,7 +27,7 @@ from .tpm import TPM_DEVICE, device_transport, read_nv_index
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from ...application.machine_ports import NetlinkDump
+    from ...domain.netlink import DumpKind
 
 _T = TypeVar("_T")
 
@@ -114,7 +114,7 @@ class SysfsLinuxSource(FilesystemReader):
         """Run one ethtool request on ``ifname`` (see :func:`ethtool_ioctl`)."""
         return ethtool_ioctl(ifname, request)
 
-    def netlink_dump(self, table: NetlinkDump) -> Iterator[bytes]:
+    def netlink_dump(self, table: DumpKind) -> Iterator[bytes]:
         """Yield every message of one rtnetlink dump (see :func:`netlink_dump`)."""
         return netlink_dump(table)
 

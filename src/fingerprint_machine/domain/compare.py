@@ -271,7 +271,7 @@ def compare_readings(a: JsonObject, b: JsonObject) -> Comparison:
     for path in sorted(set(fa) | set(fb)):
         va, vb = fa.get(path), fb.get(path)
         status = _status(path, in_a=path in fa, in_b=path in fb, same_schema=same_schema)
-        if status is FieldStatus.SAME and va != vb:
+        if status == FieldStatus.SAME and va != vb:
             status = FieldStatus.DIFF
         out.rows.append(FieldRow(path, va, vb, status, source_of(path)))
     return out
@@ -328,11 +328,21 @@ def score(cmp: Comparison) -> Score:
     )
 
 
-def comparison_document(cmp: Comparison, labels: ReadingLabels) -> JsonObject:
+def comparison_document(cmp: Comparison, labels: ReadingLabels, *, summary: Score) -> JsonObject:
     """Return the comparison as JSON: the score, the differing paths and every row.
 
+    Args:
+        cmp: the compared rows.
+        labels: the names of the two readings.
+        summary: the score of ``cmp``, as :func:`score` returns it; the caller computes it once
+            and keeps it beside the document.
+
+    Returns:
+        The comparison document: labels, score fields, differing paths, then every row.
+
     Examples:
-        >>> doc = comparison_document(compare_readings({"x": 1}, {"x": 2}), ReadingLabels("vmware", "kvm"))
+        >>> cmp = compare_readings({"x": 1}, {"x": 2})
+        >>> doc = comparison_document(cmp, ReadingLabels("vmware", "kvm"), summary=score(cmp))
         >>> doc["rows"], doc["differences"]
         ([{'field': 'x', 'original': 1, 'actual': 2, 'status': 'diff', 'source': None}], ['x'])
     """
@@ -344,7 +354,7 @@ def comparison_document(cmp: Comparison, labels: ReadingLabels) -> JsonObject:
     return {
         "original": labels.original,
         "actual": labels.actual,
-        **score(cmp).as_json(),
+        **summary.as_json(),
         "differences": differences,
         "rows": rows,
     }

@@ -49,6 +49,7 @@ from ..domain.ethtool import (
 )
 from ..domain.machine_errors import MissingPathError
 from ..domain.netlink import (
+    DumpKind,
     InterfaceRow,
     address_row,
     hardware_type,
@@ -61,7 +62,6 @@ from ..domain.resolv import parse_resolv_conf
 from .guard import ANSWER_ERRORS, Answer, ask, guarded
 from .linux_files import optional_dir
 from .linux_leaves import Leaf, flag, integer, pci_function, read_leaves
-from .machine_ports import NetlinkDump
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -190,15 +190,15 @@ class _TableSpec(NamedTuple):
     """How one netlink table is read: its dump, and its decoder (which names each row's interface)."""
 
     table: NetTable
-    dump: NetlinkDump
+    dump: DumpKind
     decode: Callable[[bytes], InterfaceRow]
 
 
 _TABLES: tuple[_TableSpec, ...] = (
-    _TableSpec(NetTable.LINKS, NetlinkDump.LINKS, link_row),
-    _TableSpec(NetTable.ADDRESSES, NetlinkDump.ADDRESSES, address_row),
-    _TableSpec(NetTable.ROUTES, NetlinkDump.ROUTES, route_row),
-    _TableSpec(NetTable.NEIGHBOURS, NetlinkDump.NEIGHBOURS, neighbour_row),
+    _TableSpec(NetTable.LINKS, DumpKind.LINKS, link_row),
+    _TableSpec(NetTable.ADDRESSES, DumpKind.ADDRESSES, address_row),
+    _TableSpec(NetTable.ROUTES, DumpKind.ROUTES, route_row),
+    _TableSpec(NetTable.NEIGHBOURS, DumpKind.NEIGHBOURS, neighbour_row),
 )
 
 

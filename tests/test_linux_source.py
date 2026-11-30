@@ -14,10 +14,9 @@ import pytest
 
 from fingerprint_machine.adapters.fixture import FixtureLinuxSource
 from fingerprint_machine.adapters.linux.sysfs import FilesystemReader, SysfsLinuxSource
-from fingerprint_machine.application.machine_ports import NetlinkDump
 from fingerprint_machine.domain.ethtool import driver_info_request
 from fingerprint_machine.domain.machine_errors import MissingPathError, NeedsRootError, SourceError
-from fingerprint_machine.domain.netlink import decode_link
+from fingerprint_machine.domain.netlink import DumpKind, link_row
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -111,7 +110,7 @@ def test_the_real_source_refuses_an_overlong_interface_name() -> None:
 @pytest.mark.os_linux
 def test_the_real_source_dumps_the_links_and_asks_the_loopback_driver() -> None:
     source = SysfsLinuxSource()
-    names = [str(decode_link(message).get("name")) for message in source.netlink_dump(NetlinkDump.LINKS)]
+    names = [str(link_row(message).fields.get("name")) for message in source.netlink_dump(DumpKind.LINKS)]
     assert "lo" in names
     # The loopback has no driver to describe itself: the kernel answers EOPNOTSUPP.
     with pytest.raises(SourceError, match=r"ENOTSUP|EOPNOTSUPP"):
@@ -127,10 +126,10 @@ def test_the_fixture_answers_kernel_interfaces_from_its_document(tmp_path: Path)
     }
     source = FixtureLinuxSource(tmp_path, answers)
     assert source.ethtool("eth0", request=bytes.fromhex("0b000000")) == bytes.fromhex("0b000000ffff")
-    assert list(source.netlink_dump(NetlinkDump.LINKS)) == [b"\x01\x02", b"\x03\x04"]
+    assert list(source.netlink_dump(DumpKind.LINKS)) == [b"\x01\x02", b"\x03\x04"]
     assert source.tpm_nv_read(0x01C00002) == b"\x30\x82"
     with pytest.raises(SourceError, match="not recorded"):
-        source.netlink_dump(NetlinkDump.ROUTES)
+        source.netlink_dump(DumpKind.ROUTES)
     with pytest.raises(SourceError, match="not recorded"):
         source.ethtool("eth1", request=bytes(4))
 

@@ -73,7 +73,7 @@ def _read_machine(ctx: click.Context, label: str | None, sections: tuple[str, ..
     chosen = [Section(s) for s in sections] or default_sections(sources)
     if not cpuid:
         # Out of the section list, and a CPU that refuses, so no reader can map executable memory.
-        chosen = [s for s in chosen if s is not Section.CPUID]
+        chosen = [s for s in chosen if s != Section.CPUID]
         sources = dataclasses.replace(sources, cpuid=CpuidOff())
     return collect(
         sources,

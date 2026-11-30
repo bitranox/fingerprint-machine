@@ -129,7 +129,9 @@ class ComparisonResult(NamedTuple):
 
 
 def _result(cmp: Comparison, labels: ReadingLabels) -> ComparisonResult:
-    return ComparisonResult(comparison=cmp, document=comparison_document(cmp, labels), labels=labels, score=score(cmp))
+    summary = score(cmp)
+    document = comparison_document(cmp, labels, summary=summary)
+    return ComparisonResult(comparison=cmp, document=document, labels=labels, score=summary)
 
 
 def compare_files(original: Path, actual: Path) -> ComparisonResult:

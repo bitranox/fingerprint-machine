@@ -8,8 +8,8 @@ from pci_bytes import CAP_EXP, CAP_MSI, CAP_MSIX, CAP_PM, DSN_TEXT, DSN_VALUE, C
 from fingerprint_machine.domain.pci_config import (
     PciePortType,
     decode_capabilities,
-    decode_header,
     device_serial_number,
+    parse_header,
     serial_number_text,
     walk_capabilities,
 )
@@ -17,7 +17,7 @@ from fingerprint_machine.domain.pci_config import (
 
 @pytest.mark.os_agnostic
 def test_the_header_of_an_endpoint_names_its_ids_class_and_interrupt_pin() -> None:
-    header = decode_header(endpoint_config().bytes(64))
+    header = parse_header(endpoint_config().bytes(64)).as_json()
     assert header == {
         "vendor_id": "0x15ad",
         "device_id": "0x07c0",
@@ -37,7 +37,7 @@ def test_the_header_of_an_endpoint_names_its_ids_class_and_interrupt_pin() -> No
 
 @pytest.mark.os_agnostic
 def test_the_header_of_a_bridge_names_its_bus_numbers() -> None:
-    header = decode_header(root_port_config().bytes(64))
+    header = parse_header(root_port_config().bytes(64)).as_json()
     assert (header["header_type"], header["multifunction"], header["interrupt_pin"]) == (1, True, None)
     assert (header["primary_bus"], header["secondary_bus"], header["subordinate_bus"]) == (0, 3, 5)
     assert "subsystem_id" not in header
@@ -46,7 +46,7 @@ def test_the_header_of_a_bridge_names_its_bus_numbers() -> None:
 @pytest.mark.os_agnostic
 def test_a_header_shorter_than_64_bytes_is_refused() -> None:
     with pytest.raises(ValueError, match="64 bytes"):
-        decode_header(bytes(63))
+        parse_header(bytes(63)).as_json()
 
 
 @pytest.mark.os_agnostic

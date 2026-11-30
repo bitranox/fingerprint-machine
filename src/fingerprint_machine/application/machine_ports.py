@@ -19,7 +19,6 @@ Contents:
       and DMA guard (Windows).
     * :class:`RegistrySource` - the registry (Windows).
     * :class:`LinuxSource` - files and kernel interfaces (Linux).
-    * :class:`NetlinkDump` - the netlink tables :meth:`LinuxSource.netlink_dump` can list.
     * :class:`CpuidSource` - the CPUID instruction (both).
     * :class:`WindowsSources`, :class:`LinuxSources` - the sources one collection takes.
     * :data:`MachineSources` - either bundle.
@@ -28,7 +27,6 @@ Contents:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
@@ -38,6 +36,7 @@ if TYPE_CHECKING:
     from ..domain.cpuid import CpuidRegs
     from ..domain.devprops import DeviceProperty
     from ..domain.json_types import JsonObject, JsonValue
+    from ..domain.netlink import DumpKind
     from ..domain.numa import NumaNode
     from ..domain.smbios import RawSmbios
 
@@ -165,15 +164,6 @@ class CpuidSource(Protocol):
         ...
 
 
-class NetlinkDump(StrEnum):
-    """The rtnetlink tables a dump request lists."""
-
-    LINKS = "links"
-    ADDRESSES = "addresses"
-    ROUTES = "routes"
-    NEIGHBOURS = "neighbours"
-
-
 #: Files read whole are capped at this size, so no file (``/proc/kcore``) can exhaust memory.
 DEFAULT_MAX_BYTES = 16 * 1024 * 1024
 
@@ -237,7 +227,7 @@ class LinuxSource(Protocol):
         """
         ...
 
-    def netlink_dump(self, table: NetlinkDump) -> Iterator[bytes]:
+    def netlink_dump(self, table: DumpKind) -> Iterator[bytes]:
         """Yield every message of an rtnetlink dump of ``table``, one at a time, header included.
 
         Raises:
@@ -282,7 +272,6 @@ __all__ = [
     "LinuxSource",
     "LinuxSources",
     "MachineSources",
-    "NetlinkDump",
     "PlatformSource",
     "RegistryData",
     "RegistrySource",

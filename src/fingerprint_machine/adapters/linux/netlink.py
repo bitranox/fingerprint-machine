@@ -22,8 +22,6 @@ from .oserror import typed_os_error
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from ...application.machine_ports import NetlinkDump
-
 # One receive holds one kernel batch; batches are a few pages, this leaves room for large links.
 _RECEIVE_BYTES = 256 * 1024
 _TIMEOUT_SECONDS = 10.0
@@ -46,14 +44,14 @@ def _messages(sock: socket.socket, what: str) -> Iterator[bytes]:
         yield from split_messages(buffer)
 
 
-def netlink_dump(table: NetlinkDump) -> Iterator[bytes]:
+def netlink_dump(table: DumpKind) -> Iterator[bytes]:
     """Yield every message of one rtnetlink dump of ``table``, header included.
 
     Raises:
         NeedsRootError: the kernel refused the dump with EPERM or EACCES.
         SourceError: the socket cannot be opened, or the kernel answered another error.
     """
-    what = f"netlink {table.value}"
+    what = f"netlink {table.table_name}"
     if sys.platform == "win32":
         raise SourceError(f"{what}: needs Linux, this is {sys.platform}")
     try:
@@ -63,7 +61,7 @@ def netlink_dump(table: NetlinkDump) -> Iterator[bytes]:
     with sock:
         sock.settimeout(_TIMEOUT_SECONDS)
         try:
-            sock.sendall(dump_request(DumpKind[table.name], sequence=1))
+            sock.sendall(dump_request(table, sequence=1))
         except OSError as exc:
             raise typed_os_error(what, exc) from exc
         for message in _messages(sock, what):

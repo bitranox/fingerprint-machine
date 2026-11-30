@@ -21,8 +21,8 @@ Contents:
     * :class:`CapabilityWalk` - every capability found, and where the walk ran out of bytes.
     * :class:`BridgeBuses`, :class:`SubsystemIds` - the header fields that depend on its type.
     * :class:`PciHeader` - the 64-byte header, decoded.
-    * :func:`parse_header` - the 64-byte header as a :class:`PciHeader`.
-    * :func:`decode_header` - the 64-byte header as a reading records it.
+    * :func:`parse_header` - the 64-byte header as a :class:`PciHeader`; its ``as_json`` is the
+      header as a reading records it.
     * :func:`walk_capabilities` - follow both capability lists.
     * :func:`decode_capabilities` - the walk, plus the fields of the capabilities that identify.
     * :func:`device_serial_number` - the Device Serial Number as a number.
@@ -230,7 +230,7 @@ def _uint(cfg: bytes, offset: int, size: int) -> int | None:
 
 
 def _int(cfg: bytes, offset: int, size: int) -> int:
-    """A field inside the header, which :func:`decode_header` has checked is all there."""
+    """A field inside the header, which :func:`parse_header` has checked is all there."""
     return int.from_bytes(cfg[offset : offset + size], "little")
 
 
@@ -349,19 +349,6 @@ def parse_header(cfg: bytes) -> PciHeader:
         buses=BridgeBuses(cfg[0x18], cfg[0x19], cfg[0x1A]) if kind == _HEADER_BRIDGE else None,
         subsystem=SubsystemIds(_int(cfg, 0x2C, 2), _int(cfg, 0x2E, 2)) if kind == 0 else None,
     )
-
-
-def decode_header(cfg: bytes) -> JsonObject:
-    """Return the fields of the 64-byte header every device has, as a reading records them.
-
-    Raises:
-        ValueError: fewer than 64 bytes were given.
-
-    Example:
-        >>> decode_header(bytes([0x86, 0x80]) + bytes(62))["vendor_id"]
-        '0x8086'
-    """
-    return parse_header(cfg).as_json()
 
 
 class _StandardWalk(NamedTuple):
@@ -564,7 +551,6 @@ __all__ = [
     "PciePortType",
     "SubsystemIds",
     "decode_capabilities",
-    "decode_header",
     "device_serial_number",
     "parse_header",
     "serial_number_text",

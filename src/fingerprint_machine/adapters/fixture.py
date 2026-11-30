@@ -30,10 +30,11 @@ The ``cpuid`` block uses the keys and register form of a reading's ``cpuid.raw``
 replays as a recording. A leaf it lacks answers four zero registers, as a CPU answers a leaf it
 does not implement; one recorded as ``{"error": "..."}`` raises :class:`SourceError`.
 
-The ``firmware``, ``system`` and ``cim_methods`` blocks have a fixed shape and are parsed into
-typed records when the sources are built. A wrong-typed entry in them is one the document lacks
-(:class:`SourceError` when it is asked for), hex is decoded when it is asked for, and a method
-entry that no call can match (its ``where`` not text, its ``arguments`` not an object) is dropped.
+The ``firmware``, ``system`` and ``cim_methods`` blocks, each ``cpuid`` leaf and each
+``registry`` key have a fixed shape and are parsed into typed records when the sources are built.
+A wrong-typed entry in them is one the document lacks (:class:`SourceError` when it is asked for),
+hex is decoded when it is asked for, and a method entry that no call can match (its ``where`` not
+text, its ``arguments`` not an object) is dropped.
 
 A recorded Linux machine is a directory that mirrors ``/`` (``sys/``, ``proc/``, ``etc/``,
 ``run/``) plus a document for what is not a file::
@@ -82,9 +83,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
     from pathlib import Path
 
-    from ..application.machine_ports import NetlinkDump, RegistryData
+    from ..application.machine_ports import RegistryData
     from ..domain.cim_method import CimArgument
     from ..domain.devprops import DeviceProperty
+    from ..domain.netlink import DumpKind
 
 # What a TPM answers NV_ReadPublic of an index it does not define: TPM_RC_HANDLE on handle 1.
 _TPM_RC_UNDEFINED_INDEX = 0x18B
@@ -104,15 +106,6 @@ def _registry_data(value: JsonValue) -> RegistryData:
     if value is None or isinstance(value, (int, str)):
         return value
     return str(value)
-
-
-def _register(regs: JsonObject, name: str) -> int:
-    value = regs.get(name)
-    if isinstance(value, str):
-        return int(value, 16)
-    if isinstance(value, int):
-        return value
-    raise SourceError(f"cpuid register {name}: not recorded")
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,7 +162,22 @@ def _call_arguments(value: JsonValue) -> JsonObject:
     return _json_object(value) if value else {}
 
 
+def _register_or_none(value: JsonValue) -> str | int | None:
+    # Hex text stays text until the register is asked for, so bad hex fails that question only.
+    # A JSON bool is an int here and stays the bool it was.
+    return value if isinstance(value, (str, int)) else None
+
+
+def _object_or_none(value: JsonValue) -> JsonObject | None:
+    return value if isinstance(value, dict) else None
+
+
+def _subkey_names(value: JsonValue) -> tuple[str, ...]:
+    return tuple(str(name) for name in value) if isinstance(value, list) else ()
+
+
 type _RecordedText = Annotated[str | None, PlainValidator(_text_or_none)]
+type _RecordedRegister = Annotated[str | int | None, PlainValidator(_register_or_none)]
 
 
 class _RecordedNode(BaseModel, frozen=True, extra="ignore"):
@@ -210,6 +218,58 @@ class _RecordedSystem(BaseModel, frozen=True, extra="ignore"):
 
     numa_nodes: Annotated[tuple[_RecordedNode | _Refusal, ...] | None, PlainValidator(_numa_outcomes)] = None
     kernel_dma_protection: Annotated[bool | None, PlainValidator(_flag_or_none)] = None
+
+
+class _RecordedRegs(BaseModel, frozen=True, extra="ignore"):
+    """One ``cpuid`` leaf entry; None stands for a register the entry lacks or holds wrong-typed."""
+
+    error: _RecordedText = None
+    eax: _RecordedRegister = None
+    ebx: _RecordedRegister = None
+    ecx: _RecordedRegister = None
+    edx: _RecordedRegister = None
+
+    def registers(self) -> CpuidRegs:
+        """Return the four registers, hex text parsed.
+
+        Raises:
+            SourceError: the entry records an error, or lacks a register (the first one named).
+            ValueError: a register's text is not hex.
+        """
+        if self.error is not None:
+            raise SourceError(self.error)
+        return CpuidRegs(
+            eax=_register("eax", self.eax),
+            ebx=_register("ebx", self.ebx),
+            ecx=_register("ecx", self.ecx),
+            edx=_register("edx", self.edx),
+        )
+
+
+def _register(name: str, value: str | int | None) -> int:
+    if value is None:
+        raise SourceError(f"cpuid register {name}: not recorded")
+    return int(value, 16) if isinstance(value, str) else value
+
+
+def _cpuid_leaf(key: str, entry: JsonValue) -> _RecordedRegs | _Refusal | None:
+    """One ``cpuid`` entry as a record; None (zeros) for a null one, a refusal for a non-object."""
+    if entry is None:
+        return None
+    if not isinstance(entry, dict):
+        return _Refusal(f"cpuid {key}: not recorded")
+    return _RecordedRegs.model_validate(entry)
+
+
+def _cpuid_leaves(block: JsonValue) -> dict[str, _RecordedRegs | _Refusal | None]:
+    return {key: _cpuid_leaf(key, entry) for key, entry in _obj(block, "cpuid").items()}
+
+
+class _RecordedKey(BaseModel, frozen=True, extra="ignore"):
+    """One ``registry`` key; ``values`` None stands for values recorded as anything but an object."""
+
+    values: Annotated[JsonObject | None, PlainValidator(_object_or_none)] = Field(default_factory=dict[str, JsonValue])
+    subkeys: Annotated[tuple[str, ...], PlainValidator(_subkey_names)] = ()
 
 
 class _CallKey(BaseModel, frozen=True, extra="ignore"):
@@ -282,15 +342,12 @@ def _firmware_hex(name: str, text: str | None) -> bytes:
     return bytes.fromhex(text)
 
 
-def _recorded_cpuid(recorded: JsonObject, leaf: int, subleaf: int) -> CpuidRegs:
+def _recorded_cpuid(recorded: Mapping[str, _RecordedRegs | _Refusal | None], leaf: int, subleaf: int) -> CpuidRegs:
     """The recorded answer to one CPUID question: zeros when unrecorded, an error when recorded so."""
     answer = recorded.get(CpuidQuery(leaf, subleaf).key)
     if answer is None:
         return CpuidRegs(eax=0, ebx=0, ecx=0, edx=0)
-    regs = _obj(answer, f"cpuid {CpuidQuery(leaf, subleaf).key}")
-    if isinstance(error := regs.get("error"), str):
-        raise SourceError(error)
-    return CpuidRegs(*(_register(regs, r) for r in ("eax", "ebx", "ecx", "edx")))
+    return _answered(answer).registers()
 
 
 class FixtureSources:
@@ -302,10 +359,12 @@ class FixtureSources:
         methods = _obj(document.get("cim_methods", {}), "cim_methods")
         self._methods = {key: _recorded_calls(key, entries) for key, entries in methods.items()}
         self._firmware = _RecordedFirmware.model_validate(_obj(document.get("firmware", {}), "firmware"))
-        self._cpuid = _obj(document.get("cpuid", {}), "cpuid")
+        self._cpuid = _cpuid_leaves(document.get("cpuid", {}))
         self._system = _RecordedSystem.model_validate(_obj(document.get("system", {}), "system"))
         registry = _obj(document.get("registry", {}), "registry")
-        self._keys = {path.casefold(): _obj(entry, path) for path, entry in registry.items()}
+        self._keys = {
+            path.casefold(): _RecordedKey.model_validate(_obj(entry, path)) for path, entry in registry.items()
+        }
         properties = _obj(document.get("device_properties", {}), "device_properties")
         self._properties = {i.casefold(): _obj(p, i) for i, p in properties.items()}
 
@@ -388,7 +447,7 @@ class FixtureSources:
 
     # RegistrySource -------------------------------------------------------------------------
 
-    def _key(self, key: str) -> JsonObject:
+    def _key(self, key: str) -> _RecordedKey:
         entry = self._keys.get(key.casefold())
         if entry is None:
             raise MissingKeyError(f"{key}: key not found")
@@ -396,13 +455,14 @@ class FixtureSources:
 
     def values(self, key: str) -> dict[str, RegistryData]:
         """Return the recorded values of ``key``."""
-        values = self._key(key).get("values", {})
-        return {name: _registry_data(data) for name, data in _obj(values, key).items()}
+        values = self._key(key).values
+        if values is None:
+            raise SourceError(f"{key}: not recorded")
+        return {name: _registry_data(data) for name, data in values.items()}
 
     def subkeys(self, key: str) -> list[str]:
         """Return the recorded subkeys of ``key``, sorted case-insensitively."""
-        names = self._key(key).get("subkeys", [])
-        return sorted((str(n) for n in names) if isinstance(names, list) else [], key=str.casefold)
+        return sorted(self._key(key).subkeys, key=str.casefold)
 
 
 class FixtureLinuxSource(FilesystemReader):
@@ -411,7 +471,7 @@ class FixtureLinuxSource(FilesystemReader):
     def __init__(self, root: Path, answers: Mapping[str, JsonValue]) -> None:
         """Read the machine's ``/`` at ``root`` and its kernel interfaces from ``answers``."""
         super().__init__(root)
-        self._cpuid = _obj(answers.get("cpuid", {}), "cpuid")
+        self._cpuid = _cpuid_leaves(answers.get("cpuid", {}))
         self._ethtool = _obj(answers.get("ethtool", {}), "ethtool")
         self._netlink = _obj(answers.get("netlink", {}), "netlink")
         self._tpm_nv = _obj(answers.get("tpm_nv", {}), "tpm_nv")
@@ -429,11 +489,11 @@ class FixtureLinuxSource(FilesystemReader):
             raise SourceError(f"ethtool {ifname} {request.hex()}: not recorded")
         return bytes.fromhex(answer)
 
-    def netlink_dump(self, table: NetlinkDump) -> Iterator[bytes]:
+    def netlink_dump(self, table: DumpKind) -> Iterator[bytes]:
         """Return the recorded messages of one rtnetlink dump."""
-        messages = self._netlink.get(table.value)
+        messages = self._netlink.get(table.table_name)
         if not isinstance(messages, list):
-            raise SourceError(f"netlink {table.value}: not recorded")
+            raise SourceError(f"netlink {table.table_name}: not recorded")
         return iter([bytes.fromhex(m) for m in messages if isinstance(m, str)])
 
     def readlink(self, path: str) -> str:

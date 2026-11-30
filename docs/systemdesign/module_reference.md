@@ -44,7 +44,7 @@ moves or removes a module, a CLI option or a public name.
 
 ### Application Layer
 - `src/fingerprint_machine/application/ports.py`  -  Callable Protocol definitions for adapter functions
-- `src/fingerprint_machine/application/machine_ports.py`  -  `PlatformSource`, `RegistrySource` (Windows), `LinuxSource` (Linux) and `CpuidSource` protocols, `NetlinkDump`, the `WindowsSources` and `LinuxSources` bundles (`MachineSources`)
+- `src/fingerprint_machine/application/machine_ports.py`  -  `PlatformSource`, `RegistrySource` (Windows), `LinuxSource` (Linux) and `CpuidSource` protocols (a netlink dump is named by the domain's `DumpKind`), the `WindowsSources` and `LinuxSources` bundles (`MachineSources`)
 - `src/fingerprint_machine/application/sections.py`  -  The `Section` enum
 - `src/fingerprint_machine/application/guard.py`  -  `guarded`: one question, its refusal recorded as `{"error"}`
 - `src/fingerprint_machine/application/collect.py`  -  Builds a reading: picks the OS by the sources given, reads the Windows sections, each question guarded, product keys masked

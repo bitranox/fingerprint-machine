@@ -17,7 +17,6 @@ import pytest
 
 from fingerprint_machine.adapters.linux import netlink as netlink_adapter
 from fingerprint_machine.adapters.linux.netlink import netlink_dump
-from fingerprint_machine.application.machine_ports import NetlinkDump
 from fingerprint_machine.domain.machine_errors import NeedsRootError, SourceError
 from fingerprint_machine.domain.netlink import DumpKind, dump_request
 
@@ -77,7 +76,7 @@ def _kernel(monkeypatch: pytest.MonkeyPatch, batches: list[bytes]) -> _KernelSoc
 @pytest.mark.os_posix
 def test_rf_a_dump_yields_each_message_across_batches_and_stops_at_done(monkeypatch: pytest.MonkeyPatch) -> None:
     kernel = _kernel(monkeypatch, [_LINK_1 + _LINK_2, _LINK_3 + nl.done() + _LINK_4, _LINK_5])
-    assert list(netlink_dump(NetlinkDump.LINKS)) == [_LINK_1, _LINK_2, _LINK_3]
+    assert list(netlink_dump(DumpKind.LINKS)) == [_LINK_1, _LINK_2, _LINK_3]
     assert kernel.sent == [dump_request(DumpKind.LINKS, sequence=1)]
     assert kernel.receives == 2
     assert kernel.closed
@@ -86,7 +85,7 @@ def test_rf_a_dump_yields_each_message_across_batches_and_stops_at_done(monkeypa
 @pytest.mark.os_posix
 def test_rf_a_refused_dump_raises_needs_root_after_the_messages_before_it(monkeypatch: pytest.MonkeyPatch) -> None:
     kernel = _kernel(monkeypatch, [_LINK_1, nl.error(1) + _LINK_2])
-    messages = netlink_dump(NetlinkDump.LINKS)
+    messages = netlink_dump(DumpKind.LINKS)
     assert next(messages) == _LINK_1
     with pytest.raises(NeedsRootError, match=r"^netlink links: needs root \(EPERM\)$"):
         next(messages)
@@ -97,7 +96,7 @@ def test_rf_a_refused_dump_raises_needs_root_after_the_messages_before_it(monkey
 def test_rf_another_kernel_error_raises_a_source_error_named_by_errno(monkeypatch: pytest.MonkeyPatch) -> None:
     _kernel(monkeypatch, [nl.error(22)])
     with pytest.raises(SourceError) as caught:
-        list(netlink_dump(NetlinkDump.ROUTES))
+        list(netlink_dump(DumpKind.ROUTES))
     assert type(caught.value) is SourceError
     assert str(caught.value) == f"netlink routes: EINVAL {os.strerror(errno.EINVAL)}"
 
@@ -106,5 +105,5 @@ def test_rf_another_kernel_error_raises_a_source_error_named_by_errno(monkeypatc
 def test_rf_an_unknown_errno_is_named_by_its_number(monkeypatch: pytest.MonkeyPatch) -> None:
     _kernel(monkeypatch, [nl.error(9999)])
     with pytest.raises(SourceError) as caught:
-        list(netlink_dump(NetlinkDump.ADDRESSES))
+        list(netlink_dump(DumpKind.ADDRESSES))
     assert str(caught.value) == f"netlink addresses: 9999 {os.strerror(9999)}"

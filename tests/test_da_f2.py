@@ -58,7 +58,7 @@ def test_nothing_scored_gives_a_zero_share_not_a_division_error() -> None:
 @pytest.mark.os_agnostic
 def test_the_comparison_document_keeps_its_key_order_and_label_fields() -> None:
     cmp = compare_readings({"x": 1}, {"x": 2})
-    doc = comparison_document(cmp, ReadingLabels(original="vmware", actual="kvm"))
+    doc = comparison_document(cmp, ReadingLabels(original="vmware", actual="kvm"), summary=score(cmp))
     assert list(doc) == ["original", "actual", "counts", "scored", "identical", "identical_pct", "differences", "rows"]
     assert json.dumps(doc) == (
         '{"original": "vmware", "actual": "kvm", "counts": {"diff": 1}, "scored": 1, "identical": 0, '

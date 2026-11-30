@@ -79,7 +79,7 @@ def _efivar_names(src: LinuxSource) -> set[str]:
 
 def _secure_boot(src: LinuxSources) -> JsonValue:
     # Named as Windows names them (HKLM\...\SecureBoot\State), 0 or 1, so the two compare.
-    if _firmware_type(src.system) is FirmwareType.BIOS:
+    if _firmware_type(src.system) == FirmwareType.BIOS:
         return None
     _efivar_names(src.system)
     return {
@@ -89,7 +89,7 @@ def _secure_boot(src: LinuxSources) -> JsonValue:
 
 
 def _mok(src: LinuxSources) -> JsonValue:
-    if _firmware_type(src.system) is FirmwareType.BIOS:
+    if _firmware_type(src.system) == FirmwareType.BIOS:
         return None
     names = _efivar_names(src.system)
     state = EfiVariable.MOK_SB_STATE_RT
@@ -196,7 +196,7 @@ def _dm_device(src: LinuxSource, name: str) -> JsonObject:
         **target.as_json(),
         "slaves": slave_names,
     }
-    if target.kind is DmKind.CRYPT and len(slaves) == 1:
+    if target.kind == DmKind.CRYPT and len(slaves) == 1:
         record["luks"] = guarded(lambda: _luks(src, slaves[0]))
     return record
 

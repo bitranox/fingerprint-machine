@@ -19,6 +19,9 @@ Contents:
     * :class:`CpuidRegister` - the four register names.
     * :class:`CpuidRegs` - the four registers one CPUID returns.
     * :class:`CpuidQuery` - one leaf and sub-leaf to ask.
+    * :class:`FeatureWord` - the registers whose bits are feature flags, by reading name.
+    * :class:`FeatureWordLayout`, :data:`FEATURE_WORDS` - where each feature word is read and
+      what its bits are called.
     * :data:`HYPERVISOR_BASES` - the hypervisor base leaves to probe.
     * :func:`basic_queries`, :func:`leaf7_subqueries`, :func:`extended_queries`,
       :func:`hypervisor_queries` - the leaves to ask next, from the answers so far.
@@ -33,7 +36,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -167,24 +171,41 @@ _NAMES_E1_EDX = (
 )  # fmt: skip
 
 
-@dataclass(frozen=True, slots=True)
-class _FeatureWord:
-    """One register of one leaf whose bits are feature flags."""
+class FeatureWord(StrEnum):
+    """One register of one leaf whose bits are feature flags; the value is its name in a reading.
 
-    name: str
+    The members are in the order a reading lists the words.
+    """
+
+    LEAF_1_ECX = "leaf_1_ecx"
+    LEAF_1_EDX = "leaf_1_edx"
+    LEAF_7_EBX = "leaf_7_ebx"
+    LEAF_7_ECX = "leaf_7_ecx"
+    LEAF_7_EDX = "leaf_7_edx"
+    LEAF_80000001_ECX = "leaf_80000001_ecx"
+    LEAF_80000001_EDX = "leaf_80000001_edx"
+
+
+@dataclass(frozen=True, slots=True)
+class FeatureWordLayout:
+    """Where one feature word is read, and the name of each of its 32 bits ("" for none)."""
+
     query: CpuidQuery
     register: CpuidRegister
-    names: Sequence[str]
+    names: tuple[str, ...]
 
 
-_FEATURE_WORDS: tuple[_FeatureWord, ...] = (
-    _FeatureWord("leaf_1_ecx", CpuidQuery(1), CpuidRegister.ECX, _NAMES_1_ECX),
-    _FeatureWord("leaf_1_edx", CpuidQuery(1), CpuidRegister.EDX, _NAMES_1_EDX),
-    _FeatureWord("leaf_7_ebx", CpuidQuery(7), CpuidRegister.EBX, _NAMES_7_EBX),
-    _FeatureWord("leaf_7_ecx", CpuidQuery(7), CpuidRegister.ECX, _NAMES_7_ECX),
-    _FeatureWord("leaf_7_edx", CpuidQuery(7), CpuidRegister.EDX, _NAMES_7_EDX),
-    _FeatureWord("leaf_80000001_ecx", CpuidQuery(_EXTENDED + 1), CpuidRegister.ECX, _NAMES_E1_ECX),
-    _FeatureWord("leaf_80000001_edx", CpuidQuery(_EXTENDED + 1), CpuidRegister.EDX, _NAMES_E1_EDX),
+#: Every feature word's leaf, register and bit names, in :class:`FeatureWord` order.
+FEATURE_WORDS: Final[Mapping[FeatureWord, FeatureWordLayout]] = MappingProxyType(
+    {
+        FeatureWord.LEAF_1_ECX: FeatureWordLayout(CpuidQuery(1), CpuidRegister.ECX, _NAMES_1_ECX),
+        FeatureWord.LEAF_1_EDX: FeatureWordLayout(CpuidQuery(1), CpuidRegister.EDX, _NAMES_1_EDX),
+        FeatureWord.LEAF_7_EBX: FeatureWordLayout(CpuidQuery(7), CpuidRegister.EBX, _NAMES_7_EBX),
+        FeatureWord.LEAF_7_ECX: FeatureWordLayout(CpuidQuery(7), CpuidRegister.ECX, _NAMES_7_ECX),
+        FeatureWord.LEAF_7_EDX: FeatureWordLayout(CpuidQuery(7), CpuidRegister.EDX, _NAMES_7_EDX),
+        FeatureWord.LEAF_80000001_ECX: FeatureWordLayout(CpuidQuery(_EXTENDED + 1), CpuidRegister.ECX, _NAMES_E1_ECX),
+        FeatureWord.LEAF_80000001_EDX: FeatureWordLayout(CpuidQuery(_EXTENDED + 1), CpuidRegister.EDX, _NAMES_E1_EDX),
+    }
 )
 
 
@@ -349,11 +370,11 @@ def _processor_json(processor: ProcessorSignature | None) -> JsonObject:
     }
 
 
-def _features_json(features: Mapping[str, tuple[str, ...] | None]) -> JsonObject:
+def _features_json(features: Mapping[FeatureWord, tuple[str, ...] | None]) -> JsonObject:
     out: JsonObject = {}
-    for name, flags in features.items():
+    for word, flags in features.items():
         listed: list[JsonValue] | None = None if flags is None else list(flags)
-        out[name] = listed
+        out[word.value] = listed
     return out
 
 
@@ -367,8 +388,8 @@ class CpuidDecoded:
         max_extended_leaf: leaf ``0x80000000`` EAX, when it names extended leaves at all.
         processor: leaf 1's signature, decoded.
         brand: the brand string from leaves ``0x80000002`` to ``0x80000004``.
-        features: each feature word's set bits, by name, keyed as the reading names the word;
-            None where its leaf was not answered.
+        features: each feature word's set bits, by name, in :class:`FeatureWord` order; None
+            where its leaf was not answered.
         hypervisor_present_bit: leaf 1 ECX bit 31.
         hypervisors: every hypervisor base leaf that answered with a signature, lowest first.
     """
@@ -378,7 +399,7 @@ class CpuidDecoded:
     max_extended_leaf: int | None
     processor: ProcessorSignature | None
     brand: str | None
-    features: Mapping[str, tuple[str, ...] | None]
+    features: Mapping[FeatureWord, tuple[str, ...] | None]
     hypervisor_present_bit: bool | None
     hypervisors: tuple[HypervisorLeaf, ...]
 
@@ -403,12 +424,12 @@ class CpuidDecoded:
         }
 
 
-def _features(answers: Mapping[CpuidQuery, CpuidRegs]) -> dict[str, tuple[str, ...] | None]:
-    out: dict[str, tuple[str, ...] | None] = {}
-    for word in _FEATURE_WORDS:
-        regs = answers.get(word.query)
-        out[word.name] = None if regs is None else _flags(word.names, regs.read(word.register))
-    return out
+def _features(answers: Mapping[CpuidQuery, CpuidRegs]) -> Mapping[FeatureWord, tuple[str, ...] | None]:
+    out: dict[FeatureWord, tuple[str, ...] | None] = {}
+    for word, layout in FEATURE_WORDS.items():
+        regs = answers.get(layout.query)
+        out[word] = None if regs is None else _flags(layout.names, regs.read(layout.register))
+    return MappingProxyType(out)
 
 
 def _vendor(leaf0: CpuidRegs) -> str:
@@ -459,11 +480,14 @@ def decode_cpuid(answers: Mapping[CpuidQuery, CpuidRegs]) -> CpuidDecoded:
 
 
 __all__ = [
+    "FEATURE_WORDS",
     "HYPERVISOR_BASES",
     "CpuidDecoded",
     "CpuidQuery",
     "CpuidRegister",
     "CpuidRegs",
+    "FeatureWord",
+    "FeatureWordLayout",
     "HypervisorLeaf",
     "ProcessorSignature",
     "basic_queries",
