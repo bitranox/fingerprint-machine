@@ -26,7 +26,7 @@ from ..domain.edid import decode_edid
 from ..domain.machine_errors import MissingKeyError
 from ..domain.scsi_inquiry import decode_inquiry
 from ..domain.vpd import decode_vpd_page83
-from .guard import guarded
+from .guard import Answer, ask, guarded
 from .windows_values import optional_subkeys, values
 
 if TYPE_CHECKING:
@@ -108,13 +108,18 @@ _UNIT = _Level(recorded_as="lun", prefix="Logical Unit Id ")
 
 
 def _children(src: WindowsSources, key: str, level: _Level, read: Callable[[str], JsonObject]) -> list[JsonValue]:
-    """Each subkey of ``key`` at ``level`` (``Target Id 0``, ...) as ``{name: N, **read(path)}``, guarded."""
+    """Each subkey of ``key`` at ``level`` (``Target Id 0``, ...) as ``{name: N, **read(path)}``, guarded.
+
+    A subkey that cannot be read is ``{name: N, "error": ...}``: the refusal takes the place of
+    what ``read`` would have recorded beside the number.
+    """
     out: list[JsonValue] = []
     name_of = level.recorded_as
     for number, name in _numbered(optional_subkeys(src, key), level.prefix):
         path = rf"{key}\{name}"
-        answer = guarded(lambda path=path: read(path))
-        out.append({name_of: number, **answer} if isinstance(answer, dict) else {name_of: number, "error": answer})
+        found = ask(lambda path=path: read(path))
+        fields = found.value if isinstance(found, Answer) else found.as_json()
+        out.append({name_of: number, **fields})
     return out
 
 

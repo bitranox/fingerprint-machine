@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 from ..domain.blockdev import parse_scheduler, parse_udev_record, pci_addresses
 from ..domain.identity import vmware_pvscsi_sas_wwid_from_dsn
 from ..domain.vpd import decode_vpd_page80, decode_vpd_page83
-from .guard import guarded
+from .guard import Answer, ask, guarded
 from .linux_files import optional_dir
 from .linux_leaves import Leaf, flag, integer, read_leaves, read_pci_function, serial_number
 from .linux_values import link_name, optional
@@ -132,24 +132,23 @@ class _Record(NamedTuple):
 
 def _guarded_record(build: Callable[[], _Placed]) -> _Record:
     """Build one record guarded; a record that could not be built hangs on no controller."""
-    built: list[_Placed] = []
-
-    def read() -> JsonValue:
-        built.append(build())
-        return built[0].fields
-
-    recorded = guarded(read)
-    return _Record(recorded=recorded, controller=built[0].controller if built else None)
+    built = ask(build)
+    if isinstance(built, Answer):
+        return _Record(recorded=built.value.fields, controller=built.value.controller)
+    return _Record(recorded=built.as_json(), controller=None)
 
 
 def _place(src: LinuxSource, path: str) -> _Placed:
     """Where a device sits: its sysfs device path and the PCI functions above it, controller last."""
-    target = guarded(lambda: src.readlink(path))
-    addresses = pci_addresses(target) if isinstance(target, str) else []
+    target = ask(lambda: src.readlink(path))
+    addresses = pci_addresses(target.value) if isinstance(target, Answer) else []
+    device_path: JsonValue = target.value if isinstance(target, Answer) else target.as_json()
     chain: list[JsonValue] = []
     chain.extend(addresses)
     controller = addresses[-1] if addresses else None
-    return _Placed(fields={"device_path": target, "pci_chain": chain, "controller": controller}, controller=controller)
+    return _Placed(
+        fields={"device_path": device_path, "pci_chain": chain, "controller": controller}, controller=controller
+    )
 
 
 def _udev(src: LinuxSource, udev_names: frozenset[str], dev: JsonValue) -> JsonValue:
@@ -327,10 +326,10 @@ class _UdevDatabase(NamedTuple):
 
 def _udev_names(src: LinuxSource) -> _UdevDatabase:
     """The udev database's entry names, and what the reading records about the database."""
-    names = guarded(lambda: list(src.list_dir(_UDEV_DATA)))
-    if isinstance(names, list):
-        return _UdevDatabase(names=frozenset(str(n) for n in names), record={"entries": len(names)})
-    return _UdevDatabase(names=frozenset(), record=names)
+    names = ask(lambda: src.list_dir(_UDEV_DATA))
+    if isinstance(names, Answer):
+        return _UdevDatabase(names=frozenset(names.value), record={"entries": len(names.value)})
+    return _UdevDatabase(names=frozenset(), record=names.as_json())
 
 
 def read_linux_disks(src: LinuxSources) -> JsonValue:

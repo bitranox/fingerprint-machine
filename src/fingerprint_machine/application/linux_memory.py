@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..domain.procfs import parse_choice, parse_meminfo
-from .guard import guarded
+from .guard import Answer, ask, guarded
 from .linux_files import file_values, item_section, optional_dir, optional_text, text
 
 if TYPE_CHECKING:
@@ -82,11 +82,12 @@ def _hugepages(src: LinuxSources) -> JsonValue:
     }
     thp: JsonObject = {}
     for name in ("enabled", "defrag"):
-        value = guarded(lambda name=name: optional_text(src.system, f"{_THP}/{name}"))
-        if isinstance(value, str):
-            thp[name] = parse_choice(value)
-        elif value is not None:
-            thp[name] = value
+        # An absent file is left out; a refused one is recorded in its place.
+        found = ask(lambda name=name: optional_text(src.system, f"{_THP}/{name}"))
+        if not isinstance(found, Answer):
+            thp[name] = found.as_json()
+        elif found.value is not None:
+            thp[name] = parse_choice(found.value)
     return {"pools": pools, "transparent": thp}
 
 

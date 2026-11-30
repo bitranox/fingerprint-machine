@@ -58,7 +58,7 @@ from ..domain.netlink import (
     route_row,
 )
 from ..domain.resolv import parse_resolv_conf
-from .guard import ANSWER_ERRORS, guarded
+from .guard import ANSWER_ERRORS, Answer, ask, guarded
 from .linux_files import optional_dir
 from .linux_leaves import Leaf, flag, integer, pci_function, read_leaves
 from .machine_ports import NetlinkDump
@@ -142,14 +142,10 @@ class _Row(NamedTuple):
 
 def _decoded(decode: Callable[[bytes], InterfaceRow], message: bytes) -> _Row:
     """Decode one message guarded; a message that cannot be decoded names no interface."""
-    found: list[InterfaceRow] = []
-
-    def fields() -> JsonValue:
-        found.append(decode(message))
-        return found[0].fields
-
-    recorded = guarded(fields)
-    return _Row(interface_index=found[0].interface_index if found else None, recorded=recorded)
+    found = ask(lambda: decode(message))
+    if isinstance(found, Answer):
+        return _Row(interface_index=found.value.interface_index, recorded=found.value.fields)
+    return _Row(interface_index=None, recorded=found.as_json())
 
 
 class _Table:
@@ -235,14 +231,15 @@ def _queues(names: Sequence[str]) -> JsonObject:
 
 
 def _place(src: LinuxSource, directory: str) -> JsonObject:
-    target = guarded(lambda: src.readlink(directory))
+    target = ask(lambda: src.readlink(directory))
+    addresses = pci_addresses(target.value) if isinstance(target, Answer) else []
     chain: list[JsonValue] = []
-    chain.extend(pci_addresses(target) if isinstance(target, str) else [])
-    function = chain[-1] if chain else None
+    chain.extend(addresses)
+    function = addresses[-1] if addresses else None
     return {
-        "device_path": target,
+        "device_path": target.value if isinstance(target, Answer) else target.as_json(),
         "pci_chain": chain,
-        "pci": guarded(lambda: pci_function(src, str(function))) if function is not None else None,
+        "pci": guarded(lambda: pci_function(src, function)) if function is not None else None,
     }
 
 
@@ -259,8 +256,8 @@ def _interface(src: LinuxSource, name: str, tables: Mapping[NetTable, _Table]) -
         "queues": guarded(lambda: _queues(src.list_dir(f"{directory}/queues"))),
         "netlink": links[0] if links else None,
     }
-    for question, ask in _ETHTOOL.items():
-        record[question] = guarded(lambda ask=ask: ask(src, name))
+    for question, answer in _ETHTOOL.items():
+        record[question] = guarded(lambda answer=answer: answer(src, name))
     for table in (NetTable.ADDRESSES, NetTable.ROUTES, NetTable.NEIGHBOURS):
         record[table.value] = tables[table].take(index)
     return record

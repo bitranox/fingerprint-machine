@@ -23,10 +23,10 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from ..domain.interrupts import parse_interrupts
 from ..domain.kernel_tables import addresses_hidden, parse_dma, parse_resource_tree
-from ..domain.machine_errors import NeedsRootError, SourceError
+from ..domain.machine_errors import MissingPathError, NeedsRootError, SourceError
 from ..domain.pci_config import HEADER_BYTES, decode_capabilities, parse_header, walk_capabilities
 from ..domain.pci_sysfs import parse_pci_resources, pci_placement, slot_address
-from .guard import ANSWER_ERRORS, guarded
+from .guard import ANSWER_ERRORS, Answer, Refusal, ask, guarded
 from .linux_files import ATTRIBUTE_MAX_BYTES, optional_dir, text
 from .linux_values import int_value, link_name, numeric_names, optional
 
@@ -35,7 +35,6 @@ if TYPE_CHECKING:
 
     from ..domain.interrupts import InterruptTable
     from ..domain.json_types import JsonObject, JsonValue
-    from ..domain.pci_config import PciHeader
     from .machine_ports import LinuxSource, LinuxSources
 
 _DEVICES = "/sys/bus/pci/devices"
@@ -79,17 +78,17 @@ class _Interrupts:
     def __init__(self, system: LinuxSource) -> None:
         self._system = system
         self._table: InterruptTable | None = None
-        self._error: str | None = None
+        self._refusal: Refusal | None = None
 
     def table(self) -> InterruptTable:
-        """The parsed table; raises the reason again when it could not be read."""
-        if self._error is not None:
-            raise SourceError(self._error)
+        """The parsed table; raises the reason again, naming the file, when it could not be read."""
+        if self._refusal is not None:
+            raise SourceError(f"{_PROC_INTERRUPTS}: {self._refusal.reason}")
         if self._table is None:
             try:
                 self._table = parse_interrupts(self._system.read_text(_PROC_INTERRUPTS, max_bytes=_TABLE_BYTES))
             except ANSWER_ERRORS as exc:
-                self._error = f"{_PROC_INTERRUPTS}: {type(exc).__name__}: {exc}"
+                self._refusal = Refusal.of(exc)
                 raise
         return self._table
 
@@ -132,22 +131,22 @@ class _Config(NamedTuple):
     pin: str | None
 
 
+def _decoded_config(system: LinuxSource, path: str) -> _Config:
+    """Read and decode the configuration space; the capability walk is guarded on its own."""
+    cfg = system.read_bytes(path, max_bytes=_CONFIG_BYTES)
+    header = parse_header(cfg)
+    recorded: JsonObject = {
+        "bytes_read": len(cfg),
+        "header": header.as_json(),
+        "capabilities": guarded(lambda: _capabilities(cfg, path)),
+    }
+    return _Config(recorded=recorded, pin=header.interrupt_pin)
+
+
 def _config(system: LinuxSource, base: str) -> _Config:
     """Read and decode the configuration space guarded; the pin is None when it was not read."""
-    path = f"{base}/config"
-    headers: list[PciHeader] = []
-
-    def read() -> JsonValue:
-        cfg = system.read_bytes(path, max_bytes=_CONFIG_BYTES)
-        headers.append(parse_header(cfg))
-        return {
-            "bytes_read": len(cfg),
-            "header": headers[0].as_json(),
-            "capabilities": guarded(lambda: _capabilities(cfg, path)),
-        }
-
-    recorded = guarded(read)
-    return _Config(recorded=recorded, pin=headers[0].interrupt_pin if headers else None)
+    found = ask(lambda: _decoded_config(system, f"{base}/config"))
+    return found.value if isinstance(found, Answer) else _Config(recorded=found.as_json(), pin=None)
 
 
 class _Msi(NamedTuple):
@@ -157,19 +156,22 @@ class _Msi(NamedTuple):
     numbers: tuple[int, ...]
 
 
-def _msi_irqs(system: LinuxSource, base: str) -> _Msi:
+def _listed_msi_irqs(system: LinuxSource, base: str) -> _Msi:
     """Each vector's IRQ and mode; None recorded (and no numbers) when the device has none."""
-    numbers: list[int] = []
-
-    def read() -> JsonValue:
-        found = numeric_names(system, f"{base}/msi_irqs")
-        numbers.extend(found)
-        return [
-            {"irq": irq, "mode": optional(lambda irq=irq: _text(system, f"{base}/msi_irqs/{irq}"))} for irq in found
-        ]
-
-    recorded = optional(read)
+    try:
+        numbers = numeric_names(system, f"{base}/msi_irqs")
+    except MissingPathError:
+        return _Msi(recorded=None, numbers=())
+    recorded: list[JsonValue] = [
+        {"irq": irq, "mode": optional(lambda irq=irq: _text(system, f"{base}/msi_irqs/{irq}"))} for irq in numbers
+    ]
     return _Msi(recorded=recorded, numbers=tuple(numbers))
+
+
+def _msi_irqs(system: LinuxSource, base: str) -> _Msi:
+    """Each vector's IRQ and mode, guarded; a refused listing records why and names no IRQ."""
+    found = ask(lambda: _listed_msi_irqs(system, base))
+    return found.value if isinstance(found, Answer) else _Msi(recorded=found.as_json(), numbers=())
 
 
 def _irq_numbers(irq: JsonValue, msi: Sequence[int]) -> list[int]:
@@ -230,21 +232,22 @@ def _device(system: LinuxSource, interrupts: _Interrupts, slots: dict[str, str],
 
 @dataclass(frozen=True, slots=True)
 class _Slot:
-    """One physical slot: its name, its address (or the error that refused it), its bus speeds."""
+    """One physical slot: its name, its address (or the refusal in its place), its bus speeds."""
 
     name: str
-    address: JsonValue
+    address: Answer[str] | Refusal
     speeds: JsonObject
 
     def as_json(self) -> JsonObject:
-        return {"name": self.name, "address": self.address, **self.speeds}
+        address: JsonValue = self.address.value if isinstance(self.address, Answer) else self.address.as_json()
+        return {"name": self.name, "address": address, **self.speeds}
 
 
 def _slot(system: LinuxSource, name: str) -> _Slot:
     base = f"{_SLOTS}/{name}"
     return _Slot(
         name=name,
-        address=guarded(lambda: _text(system, f"{base}/address")),
+        address=ask(lambda: text(system, f"{base}/address")),
         speeds={f: optional(lambda f=f: _text(system, f"{base}/{f}")) for f in _SLOT_FILES},
     )
 
@@ -258,15 +261,12 @@ class _Slots(NamedTuple):
 
 def _slots(system: LinuxSource) -> _Slots:
     """Read every slot guarded; a slot whose address could not be read names no device."""
-    found: list[_Slot] = []
-
-    def read() -> JsonValue:
-        slots = [_slot(system, name) for name in optional_dir(system, _SLOTS)]
-        found.extend(slots)
-        return [s.as_json() for s in slots]
-
-    recorded = guarded(read)
-    return _Slots(recorded=recorded, names={s.address: s.name for s in found if isinstance(s.address, str)})
+    found = ask(lambda: [_slot(system, name) for name in optional_dir(system, _SLOTS)])
+    if not isinstance(found, Answer):
+        return _Slots(recorded=found.as_json(), names={})
+    recorded: list[JsonValue] = [s.as_json() for s in found.value]
+    names = {s.address.value: s.name for s in found.value if isinstance(s.address, Answer)}
+    return _Slots(recorded=recorded, names=names)
 
 
 def _irq_descriptor(system: LinuxSource, irq: int) -> JsonObject:

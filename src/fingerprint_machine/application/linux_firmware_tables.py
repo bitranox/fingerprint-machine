@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from ..domain.identity import decode_acpi_header, msdm_product_key
 from ..domain.smbios import decode_smbios
 from ..domain.smbios_entry import decode_smbios_entry_point
-from .guard import Answer, ask, guarded
+from .guard import Answer, ask
 from .linux_files import file_values, item_section, optional_dir
 
 if TYPE_CHECKING:
@@ -117,8 +117,9 @@ def _table_files(src: LinuxSource) -> Iterator[str]:
 
 
 def _table_header(src: LinuxSource, name: str) -> JsonObject:
-    header = guarded(lambda: decode_acpi_header(src.read_bytes(f"{_ACPI}/{name}")))
-    return {"file": name, **(header if isinstance(header, dict) else {"value": header})}
+    # The header's fields, or the refusal, sit beside the file name.
+    header = ask(lambda: decode_acpi_header(src.read_bytes(f"{_ACPI}/{name}")))
+    return {"file": name, **(header.value if isinstance(header, Answer) else header.as_json())}
 
 
 def _acpi_tables(src: LinuxSources) -> JsonValue:

@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
 
     from ..domain.json_types import JsonObject, JsonValue
+    from .guard import Refusal
     from .machine_ports import WindowsSources
 
 _ENUM = r"HKLM\SYSTEM\CurrentControlSet\Enum"
@@ -173,36 +174,43 @@ class _Tables:
     def __init__(self, src: WindowsSources) -> None:
         self.allocations = _index(lambda: _links(src, "Win32_PnPAllocatedResource"))
         self.buses = _index(lambda: _links(src, "Win32_DeviceBus"))
+        found = {c: ask(lambda c=c: _rows(src, c.value)) for c in ResourceClass}
         self.answers: Mapping[ResourceClass, JsonValue] = MappingProxyType(
-            {c: guarded(lambda c=c: _json_rows(src, c)) for c in ResourceClass}
+            {c: _rows_json(answer) for c, answer in found.items()}
         )
         self.ranges: Mapping[ResourceClass, Mapping[str, JsonObject]] = MappingProxyType(
-            {c: self._by_key(c) for c in ResourceClass}
+            {c: _by_key(c, answer) for c, answer in found.items()}
         )
-
-    def _by_key(self, resource: ResourceClass) -> dict[str, JsonObject]:
-        answer = self.answers[resource]
-        key = _RESOURCES[resource].key
-        rows = answer if isinstance(answer, list) else []
-        return {_canonical(resource, r.get(key)): r for r in rows if isinstance(r, dict)}
 
     def join_errors(self) -> JsonObject:
         """Why a join could not be made, by the association that was refused (None where it was read)."""
         return {"Win32_PnPAllocatedResource": self.allocations.error, "Win32_DeviceBus": self.buses.error}
 
 
-def _subkeys(src: WindowsSources, key: str) -> JsonValue:
-    names: list[JsonValue] = list(src.registry.subkeys(key))
-    return names
+def _rows_json(answer: Answer[list[JsonObject]] | Refusal) -> JsonValue:
+    """A resource class as the reading records it: its rows, or the refusal in their place."""
+    if not isinstance(answer, Answer):
+        return answer.as_json()
+    rows: list[JsonValue] = list(answer.value)
+    return rows
+
+
+def _by_key(resource: ResourceClass, answer: Answer[list[JsonObject]] | Refusal) -> dict[str, JsonObject]:
+    """A resource class's rows by the key a device names them by; none when the class was refused."""
+    rows = answer.value if isinstance(answer, Answer) else []
+    key = _RESOURCES[resource].key
+    return {_canonical(resource, r.get(key)): r for r in rows}
 
 
 def _instances(src: WindowsSources) -> Iterator[str]:
-    """Every PCI instance id Windows has a registry key for, one device model at a time."""
+    """Every PCI instance id Windows has a registry key for, one device model at a time.
+
+    A device model whose instances cannot be listed contributes none.
+    """
     for device in src.registry.subkeys(_ENUM_PCI):
-        found = guarded(lambda device=device: _subkeys(src, rf"{_ENUM_PCI}\{device}"))
-        for inst in found if isinstance(found, list) else []:
-            if isinstance(inst, str):
-                yield rf"PCI\{device}\{inst}"
+        found = ask(lambda device=device: src.registry.subkeys(rf"{_ENUM_PCI}\{device}"))
+        for inst in found.value if isinstance(found, Answer) else []:
+            yield rf"PCI\{device}\{inst}"
 
 
 def _property(src: WindowsSources, instance_id: str, prop: DeviceProperty) -> JsonValue:

@@ -21,10 +21,21 @@ from __future__ import annotations
 
 import struct
 from dataclasses import dataclass
+from typing import Final
 
 from .machine_errors import SourceError
 
-_HEADER = struct.Struct(">HII")
+_HEADER: Final = struct.Struct(">HII")
+_U32: Final = struct.Struct(">I")
+_U16: Final = struct.Struct(">H")
+# TPM2_NV_ReadPublic: TPM2B_NV_PUBLIC size, then nvIndex, nameAlg, attributes, authPolicy size.
+_NV_PUBLIC_HEAD: Final = struct.Struct(">HIHIH")
+# TPM2_NV_Read: the parameter area size (a session response carries one), then the data size.
+_NV_READ_HEAD: Final = struct.Struct(">IH")
+# NV_Read handles: the authorizing handle, then the index.
+_NV_READ_HANDLES: Final = struct.Struct(">II")
+# NV_Read parameters: how many bytes, at which offset.
+_NV_READ_RANGE: Final = struct.Struct(">HH")
 _ST_NO_SESSIONS = 0x8001
 _ST_SESSIONS = 0x8002
 _CC_NV_READ_PUBLIC = 0x00000169
@@ -41,7 +52,7 @@ _AUTHREAD = 1 << 18
 #: Read this many bytes per NV_Read: below every TPM's TPM_PT_NV_BUFFER_MAX (at least 512 on fTPMs).
 NV_CHUNK = 512
 # An empty password session: handle, empty nonce, attributes 0, empty password.
-_PASSWORD_SESSION = struct.pack(">IHBH", _RS_PW, 0, 0, 0)
+_PASSWORD_SESSION = struct.Struct(">IHBH").pack(_RS_PW, 0, 0, 0)
 
 
 class TpmResponseError(SourceError):
@@ -95,9 +106,9 @@ def _response_body(response: bytes) -> bytes:
     return response[_HEADER.size :]
 
 
-def _unpack(layout: str, data: bytes, offset: int = 0) -> tuple[int, ...]:
+def _unpack(layout: struct.Struct, data: bytes, offset: int = 0) -> tuple[int, ...]:
     try:
-        return struct.unpack_from(layout, data, offset)
+        return layout.unpack_from(data, offset)
     except struct.error as exc:
         msg = f"TPM response too short: {exc}"
         raise ValueError(msg) from exc
@@ -110,7 +121,7 @@ def nv_read_public_command(index: int) -> bytes:
         >>> nv_read_public_command(0x01C00002).hex()
         '80010000000e0000016901c00002'
     """
-    return _command(_ST_NO_SESSIONS, _CC_NV_READ_PUBLIC, struct.pack(">I", index))
+    return _command(_ST_NO_SESSIONS, _CC_NV_READ_PUBLIC, _U32.pack(index))
 
 
 def parse_nv_read_public(response: bytes) -> NvPublic:
@@ -121,8 +132,8 @@ def parse_nv_read_public(response: bytes) -> NvPublic:
         ValueError: the response is malformed.
     """
     body = _response_body(response)
-    _size, index, name_alg, attributes, policy_size = _unpack(">HIHIH", body)
-    (data_size,) = _unpack(">H", body, 2 + 4 + 2 + 4 + 2 + policy_size)
+    _size, index, name_alg, attributes, policy_size = _unpack(_NV_PUBLIC_HEAD, body)
+    (data_size,) = _unpack(_U16, body, _NV_PUBLIC_HEAD.size + policy_size)
     return NvPublic(index=index, name_alg=name_alg, attributes=attributes, data_size=data_size)
 
 
@@ -147,9 +158,9 @@ def nv_read_command(*, auth: int, index: int, size: int, offset: int) -> bytes:
         >>> nv_read_command(auth=0x01C00002, index=0x01C00002, size=512, offset=0).hex()[:28]
         '8002000000230000014e01c00002'
     """
-    handles = struct.pack(">II", auth, index)
-    auth_area = struct.pack(">I", len(_PASSWORD_SESSION)) + _PASSWORD_SESSION
-    return _command(_ST_SESSIONS, _CC_NV_READ, handles + auth_area + struct.pack(">HH", size, offset))
+    handles = _NV_READ_HANDLES.pack(auth, index)
+    auth_area = _U32.pack(len(_PASSWORD_SESSION)) + _PASSWORD_SESSION
+    return _command(_ST_SESSIONS, _CC_NV_READ, handles + auth_area + _NV_READ_RANGE.pack(size, offset))
 
 
 def parse_nv_read(response: bytes) -> bytes:
@@ -160,8 +171,8 @@ def parse_nv_read(response: bytes) -> bytes:
         ValueError: the response is malformed.
     """
     body = _response_body(response)
-    _parameter_size, length = _unpack(">IH", body)
-    data = body[6 : 6 + length]
+    _parameter_size, length = _unpack(_NV_READ_HEAD, body)
+    data = body[_NV_READ_HEAD.size : _NV_READ_HEAD.size + length]
     if len(data) != length:
         msg = f"TPM2_NV_Read states {length} bytes, holds {len(data)}"
         raise ValueError(msg)

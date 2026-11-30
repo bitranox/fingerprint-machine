@@ -17,13 +17,13 @@ Contents:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 from ..domain.cpuid import CpuidDecoded, CpuidQuery, decode_cpuid
 from ..domain.machine_errors import MissingPathError
 from ..domain.procfs import parse_os_release
 from ..domain.virt import DMI_FIELDS, detect_virt
-from .guard import ANSWER_ERRORS, guarded
+from .guard import Answer, ask, guarded
 from .linux_files import file_values, item_section, optional_dir, optional_text, text
 from .linux_firmware_tables import dmi_id_values
 
@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from ..domain.json_types import JsonObject, JsonValue
+    from .guard import Refusal
     from .machine_ports import CpuidSource, LinuxSource, LinuxSources
 
 _HYPERVISOR_LEAF = 0x40000000
@@ -102,39 +103,29 @@ def _decode_cpuid_signals(cpu: CpuidSource) -> CpuidDecoded:
     return decoded
 
 
-class _CpuidSignals(NamedTuple):
-    """The CPU's hypervisor signals, or why they could not be read (then ``decoded`` is None)."""
-
-    decoded: CpuidDecoded | None
-    json: JsonValue
-
-
-def _cpuid_signals(cpu: CpuidSource) -> _CpuidSignals:
-    # Asked once: the verdict needs the typed answer, the reading records the same answer or its
-    # error in the shape guarded() writes.
-    try:
-        decoded = _decode_cpuid_signals(cpu)
-    except ANSWER_ERRORS as exc:
-        return _CpuidSignals(decoded=None, json={"error": f"{type(exc).__name__}: {exc}"})
-    json: JsonObject = {
-        "hypervisor_present_bit": decoded.hypervisor_present_bit,
-        "hypervisor_vendor": decoded.hypervisor_vendor,
+def _signals_json(signals: Answer[CpuidDecoded] | Refusal) -> JsonValue:
+    """The CPU's hypervisor signals as the reading records them, or the refusal in their place."""
+    if not isinstance(signals, Answer):
+        return signals.as_json()
+    return {
+        "hypervisor_present_bit": signals.value.hypervisor_present_bit,
+        "hypervisor_vendor": signals.value.hypervisor_vendor,
     }
-    return _CpuidSignals(decoded=decoded, json=json)
 
 
 def _virtualization(src: LinuxSources) -> JsonValue:
-    signals = _cpuid_signals(src.cpuid)
+    # Asked once: the verdict uses the typed answer, the reading records the same answer.
+    signals = ask(lambda: _decode_cpuid_signals(src.cpuid))
+    decoded = signals.value if isinstance(signals, Answer) else None
     dmi_values = dmi_id_values(src.system)
     dmi = {k: v for k in DMI_FIELDS if isinstance(v := dmi_values.get(k), str)}
-    decoded = signals.decoded
     verdict = detect_virt(
         cpuid_vendor=None if decoded is None else decoded.hypervisor_vendor,
         hypervisor_bit=None if decoded is None else decoded.hypervisor_present_bit,
         dmi=dmi,
     )
     dmi_json: JsonObject = dict(dmi)
-    return {**verdict.as_json(), "cpuid": signals.json, "dmi": dmi_json}
+    return {**verdict.as_json(), "cpuid": _signals_json(signals), "dmi": dmi_json}
 
 
 def read_linux_platform(src: LinuxSources) -> JsonValue:

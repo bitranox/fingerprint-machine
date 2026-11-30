@@ -120,23 +120,19 @@ def _class_keys(src: WindowsSources) -> dict[str, JsonObject]:
     for number in src.registry.subkeys(_NET_CLASS):
         if not number.isdigit():
             continue
-        found = guarded(lambda number=number: values(src, rf"{_NET_CLASS}\{number}"))
-        if not isinstance(found, dict):
+        # A class key that cannot be read joins no adapter.
+        found = ask(lambda number=number: values(src, rf"{_NET_CLASS}\{number}"))
+        if not isinstance(found, Answer):
             continue
-        guid = found.get("NetCfgInstanceId")
+        guid = found.value.get("NetCfgInstanceId")
         if isinstance(guid, str):
-            keys[guid.upper()] = {"number": number, "values": found}
+            keys[guid.upper()] = {"number": number, "values": found.value}
     return keys
 
 
 def _category_rows(src: WindowsSources, class_name: str) -> list[JsonObject]:
     namespace = CIMV2 if class_name.startswith("Win32_") else _STANDARD
     return src.platform.cim(class_name, namespace=namespace)
-
-
-def _subkeys_json(src: WindowsSources, key: str) -> JsonValue:
-    names: list[JsonValue] = list(src.registry.subkeys(key))
-    return names
 
 
 def read_network(src: WindowsSources) -> JsonValue:
@@ -159,13 +155,14 @@ def read_network(src: WindowsSources) -> JsonValue:
 
 
 def _instances(src: WindowsSources) -> Iterable[str]:
-    # Enum\<bus>\<device>\<instance>: one key per device instance Windows has ever seen.
+    # Enum\<bus>\<device>\<instance>: one key per device instance Windows has ever seen. A bus or
+    # device whose subkeys cannot be listed contributes no instance.
     for bus in src.registry.subkeys(_ENUM):
-        devices = guarded(lambda bus=bus: _subkeys_json(src, rf"{_ENUM}\{bus}"))
-        for device in devices if isinstance(devices, list) else []:
+        devices = ask(lambda bus=bus: src.registry.subkeys(rf"{_ENUM}\{bus}"))
+        for device in devices.value if isinstance(devices, Answer) else []:
             path = rf"{bus}\{device}"
-            found = guarded(lambda path=path: _subkeys_json(src, rf"{_ENUM}\{path}"))
-            yield from (rf"{path}\{inst}" for inst in (found if isinstance(found, list) else []))
+            found = ask(lambda path=path: src.registry.subkeys(rf"{_ENUM}\{path}"))
+            yield from (rf"{path}\{inst}" for inst in (found.value if isinstance(found, Answer) else []))
 
 
 def _upper_id(row: JsonObject, key: str) -> str:
@@ -176,9 +173,9 @@ def _upper_id(row: JsonObject, key: str) -> str:
 def read_devices(src: WindowsSources) -> JsonValue:
     """Read every device instance in the registry, present or not, with its driver if present."""
     present = {_upper_id(r, "DeviceID"): r for r in src.platform.cim("Win32_PnPEntity")}
-    drivers_answer = guarded(lambda: cim("Win32_PnPSignedDriver")(src))
-    driver_rows = drivers_answer if isinstance(drivers_answer, list) else []
-    drivers = {_upper_id(r, "DeviceID"): r for r in driver_rows if isinstance(r, dict)}
+    drivers_answer = ask(lambda: src.platform.cim("Win32_PnPSignedDriver", namespace=CIMV2))
+    driver_rows = drivers_answer.value if isinstance(drivers_answer, Answer) else []
+    drivers = {_upper_id(r, "DeviceID"): r for r in driver_rows}
     rows: list[JsonValue] = []
     for inst in sorted(_instances(src), key=str.upper):
         p = present.get(inst.upper())
@@ -193,7 +190,7 @@ def read_devices(src: WindowsSources) -> JsonValue:
         )
     acpi: list[JsonValue] = []
     acpi.extend(sorted({k.split("\\")[1] for k in present if k.startswith("ACPI\\")}))
-    drivers_error = drivers_answer if isinstance(drivers_answer, dict) else None
+    drivers_error = None if isinstance(drivers_answer, Answer) else drivers_answer.as_json()
     return {
         "instances": rows,
         "acpi_ids": acpi,

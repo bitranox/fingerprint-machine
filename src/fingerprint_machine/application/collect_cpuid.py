@@ -23,7 +23,8 @@ from ..domain.cpuid import (
     hypervisor_queries,
     leaf7_subqueries,
 )
-from .guard import guarded
+from .guard import Answer
+from .guard import ask as ask_guarded
 
 if TYPE_CHECKING:
     from ..domain.cpuid import CpuidRegs
@@ -42,20 +43,24 @@ class _Asker:
         self.raw: JsonObject = {}
 
     def _read(self, query: CpuidQuery) -> CpuidRegs:
-        regs = self._cpu.cpuid(query.leaf, subleaf=query.subleaf)
+        return self._cpu.cpuid(query.leaf, subleaf=query.subleaf)
+
+    def _keep(self, query: CpuidQuery, regs: CpuidRegs) -> CpuidRegs:
         self.answers[query] = regs
+        self.raw[query.key] = regs.as_json()
         return regs
 
     def first(self, query: CpuidQuery) -> CpuidRegs:
         """Ask unguarded: a failure here fails the section."""
-        regs = self._read(query)
-        self.raw[query.key] = regs.as_json()
-        return regs
+        return self._keep(query, self._read(query))
 
     def ask(self, query: CpuidQuery) -> CpuidRegs | None:
         """Ask guarded; record the answer or the error under the query's key."""
-        self.raw[query.key] = guarded(lambda: self._read(query).as_json())
-        return self.answers.get(query)
+        found = ask_guarded(lambda: self._read(query))
+        if isinstance(found, Answer):
+            return self._keep(query, found.value)
+        self.raw[query.key] = found.as_json()
+        return None
 
     def ask_all(self, queries: list[CpuidQuery]) -> None:
         for query in queries:
@@ -64,16 +69,13 @@ class _Asker:
     def probe(self, base: int) -> CpuidRegs | None:
         """Ask a hypervisor base leaf past the first; record it only if it answers (or fails)."""
         query = CpuidQuery(base)
-        answer = guarded(lambda: self._read(query).as_json())
-        regs = self.answers.get(query)
-        if regs is None:
-            self.raw[query.key] = answer
+        found = ask_guarded(lambda: self._read(query))
+        if not isinstance(found, Answer):
+            self.raw[query.key] = found.as_json()
             return None
-        if not hypervisor_answers(base, regs):
-            del self.answers[query]
+        if not hypervisor_answers(base, found.value):
             return None
-        self.raw[query.key] = answer
-        return regs
+        return self._keep(query, found.value)
 
 
 def _hypervisor_leaves(asker: _Asker) -> None:
