@@ -221,16 +221,36 @@ def _property(src: WindowsSources, instance_id: str, prop: DeviceProperty) -> Js
         return None
 
 
-def _properties(src: WindowsSources, instance_id: str) -> Mapping[DeviceProperty, JsonValue]:
-    """Each wanted property, guarded, by the property; its ``.value`` names it only in the output."""
-    return {p: guarded(lambda p=p: _property(src, instance_id, p)) for p in _WANTED}
+class _Properties:
+    """Each wanted device property asked once: its answer, or why the device would not say.
+
+    A refused property decides nothing (it reads as absent where a value is used) and is recorded
+    as its refusal where the value goes to the output.
+    """
+
+    def __init__(self, src: WindowsSources, instance_id: str) -> None:
+        self._found: Mapping[DeviceProperty, Answer[JsonValue] | Refusal] = MappingProxyType(
+            {p: ask(lambda p=p: _property(src, instance_id, p)) for p in _WANTED}
+        )
+
+    def value(self, prop: DeviceProperty) -> JsonValue:
+        """The property's value; None when it was refused or not asked."""
+        found = self._found.get(prop)
+        return found.value if isinstance(found, Answer) else None
+
+    def recorded(self, prop: DeviceProperty) -> JsonValue:
+        """The property as the reading records it: its value, or the refusal in its place."""
+        found = self._found.get(prop)
+        if found is None:
+            return None
+        return found.value if isinstance(found, Answer) else found.as_json()
 
 
-def _location(registry: JsonObject, props: Mapping[DeviceProperty, JsonValue]) -> PciLocation | None:
-    bus, address = props.get(DeviceProperty.BUS_NUMBER), props.get(DeviceProperty.ADDRESS)
+def _location(registry: JsonObject, props: _Properties) -> PciLocation | None:
+    bus, address = props.value(DeviceProperty.BUS_NUMBER), props.value(DeviceProperty.ADDRESS)
     if isinstance(bus, int) and isinstance(address, int):
         return pci_location_from_address(bus=bus, address=address)
-    return pci_location(registry.get("LocationInformation")) or pci_location(props.get(DeviceProperty.LOCATION_INFO))
+    return pci_location(registry.get("LocationInformation")) or pci_location(props.value(DeviceProperty.LOCATION_INFO))
 
 
 def _strings(value: JsonValue) -> list[str]:
@@ -259,9 +279,7 @@ def _irq_numbers(refs: list[WmiReference]) -> list[int]:
     return sorted(n for n in found if n is not None)
 
 
-def _interrupts(
-    src: WindowsSources, instance_id: str, *, refs: list[WmiReference], props: Mapping[DeviceProperty, JsonValue]
-) -> JsonObject:
+def _interrupts(src: WindowsSources, instance_id: str, *, refs: list[WmiReference], props: _Properties) -> JsonObject:
     irqs = _irq_numbers(refs)
     line: list[JsonValue] = [n for n in irqs if n >= 0]
     message: list[JsonValue] = [n for n in irqs if n < 0]
@@ -270,8 +288,8 @@ def _interrupts(
         "irq": line,
         "msi_irqs": message,
         "msi": guarded(lambda: optional_values(src, msi_key)),
-        "interrupt_support": InterruptSupport.names(props.get(DeviceProperty.PCI_INTERRUPT_SUPPORT)),
-        "interrupt_message_maximum": props.get(DeviceProperty.PCI_INTERRUPT_MESSAGE_MAXIMUM),
+        "interrupt_support": InterruptSupport.names(props.value(DeviceProperty.PCI_INTERRUPT_SUPPORT)),
+        "interrupt_message_maximum": props.recorded(DeviceProperty.PCI_INTERRUPT_MESSAGE_MAXIMUM),
     }
 
 
@@ -299,7 +317,7 @@ def _identity(registry: JsonObject, instance_id: str) -> JsonObject:
 
 def _device(src: WindowsSources, tables: _Tables, present: dict[str, JsonObject], instance_id: str) -> JsonObject:
     registry = values(src, rf"{_ENUM}\{instance_id}")
-    props = _properties(src, instance_id)
+    props = _Properties(src, instance_id)
     refs = tables.allocations.by_device.get(instance_id.upper(), [])
     location = _location(registry, props)
     return {
@@ -309,12 +327,12 @@ def _device(src: WindowsSources, tables: _Tables, present: dict[str, JsonObject]
         "address": location.address if location is not None else None,
         "location": location.as_json() if location is not None else None,
         "location_information": registry.get("LocationInformation"),
-        "location_paths": props[DeviceProperty.LOCATION_PATHS],
-        "parent": props[DeviceProperty.PARENT],
+        "location_paths": props.recorded(DeviceProperty.LOCATION_PATHS),
+        "parent": props.recorded(DeviceProperty.PARENT),
         "bus": _bus(tables, instance_id),
         **_identity(registry, instance_id),
-        "link": {name: props.get(p) for name, p in _LINK},
-        "properties": {p.value: props.get(p) for p in _OTHER_PCI},
+        "link": {name: props.recorded(p) for name, p in _LINK},
+        "properties": {p.value: props.recorded(p) for p in _OTHER_PCI},
         "resources": _resources(tables, refs),
         "interrupts": _interrupts(src, instance_id, refs=refs, props=props),
     }

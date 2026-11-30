@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from ..domain.cim_method import key_protector_name
 from ..domain.machine_errors import SourceError
-from .guard import guarded
+from .guard import Refusal, guarded
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -128,7 +128,8 @@ def bitlocker_volumes(src: WindowsSources) -> JsonValue:
     for volume in src.platform.cim(_VOLUME, namespace=_BITLOCKER):
         device_id = volume.get("DeviceID")
         if not isinstance(device_id, str):
-            out.append({**volume, "methods": {"error": "SourceError: the volume has no DeviceID to select it by"}})
+            refusal = Refusal.of(SourceError("the volume has no DeviceID to select it by"))
+            out.append({**volume, "methods": refusal.as_json()})
             continue
         out.append({**volume, "methods": _volume_methods(src, device_id)})
     return out

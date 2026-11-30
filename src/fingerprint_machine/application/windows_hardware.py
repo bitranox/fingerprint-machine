@@ -48,18 +48,25 @@ def _number(name: str) -> int | None:
     return int(match.group(1)) if match is not None else None
 
 
-def _numbered(names: list[str], prefix: str = "") -> list[tuple[int, str]]:
+class _Numbered(NamedTuple):
+    """A subkey named ``<prefix><number>``: its number, then its name (the order it sorts in)."""
+
+    number: int
+    name: str
+
+
+def _numbered(names: list[str], prefix: str = "") -> list[_Numbered]:
     """The subkeys named ``<prefix><number>``, in numeric order (``Scsi Port 10`` after ``2``)."""
-    found = [(n, name) for name in names if name.startswith(prefix) and (n := _number(name)) is not None]
+    found = [_Numbered(n, name) for name in names if name.startswith(prefix) and (n := _number(name)) is not None]
     return sorted(found)
 
 
 def read_cpus(src: WindowsSources) -> JsonValue:
     """Read every processor's registry description, in processor order."""
     out: list[JsonValue] = []
-    for number, name in _numbered(src.registry.subkeys(_PROCESSORS)):
-        key = rf"{_PROCESSORS}\{name}"
-        out.append({"cpu": number, "registry": guarded(lambda key=key: values(src, key))})
+    for processor in _numbered(src.registry.subkeys(_PROCESSORS)):
+        key = rf"{_PROCESSORS}\{processor.name}"
+        out.append({"cpu": processor.number, "registry": guarded(lambda key=key: values(src, key))})
     return out
 
 
@@ -115,11 +122,11 @@ def _children(src: WindowsSources, key: str, level: _Level, read: Callable[[str]
     """
     out: list[JsonValue] = []
     name_of = level.recorded_as
-    for number, name in _numbered(optional_subkeys(src, key), level.prefix):
-        path = rf"{key}\{name}"
+    for child in _numbered(optional_subkeys(src, key), level.prefix):
+        path = rf"{key}\{child.name}"
         found = ask(lambda path=path: read(path))
         fields = found.value if isinstance(found, Answer) else found.as_json()
-        out.append({name_of: number, **fields})
+        out.append({name_of: child.number, **fields})
     return out
 
 
