@@ -6,6 +6,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-30
+
 ### Fixed
 
 - Linux `pci`: when `/proc/interrupts` cannot be read, every device's `interrupts.rows` and the
