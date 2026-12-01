@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 from machine_builder import cpuid_document
 from netlink_messages import address, done, link, neighbour, route
+from posix_tree_guard import require_posix_test
 
 from fingerprint_machine.domain.ethtool import (
     RINGS,
@@ -199,6 +200,7 @@ _KVM_LINKS = {
 
 def write_storage_net_tree(root: Path, flavour: Flavour) -> Path:
     """Write the files of one synthetic guest under ``root`` and return ``root``."""
+    require_posix_test("write_storage_net_tree")
     files = _vmware_files() if flavour is Flavour.VMWARE else _kvm_files()
     for relative, content in files.items():
         target = root / relative

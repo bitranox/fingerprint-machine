@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 
 from edid_bytes import edid_block
 from pci_bytes import CAP_EXP, CAP_MSIX, Config, endpoint_config, root_port_config
+from posix_tree_guard import require_posix_test
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -227,6 +228,7 @@ def _write_kvm_buses(root: Path) -> None:
 
 def write_pci_tree(root: Path, flavour: Flavour, *, privileged: bool = True) -> Path:
     """Write the PCI devices, interrupts, maps and device buses of one guest under ``root``."""
+    require_posix_test("write_pci_tree")
     devices = _vmware_devices() if flavour is Flavour.VMWARE else _kvm_devices()
     for device in devices:
         _write_device(root, device, privileged=privileged)

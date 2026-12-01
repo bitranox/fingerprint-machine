@@ -21,6 +21,7 @@ import pytest
 import rich_click.rich_click
 from click.testing import CliRunner
 from lib_layered_config import Config
+from posix_tree_guard import set_running_test
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
@@ -41,6 +42,7 @@ _PLATFORM_MARKERS: dict[str, Callable[[str], bool]] = {
 
 def pytest_runtest_setup(item: pytest.Item) -> None:
     """Skip a test whose ``os_*`` marker names a platform other than the running one."""
+    set_running_test(item)
     for name, runs_on in _PLATFORM_MARKERS.items():
         if item.get_closest_marker(name) is not None and not runs_on(sys.platform):
             pytest.skip(f"marked {name}; this is {sys.platform}")
