@@ -6,6 +6,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-01
+
 ### Changed
 
 - The package description and the CLI title name Linux too: "Read a Windows or Linux machine's

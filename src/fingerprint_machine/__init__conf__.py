@@ -40,7 +40,7 @@ name = "fingerprint-machine"
 #: Human-readable summary shown in CLI help output.
 title = "Read a Windows or Linux machine's identity (SMBIOS, CPUID, PCI, NICs, serials, TPM) as JSON, compare readings"
 #: Current release version pulled from ``pyproject.toml`` by automation.
-version = "0.2.1"
+version = "0.2.2"
 #: Repository homepage presented to users.
 homepage = "https://github.com/bitranox/fingerprint-machine"
 #: Author attribution surfaced in CLI output.
