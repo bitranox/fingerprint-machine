@@ -6,6 +6,18 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+### Changed
+
+- The package description and the CLI title name Linux too: "Read a Windows or Linux machine's
+  identity (SMBIOS, CPUID, PCI, NICs, serials, TPM) as JSON, compare readings".
+
+### Tests
+
+- A test that writes the synthetic sysfs trees (`write_pci_tree`, `write_storage_net_tree`) now
+  fails on every platform unless it is marked `os_posix` or `os_linux`. Those trees use colons in
+  file names, which Windows refuses, so a missing marker used to show up only on the Windows CI
+  cell.
+
 ## [0.2.1] - 2026-11-30
 
 ### Fixed

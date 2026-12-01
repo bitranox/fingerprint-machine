@@ -38,7 +38,7 @@ __all__ = [
 #: Distribution name declared in ``pyproject.toml``.
 name = "fingerprint-machine"
 #: Human-readable summary shown in CLI help output.
-title = "Read a Windows machine's identity (SMBIOS, NICs, serials, TPM, licensing) as JSON and compare readings"
+title = "Read a Windows or Linux machine's identity (SMBIOS, CPUID, PCI, NICs, serials, TPM) as JSON, compare readings"
 #: Current release version pulled from ``pyproject.toml`` by automation.
 version = "0.2.1"
 #: Repository homepage presented to users.
