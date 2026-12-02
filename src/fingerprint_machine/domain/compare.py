@@ -1,8 +1,15 @@
 """Compare two readings field by field, and score how much of the machine is identical.
 
 A reading is a tree of JSON. Comparing flattens both trees into ``dotted.path -> value`` pairs
-and gives every path one :class:`FieldStatus`. Two kinds of path are shown but not scored,
-because their difference says nothing about the machine:
+and gives every path one :class:`FieldStatus`.
+
+List entries are paired by position, except in the lists
+:data:`~fingerprint_machine.domain.list_keys.LIST_KEYS` names (devices, tables, drivers): those
+are paired by what each entry describes, so one extra device on one side differs in its own rows
+only, instead of shifting every entry after it.
+
+Two kinds of path are shown but not scored, because their difference says nothing about the
+machine:
 
 * volatile paths: counters and clocks that change between two readings of the same machine
   (free memory, uptime, lease expiry, interrupt counts). They are named twice: by path prefix for
@@ -32,12 +39,14 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+from .list_keys import LIST_KEYS, NO_KEYS, entry_labels
 from .sources import path_shape, source_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
     from .json_types import JsonObject, JsonValue
+    from .list_keys import KeyPart
 
 # /proc/meminfo counters; the sizes beside them (MemTotal, SwapTotal, Hugepagesize, ...) stay scored.
 _MEMINFO_COUNTERS = (
@@ -194,19 +203,34 @@ class Comparison:
         return [row.path for row in self.rows if row.status in DIFFERING]
 
 
-def flatten(data: JsonValue, prefix: str = "") -> Iterator[tuple[str, JsonValue]]:
+def flatten(
+    data: JsonValue,
+    prefix: str = "",
+    *,
+    keys: Mapping[str, tuple[KeyPart, ...]] = NO_KEYS,
+) -> Iterator[tuple[str, JsonValue]]:
     """Yield ``(dotted.path, value)`` pairs; a list of scalars stays one value.
+
+    Args:
+        data: the JSON tree.
+        prefix: the path of ``data`` itself.
+        keys: the lists whose entries are labelled by a key instead of an index, by path shape;
+            :data:`~fingerprint_machine.domain.list_keys.LIST_KEYS` to compare. By default every
+            list is labelled by index, which locates an entry inside one document.
 
     Examples:
         >>> list(flatten({"a": {"b": 1, "c": [1, 2]}, "d": [{"e": 3}]}))
         [('a.b', 1), ('a.c', [1, 2]), ('d[0].e', 3)]
+        >>> list(flatten({"d": [{"e": 3}]}, keys={"d": (("e",),)}))
+        [('d[=3].e', 3)]
     """
     if isinstance(data, dict):
         for key, value in data.items():
-            yield from flatten(value, f"{prefix}.{key}" if prefix else key)
+            yield from flatten(value, f"{prefix}.{key}" if prefix else key, keys=keys)
     elif isinstance(data, list) and any(isinstance(x, (dict, list)) for x in data):
-        for i, value in enumerate(data):
-            yield from flatten(value, f"{prefix}[{i}]")
+        labels = entry_labels(data, keys.get(path_shape(prefix)))
+        for label, value in zip(labels, data, strict=True):
+            yield from flatten(value, f"{prefix}[{label}]", keys=keys)
     else:
         yield prefix, data
 
@@ -265,7 +289,7 @@ def compare_readings(a: JsonObject, b: JsonObject) -> Comparison:
         >>> [(r.path, r.status.value) for r in compare_readings(old, new).rows if r.path == "y"]
         [('y', 'newer-probe-only')]
     """
-    fa, fb = dict(flatten(a)), dict(flatten(b))
+    fa, fb = dict(flatten(a, keys=LIST_KEYS)), dict(flatten(b, keys=LIST_KEYS))
     same_schema = schema_version(a) == schema_version(b)
     out = Comparison()
     for path in sorted(set(fa) | set(fb)):

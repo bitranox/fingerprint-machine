@@ -24,7 +24,8 @@ if TYPE_CHECKING:
 
 import re
 
-_INDEX = re.compile(r"\[\d+\]")
+# A list index ([12]) or a keyed entry's label ([=0x15ad/0x07b0/...]); a label holds no "]".
+_INDEX = re.compile(r"\[[^\]]*\]")
 
 _SYSTEM_UUID = "smbios type 1 system uuid"
 _SYSTEM_SERIAL = "smbios type 1 system serial number"
@@ -110,11 +111,13 @@ _PREFIXES = sorted(_SOURCES, key=len, reverse=True)
 
 
 def path_shape(path: str) -> str:
-    """Return a compared path with its list indexes stripped.
+    """Return a compared path with its list indexes and entry keys stripped.
 
-    Example:
+    Examples:
         >>> path_shape("pci.devices[12].interrupts.rows[0].per_cpu_counts")
         'pci.devices[].interrupts.rows[].per_cpu_counts'
+        >>> path_shape("pci.devices[=0x15ad/0x07b0/0x15ad/0x07b0/0x020000].dsn")
+        'pci.devices[].dsn'
     """
     return _INDEX.sub("[]", path)
 

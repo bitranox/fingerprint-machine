@@ -25,7 +25,7 @@ def _status(path: str, a: JsonObject, b: JsonObject) -> FieldStatus:
     ("path", "a", "b"),
     [
         (
-            "pci.devices[0].interrupts.rows[1].per_cpu_counts",
+            "pci.devices[=?/?/?/?/?].interrupts.rows[1].per_cpu_counts",
             {"pci": {"devices": [{"interrupts": {"rows": [{}, {"per_cpu_counts": [1, 2]}]}}]}},
             {"pci": {"devices": [{"interrupts": {"rows": [{}, {"per_cpu_counts": [3, 9]}]}}]}},
         ),
@@ -46,7 +46,7 @@ def _status(path: str, a: JsonObject, b: JsonObject) -> FieldStatus:
             {"cpuid": {"raw": {"0x00000001:0": {"ebx": "0x1c"}}}},
         ),
         (
-            "pci.devices[3].power_state",
+            "pci.devices[=?/?/?/?/?#4].power_state",
             {"pci": {"devices": [{}, {}, {}, {"power_state": "D0"}]}},
             {"pci": {"devices": [{}, {}, {}, {"power_state": "D3hot"}]}},
         ),
@@ -68,12 +68,12 @@ def _status(path: str, a: JsonObject, b: JsonObject) -> FieldStatus:
         ),
         # The four below changed between two Windows readings taken minutes apart on an idle VM.
         (
-            "services.all[1].ProcessId",
+            "services.all[=?#2].ProcessId",
             {"services": {"all": [{}, {"ProcessId": 7232}]}},
             {"services": {"all": [{}, {"ProcessId": 7512}]}},
         ),
         (
-            "services.all[0].State",
+            "services.all[=?].State",
             {"services": {"all": [{"State": "Running"}]}},
             {"services": {"all": [{"State": "Stopped"}]}},
         ),
@@ -106,7 +106,7 @@ def test_a_service_s_configuration_and_a_state_elsewhere_stay_scored() -> None:
     """Only a service's run state is volatile: its start mode, and a State field elsewhere, still count."""
     a: JsonObject = {"services": {"all": [{"StartMode": "Auto"}]}, "security": {"tpm": [{"State": "Ready"}]}}
     b: JsonObject = {"services": {"all": [{"StartMode": "Manual"}]}, "security": {"tpm": [{"State": "Off"}]}}
-    assert _status("services.all[0].StartMode", a, b) is FieldStatus.DIFF
+    assert _status("services.all[=?].StartMode", a, b) is FieldStatus.DIFF
     assert _status("security.tpm[0].State", a, b) is FieldStatus.DIFF
 
 
