@@ -242,6 +242,14 @@ free memory, uptime or the last boot time, are shown but never counted as a diff
 two readings come from different schema versions, a field only the newer one collects is marked
 `newer-probe-only` and is not counted either, so an old baseline still compares fairly.
 
+Lists of devices, firmware tables, drivers and driver properties are matched by what each entry
+describes, not by its position: a PCI device by its vendor, device, subsystem and class ids
+(`pci.devices[=0x15ad/0x07b0/0x15ad/0x07b0/0x020000].address`), an SMBIOS structure by its type,
+an ACPI table by its signature. A device that only one machine has then differs in its own rows,
+and does not shift every device after it. Entries with the same key are numbered in their order
+(`...#2`). The summary keeps its lists in PCI address order, so a Windows and a Linux reading of
+one machine still line up.
+
 ---
 
 ## Install - recommended via uv

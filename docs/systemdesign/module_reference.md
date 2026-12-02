@@ -32,6 +32,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/domain/summary_values.py`  -  Tree walking and the canonical forms of MAC, UUID, PCI serial and address, disk identifier, DIMM size and ProcessorId
 - `src/fingerprint_machine/domain/sources.py`  -  Where each compared field comes from (the `source` of a comparison row), by path prefix
 - `src/fingerprint_machine/domain/compare.py`  -  Flatten, compare and score two readings; volatile and `newer-probe-only` rules; a `source` per row
+- `src/fingerprint_machine/domain/list_keys.py`  -  Which lists `compare` pairs by key, the key components per list, and the labels it gives their entries
 - `src/fingerprint_machine/domain/pci_config.py`  -  PCI configuration space: the 64-byte header, the standard and extended capability walk, Device Serial Number, PCI Express port type and slot, MSI, MSI-X, AER, SR-IOV
 - `src/fingerprint_machine/domain/pci_sysfs.py`  -  A PCI device's place in the sysfs tree (root bus and parent bridges) and its `resource` ranges
 - `src/fingerprint_machine/domain/interrupts.py`  -  `/proc/interrupts`: CPUs, numbered rows (chip, hwirq, trigger, actions, per-CPU counts) and named counters
@@ -136,6 +137,8 @@ moves or removes a module, a CLI option or a public name.
 - `tests/test_cpuid_adapter.py`  -  `NativeCpuid` refusals anywhere; the real CPUID on x86-64 Linux (vendor equals `/proc/cpuinfo`) and Windows
 - `tests/test_cpuid_decode.py`  -  CPUID decoding from hand-built registers: VMware, KVM, Hyper-V with KVM behind it, bare metal, leaf planning
 - `tests/test_compare_and_join.py`  -  Volatile and `newer-probe-only` compare rules, the per-adapter NIC join
+- `tests/test_list_keys.py`  -  Entry labels: identity over address, duplicate numbering, fallback to indexes
+- `tests/test_compare_by_key.py`  -  Keyed pairing in `compare_readings`: an added, a moved and a reordered device; volatile and source rules under a key
 - `tests/test_display.py`  -  Config display formatting tests
 - `tests/test_enums.py`  -  Domain enum tests
 - `tests/test_errors.py`  -  Domain error types

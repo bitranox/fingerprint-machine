@@ -6,6 +6,16 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+### Changed
+
+- `compare` and `check` match the entries of `pci.devices`, `smbios.structures`, `acpi.tables`,
+  `devices.instances`, `devices.system_drivers`, `services.all` and each adapter's
+  `advanced_properties` and `bindings` by a key read from the entry instead of by position. A
+  device present on one side only now differs in its own rows; before, every later device read as
+  different. Paths of those entries change from `pci.devices[3]` to
+  `pci.devices[=<vendor>/<device>/<subsystem vendor>/<subsystem>/<class>]`, with `#2`, `#3` for
+  entries sharing a key. `collect`'s `skipped` paths and the summary keep their index paths.
+
 ## [0.2.2] - 2026-12-01
 
 ### Changed
