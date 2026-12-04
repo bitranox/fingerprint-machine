@@ -9,8 +9,10 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 ### Changed
 
 - `compare` and `check` match the entries of `pci.devices`, `smbios.structures`, `acpi.tables`,
-  `devices.instances`, `devices.system_drivers`, `services.all` and each adapter's
-  `advanced_properties` and `bindings` by a key read from the entry instead of by position. A
+  `devices.instances`, `devices.system_drivers`, `services.all`, each adapter's
+  `advanced_properties` and `bindings`, and the PCI resource lists `pci.irq_descriptors` (by IRQ
+  number), `pci.ioports` and `pci.iomem` (by start address) by a key read from the entry instead
+  of by position. A
   device present on one side only now differs in its own rows; before, every later device read as
   different. Paths of those entries change from `pci.devices[3]` to
   `pci.devices[=<vendor>/<device>/<subsystem vendor>/<subsystem>/<class>]`, with `#2`, `#3` for

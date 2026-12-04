@@ -98,3 +98,31 @@ def test_a_changed_power_state_under_a_key_is_shown_but_not_scored() -> None:
     awake, asleep = {**_VMXNET3, "power_state": "D0"}, {**_VMXNET3, "power_state": "D3"}
     statuses = {row.path: row.status for row in compare_readings(_reading(awake), _reading(asleep)).rows}
     assert statuses[f"pci.devices[{_VMXNET3_KEY}].power_state"] is FieldStatus.VOLATILE
+
+
+def _nested(path: str, entries: list[JsonValue]) -> JsonObject:
+    """A reading holding ``entries`` at the dotted ``path``."""
+    node: JsonValue = entries
+    for name in reversed(path.split(".")):
+        node = {name: node}
+    assert isinstance(node, dict)
+    return {"meta": {"schema_version": 3}, **node}
+
+
+_RESOURCE_LISTS = [
+    pytest.param("pci.irq_descriptors", "IRQNumber", id="windows-irq"),
+    pytest.param("pci.ioports", "StartingAddress", id="windows-ioports"),
+    pytest.param("pci.iomem", "StartingAddress", id="windows-iomem"),
+    pytest.param("pci.irq_descriptors", "irq", id="linux-irq"),
+    pytest.param("pci.ioports.entries", "start", id="linux-ioports"),
+    pytest.param("pci.iomem.entries", "start", id="linux-iomem"),
+]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(("path", "key"), _RESOURCE_LISTS)
+def test_a_resource_added_in_front_differs_only_in_its_own_rows(path: str, key: str) -> None:
+    old: list[JsonValue] = [{key: "0x10", "Caption": "ten"}, {key: "0x20", "Caption": "twenty"}]
+    new: list[JsonValue] = [{key: "0x08", "Caption": "eight"}, *old]
+    differing = compare_readings(_nested(path, old), _nested(path, new)).differences()
+    assert sorted(differing) == sorted([f"{path}[=0x08].{key}", f"{path}[=0x08].Caption"])

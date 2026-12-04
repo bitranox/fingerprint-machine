@@ -66,6 +66,13 @@ LIST_KEYS: Final[Mapping[str, tuple[KeyPart, ...]]] = MappingProxyType(
         "services.all": (("Name", "name"),),
         "network.adapters[].advanced_properties": (("RegistryKeyword",),),
         "network.adapters[].bindings": (("ComponentID",),),
+        # A resource keeps its number or start address when another one is added before it.
+        "pci.irq_descriptors": (("IRQNumber", "irq"),),
+        "pci.ioports": (("StartingAddress",),),
+        "pci.iomem": (("StartingAddress",),),
+        # Linux hides these addresses from a reader that is not root; such entries pair as ``=?``.
+        "pci.ioports.entries": (("start",),),
+        "pci.iomem.entries": (("start",),),
     }
 )
 
