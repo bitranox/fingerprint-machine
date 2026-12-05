@@ -45,7 +45,7 @@ def _collect(args: list[str], factory: Callable[[], AppServices]) -> JsonObject:
 def test_a_linux_reading_says_linux_and_holds_the_cpuid_section(tmp_path: Path) -> None:
     reading = _obj(_collect([], _guest(tmp_path))["data"])
     meta = _obj(reading["meta"])
-    assert (meta["os"], meta["schema_version"]) == ("linux", 3)
+    assert (meta["os"], meta["schema_version"]) == ("linux", 4)
     sections = meta["sections"]
     assert isinstance(sections, list)
     assert "cpuid" in sections

@@ -51,8 +51,9 @@ if TYPE_CHECKING:
     from .machine_ports import MachineSources
 
 #: The reading layout version. 1 was the predecessor script's layout (``probe_version``); 3 added
-#: ``meta.os``, Linux readings and the ``cpuid`` section.
-SCHEMA_VERSION = 3
+#: ``meta.os``, Linux readings and the ``cpuid`` section; 4 added ``vmbus_instance`` to the
+#: summary's NICs and storage controllers, and VMBus storage controllers to the summary.
+SCHEMA_VERSION = 4
 
 _STORAGE = "root/Microsoft/Windows/Storage"
 _STANDARD = "root/StandardCimv2"

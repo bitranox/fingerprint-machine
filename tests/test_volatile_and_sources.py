@@ -121,6 +121,8 @@ def test_a_service_s_configuration_and_a_state_elsewhere_stay_scored() -> None:
         ("acpi.tables[2].oem_id", "acpi table header oem id"),
         ("summary.nics[0].mac", "nic permanent mac address"),
         ("summary.nics[1].pci_serial", "pci device serial number"),
+        ("summary.nics[0].vmbus_instance", "vmbus channel instance id"),
+        ("summary.scsi_controllers[1].vmbus_instance", "vmbus channel instance id"),
         ("smbios.board.serial", "smbios type 2 baseboard"),
         ("summary.system.board_serial", "smbios type 2 baseboard"),
         ("smbios.memory[1].serial", "smbios type 17 memory device"),

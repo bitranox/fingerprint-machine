@@ -37,6 +37,7 @@ _BIOS_DATE = "smbios type 0 bios release date"
 _HYPERVISOR = "cpuid 0x40000000 hypervisor signature"
 _NIC_MAC = "nic permanent mac address"
 _PCI_DSN = "pci device serial number"
+_VMBUS_INSTANCE = "vmbus channel instance id"
 
 # shape prefix -> source. A prefix matches that key and everything below it; one ending in "*"
 # matches any shape that starts with the text before the star (a family of keys).
@@ -94,8 +95,10 @@ _SOURCES: Final[Mapping[str, str]] = MappingProxyType(
         "summary.nics[].mac": _NIC_MAC,
         "summary.nics[].pci_serial": _PCI_DSN,
         "summary.nics[].pci_address": "pci address",
+        "summary.nics[].vmbus_instance": _VMBUS_INSTANCE,
         "summary.nics[].slot": "pci slot number",
         "summary.scsi_controllers[].pci_serial": _PCI_DSN,
+        "summary.scsi_controllers[].vmbus_instance": _VMBUS_INSTANCE,
         "summary.scsi_controllers[].sas_wwid": "storage controller sas wwid",
         "summary.disks[].serial": "disk serial number (vpd 0x80)",
         "summary.disks[].unique_id": "disk identifier (vpd 0x83)",
