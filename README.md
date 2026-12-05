@@ -196,6 +196,11 @@ TPM manufacturer and VBS status on Linux, a disk's controller when it hangs on n
 controller. The OS facts (names,
 interface numbers, `os`) differ between the two OSes by nature.
 
+A NIC or storage controller on VMBus (Hyper-V's netvsc and storvsc) has no PCI address; its
+`vmbus_instance` holds the channel instance id instead, the same GUID on Windows and on Linux. In
+`nics` and `scsi_controllers` the devices on PCI come first in address order, then the devices on
+VMBus by instance id, so a Windows and a Linux reading of one machine list them in the same order.
+
 The full sections follow the summary. `--section` reads any of them alone:
 
 | Section | What it holds |
@@ -247,8 +252,8 @@ describes, not by its position: a PCI device by its vendor, device, subsystem an
 (`pci.devices[=0x15ad/0x07b0/0x15ad/0x07b0/0x020000].address`), an SMBIOS structure by its type,
 an ACPI table by its signature. A device that only one machine has then differs in its own rows,
 and does not shift every device after it. Entries with the same key are numbered in their order
-(`...#2`). The summary keeps its lists in PCI address order, so a Windows and a Linux reading of
-one machine still line up.
+(`...#2`). The summary keeps its lists in the order of where each device sits (PCI address, then
+VMBus channel instance id), so a Windows and a Linux reading of one machine still line up.
 
 ---
 

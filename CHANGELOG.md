@@ -6,6 +6,17 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+### Added
+
+- The summary's `nics` and `scsi_controllers` entries carry `vmbus_instance`, the channel instance
+  id of a device on VMBus (Hyper-V's netvsc and storvsc), upper case: from the
+  `VMBUS\{class}\{instance}` PnP id on Windows, from the channel's directory in the sysfs device
+  path on Linux. Such a device has `pci_address` `null`.
+- The summary lists VMBus storage controllers: on Windows the controllers enumerated under
+  `VMBUS\` beside those under `PCI\` (one under `ROOT\`, such as Storage Spaces, still is not
+  listed); on Linux one controller per VMBus channel carrying SCSI hosts, its driver the hosts'
+  `proc_name` (`storvsc_host`).
+
 ### Changed
 
 - `compare` and `check` match the entries of `pci.devices`, `smbios.structures`, `acpi.tables`,
@@ -17,6 +28,17 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   different. Paths of those entries change from `pci.devices[3]` to
   `pci.devices[=<vendor>/<device>/<subsystem vendor>/<subsystem>/<class>]`, with `#2`, `#3` for
   entries sharing a key. `collect`'s `skipped` paths and the summary keep their index paths.
+- Readings record schema version 4. Comparing against a schema 3 baseline marks the new summary
+  fields `newer-probe-only`.
+- The summary's `nics` and `scsi_controllers` list devices on PCI first in address order, then
+  devices on VMBus by instance id, then devices placed on neither, on both OSes.
+
+### Fixed
+
+- A Windows NIC's `summary.nics[].pci_address` takes the segment from the `pci` section entry
+  whose instance id is the adapter's PnP id (`0001:00:02.0`); before, every Windows NIC read
+  segment 0. An adapter the `pci` section does not list keeps the WMI bus, device and function
+  with segment 0.
 
 ## [0.2.2] - 2026-12-01
 

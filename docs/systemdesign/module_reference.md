@@ -29,7 +29,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/domain/summary_shared.py`  -  Summary fields read the same way on both OSes: decoded SMBIOS (system, BIOS, board, chassis, type 17 modules) and the `cpuid` section
 - `src/fingerprint_machine/domain/summary_windows.py`  -  The summary of a Windows reading (SMBIOS and CPUID first, then WMI, the registry and the `pci` section)
 - `src/fingerprint_machine/domain/summary_linux.py`  -  The summary of a Linux reading (SMBIOS and CPUID first, then `/sys/class/dmi/id`, sysfs and procfs; hardware only)
-- `src/fingerprint_machine/domain/summary_values.py`  -  Tree walking and the canonical forms of MAC, UUID, PCI serial and address, disk identifier, DIMM size and ProcessorId
+- `src/fingerprint_machine/domain/summary_values.py`  -  Tree walking and the canonical forms of MAC, UUID, PCI serial and address, VMBus channel instance id, disk identifier, DIMM size and ProcessorId; the device order (PCI, then VMBus) of the summary's lists
 - `src/fingerprint_machine/domain/sources.py`  -  Where each compared field comes from (the `source` of a comparison row), by path prefix
 - `src/fingerprint_machine/domain/compare.py`  -  Flatten, compare and score two readings; volatile and `newer-probe-only` rules; a `source` per row
 - `src/fingerprint_machine/domain/list_keys.py`  -  Which lists `compare` pairs by key, the key components per list, and the labels it gives their entries

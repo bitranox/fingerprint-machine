@@ -13,8 +13,9 @@ index. Entries sharing a key are numbered in list order (the second is ``<key>#2
 still collide (a key that itself ends in ``#2``), the whole list falls back to indexes: two
 entries under one path would silently merge in the comparison.
 
-The summary's lists are not keyed. They are sorted by PCI address on both OSes, so the n-th NIC of
-a Windows and a Linux reading of one machine meet, and their driver names differ by OS.
+The summary's lists are not keyed. They are sorted the same way on both OSes (PCI address, then
+VMBus channel instance id), so the n-th NIC of a Windows and a Linux reading of one machine meet,
+and their driver names differ by OS.
 
 Contents:
     * :data:`KeyPart` - the field paths one key component may be read from.
