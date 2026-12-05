@@ -70,7 +70,7 @@ class MemorySummary:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class NicSummary:
-    """One physical network adapter."""
+    """One physical network adapter: on PCI (``pci_address``) or on VMBus (``vmbus_instance``)."""
 
     name: str | None = None
     description: str | None = None
@@ -78,6 +78,7 @@ class NicSummary:
     interface_index: int | None = None
     pci_serial: str | None = None
     pci_address: str | None = None
+    vmbus_instance: str | None = None
     driver: str | None = None
     bus: int | None = None
     device: int | None = None
@@ -88,11 +89,12 @@ class NicSummary:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ScsiControllerSummary:
-    """One storage controller."""
+    """One storage controller: on PCI (``pci_address``) or on VMBus (``vmbus_instance``)."""
 
     name: str | None = None
     pci_serial: str | None = None
     pci_address: str | None = None
+    vmbus_instance: str | None = None
     driver: str | None = None
     sas_wwid: str | None = None
 

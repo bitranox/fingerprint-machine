@@ -14,10 +14,12 @@ Contents:
     * :func:`canonical_disk_id` - a disk's VPD 0x83 identifier as Linux writes it (``naa.``/``eui.``).
     * :func:`canonical_dsn` - a Device Serial Number in the lspci form; an all-zero one is none.
     * :func:`dsn_from_instance` - the Device Serial Number in a Windows PnP instance id, lspci form.
+    * :func:`vmbus_instance_from_pnp` - the VMBus channel instance id in a Windows PnP instance id.
     * :func:`pci_address` - a PCI address from segment, bus, device and function numbers.
     * :class:`PciNumbers` - the bus, device and function numbers of a PCI address.
     * :func:`split_pci_address` - bus, device and function of a ``dddd:bb:dd.f`` address.
     * :func:`pci_order` - a sort key that puts devices in PCI address order, unplaced ones last.
+    * :func:`device_order` - a sort key: PCI devices by address, then VMBus devices by instance id.
     * :func:`memory_device_bytes` - the size of an SMBIOS type 17 memory device.
     * :func:`processor_id` - the Windows ``ProcessorId`` built from raw CPUID leaf 1.
 """
@@ -42,6 +44,12 @@ _HEX = re.compile(r"[0-9a-fA-F]+")
 # MSFT_Disk.UniqueIdFormat values naming an identifier Linux writes with a type prefix.
 _DISK_ID_PREFIXES = MappingProxyType({2: "eui.", 3: "naa."})
 _PCI_ADDRESS = re.compile(r"[0-9a-fA-F]{4}:([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\.([0-7])")
+_GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+# Windows files a VMBus device as VMBUS\{class}\{instance}: enumerator, channel class, channel instance.
+_VMBUS_ENUMERATOR = "VMBUS"
+_VMBUS_PNP_PARTS = 3
+# device_order's groups: PCI devices first, then VMBus devices, then devices placed on neither.
+_ON_PCI, _ON_VMBUS, _UNPLACED = 0, 1, 2
 _LEAF_1 = "0x00000001:0"
 _SIZE_UNKNOWN = 0xFFFF
 _SIZE_EXTENDED = 0x7FFF
@@ -219,6 +227,44 @@ def dsn_from_instance(pnp_id: JsonValue) -> str | None:
     return canonical_dsn(match.group(1)) if match else None
 
 
+def _guid(part: str) -> str | None:
+    """A GUID with or without its braces, in the canonical form; None for anything else."""
+    bare = part[1:-1] if part.startswith("{") and part.endswith("}") else part
+    return canonical_uuid(bare) if _GUID.fullmatch(bare) else None
+
+
+def vmbus_instance_from_pnp(pnp_id: JsonValue) -> str | None:
+    r"""Return the VMBus channel instance id a Windows PnP instance id carries, upper case.
+
+    Windows names a VMBus device ``VMBUS\{class}\{instance}``: the class GUID says what kind of
+    device it is (netvsc, storvsc), the instance GUID which channel of the VM it is. Linux names
+    the same device directory after that instance GUID, so it identifies the device on both OSes.
+
+    Args:
+        pnp_id: a ``PnPDeviceID`` / ``PNPDeviceID`` value.
+
+    Returns:
+        The instance GUID without braces, or None for a device on another bus (``PCI\``,
+        ``ROOT\``) or an id that does not have the three parts.
+
+    Examples:
+        >>> netvsc = "\\{F8615163-DF3E-46C5-913F-F2D2F965ED0E}\\"
+        >>> vmbus_instance_from_pnp("VMBUS" + netvsc + "{0a1b2c3d-0000-4000-8000-000000000001}")
+        '0A1B2C3D-0000-4000-8000-000000000001'
+        >>> vmbus_instance_from_pnp("vmbus" + netvsc + "{0A1B2C3D-0000-4000-8000-000000000001}")
+        '0A1B2C3D-0000-4000-8000-000000000001'
+        >>> vmbus_instance_from_pnp("PCI\\VEN_15AD&DEV_07B0\\000C29FFFF00000100") is None
+        True
+        >>> vmbus_instance_from_pnp("VMBUS" + netvsc + "5&1A2B&0&0") is None
+        True
+    """
+    raw = text(pnp_id)
+    parts = raw.split("\\") if raw is not None else []
+    if len(parts) != _VMBUS_PNP_PARTS or parts[0].upper() != _VMBUS_ENUMERATOR:
+        return None
+    return _guid(parts[2])
+
+
 def pci_address(*, segment: int, bus: int | None, device: int | None, function: int | None) -> str | None:
     """Return a PCI address as Linux writes it, or None when a number is missing.
 
@@ -242,6 +288,32 @@ def pci_order(address: str | None) -> tuple[bool, str]:
         ['0000:00:1f.2', '0000:0a:01.0', None]
     """
     return (address is None, address or "")
+
+
+def device_order(pci_address: str | None, *, vmbus_instance: str | None) -> tuple[int, str]:
+    """Return a sort key: PCI devices by address, then VMBus devices by instance id, then the rest.
+
+    Each OS lists devices in its own order (WMI's, the interface names'); sorting both by where
+    the device sits lines up the n-th NIC or controller of a Windows and a Linux reading of one
+    machine. A device on neither bus (one whose place could not be read) comes last.
+
+    Args:
+        pci_address: the device's PCI address, or None.
+        vmbus_instance: the device's VMBus channel instance id, or None.
+
+    Returns:
+        A key that sorts PCI devices first, VMBus devices second, unplaced devices last.
+
+    Example:
+        >>> devices = [(None, None), (None, "B"), ("0000:0a:01.0", None), (None, "A"), ("0000:00:1f.2", None)]
+        >>> sorted(devices, key=lambda d: device_order(d[0], vmbus_instance=d[1]))
+        [('0000:00:1f.2', None), ('0000:0a:01.0', None), (None, 'A'), (None, 'B'), (None, None)]
+    """
+    if pci_address is not None:
+        return (_ON_PCI, pci_address)
+    if vmbus_instance is not None:
+        return (_ON_VMBUS, vmbus_instance)
+    return (_UNPLACED, "")
 
 
 class PciNumbers(NamedTuple):
@@ -311,6 +383,7 @@ __all__ = [
     "canonical_dsn",
     "canonical_mac",
     "canonical_uuid",
+    "device_order",
     "dsn_from_instance",
     "first",
     "integer",
@@ -323,4 +396,5 @@ __all__ = [
     "rows",
     "split_pci_address",
     "text",
+    "vmbus_instance_from_pnp",
 ]

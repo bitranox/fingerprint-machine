@@ -156,6 +156,7 @@ def test_summary_names_the_identity_values() -> None:
         "interface_index": 6,
         "pci_serial": "00-0c-29-ff-ff-00-00-01",
         "pci_address": "0000:0b:00.0",
+        "vmbus_instance": None,
         "driver": "vmxnet3",
         "bus": 11,
         "device": 0,

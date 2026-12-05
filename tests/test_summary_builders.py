@@ -104,7 +104,7 @@ def test_an_all_zero_device_serial_number_is_no_serial_on_both_oses() -> None:
 
 
 @pytest.mark.os_agnostic
-def test_windows_lists_hardware_adapters_and_pci_storage_controllers_only() -> None:
+def test_windows_lists_hardware_adapters_and_leaves_software_storage_controllers_out() -> None:
     # A tunnel adapter and the Storage Spaces controller are software, as Linux's /sys/devices/virtual is.
     tunnel: JsonObject = {
         "adapter": {
@@ -223,3 +223,94 @@ def test_a_windows_disk_names_its_controller_by_pci_address_as_linux_does() -> N
     (linux,) = summarize_linux({"disks": {"block_devices": [linux_disk]}}).disks
     assert windows.controller == linux.controller == "0000:0a:01.0"
     assert unplaced.controller is None
+
+
+_NETVSC_CLASS = "{F8615163-DF3E-46C5-913F-F2D2F965ED0E}"
+_STORVSC_CLASS = "{BA6163D9-04A1-4D29-B605-72E2FFB1DC7F}"
+# Made-up channel instance ids; a real one is per VM, so the order between them is the test's.
+_NIC_A = "0A1B2C3D-0000-4000-8000-000000000001"
+_NIC_B = "0A1B2C3D-0000-4000-8000-000000000003"
+_SCSI_INSTANCE = "0A1B2C3D-0000-4000-8000-000000000002"
+_VMXNET3_PNP = "PCI\\VEN_15AD&DEV_07B0&SUBSYS_07B015AD&REV_01\\000C29FFFF00000100"
+_PVSCSI_PNP = "PCI\\VEN_15AD&DEV_07C0&SUBSYS_07C015AD&REV_02\\000C29FFFF00000200"
+
+
+def _vmbus_pnp(device_class: str, instance: str) -> str:
+    return f"VMBUS\\{device_class}\\{{{instance}}}"
+
+
+def _windows_nic(name: str, pnp: str | None, *, hardware: JsonValue = None) -> JsonObject:
+    adapter: JsonObject = {"Name": name, "HardwareInterface": True}
+    if pnp is not None:
+        adapter["PnPDeviceID"] = pnp
+    record: JsonObject = {"adapter": adapter}
+    if hardware is not None:
+        record["hardware"] = [hardware]
+    return record
+
+
+_BUS_0_DEVICE_2: JsonObject = {"BusNumber": 0, "DeviceNumber": 2, "FunctionNumber": 0}
+
+
+@pytest.mark.os_agnostic
+def test_a_windows_nic_takes_its_pci_segment_from_the_pci_section() -> None:
+    # WMI names bus, device and function only; the pci section's address carries the segment.
+    body: JsonObject = {
+        "network": {"adapters": [_windows_nic("Ethernet0", _VMXNET3_PNP, hardware=_BUS_0_DEVICE_2)]},
+        "pci": {"devices": [{"instance_id": _VMXNET3_PNP.lower(), "address": "0001:00:02.0"}]},
+    }
+    (nic,) = summarize_windows(body).nics
+    assert (nic.pci_address, nic.vmbus_instance) == ("0001:00:02.0", None)
+
+
+@pytest.mark.os_agnostic
+def test_a_windows_nic_the_pci_section_does_not_list_falls_back_to_segment_0() -> None:
+    body: JsonObject = {"network": {"adapters": [_windows_nic("Ethernet0", _VMXNET3_PNP, hardware=_BUS_0_DEVICE_2)]}}
+    (nic,) = summarize_windows(body).nics
+    assert nic.pci_address == "0000:00:02.0"
+
+
+@pytest.mark.os_agnostic
+def test_a_windows_vmbus_nic_names_its_channel_instance_and_no_pci_address() -> None:
+    # Unverified: no reading holds a Hyper-V netvsc adapter yet, so its HardwareInterface value and
+    # any bus numbers WMI might give it are assumptions; a VMBus device never has a PCI address.
+    pnp = _vmbus_pnp(_NETVSC_CLASS, _NIC_A.lower())
+    body: JsonObject = {"network": {"adapters": [_windows_nic("Ethernet 2", pnp, hardware=_BUS_0_DEVICE_2)]}}
+    (nic,) = summarize_windows(body).nics
+    assert (nic.vmbus_instance, nic.pci_address, nic.pci_serial) == (_NIC_A, None, None)
+
+
+@pytest.mark.os_agnostic
+def test_windows_keeps_a_vmbus_storage_controller_and_still_drops_a_root_one() -> None:
+    storvsc: JsonObject = {"Name": "Microsoft Hyper-V SCSI Controller", "DriverName": "storvsc",
+                           "PNPDeviceID": _vmbus_pnp(_STORVSC_CLASS, _SCSI_INSTANCE)}  # fmt: skip
+    spaces: JsonObject = {"Name": "Storage Spaces", "DriverName": "spaceport", "PNPDeviceID": "ROOT\\SPACEPORT\\0000"}
+    body: JsonObject = {"hardware": {"scsi_controllers": [storvsc, spaces]}}
+    listed = [(c.name, c.driver, c.vmbus_instance, c.pci_address) for c in summarize_windows(body).scsi_controllers]
+    assert listed == [("Microsoft Hyper-V SCSI Controller", "storvsc", _SCSI_INSTANCE, None)]
+
+
+@pytest.mark.os_agnostic
+def test_windows_orders_pci_devices_then_vmbus_devices_then_unplaced_ones() -> None:
+    adapters: list[JsonValue] = [
+        _windows_nic("Unplaced", None),
+        _windows_nic("B", _vmbus_pnp(_NETVSC_CLASS, _NIC_B)),
+        _windows_nic("A", _vmbus_pnp(_NETVSC_CLASS, _NIC_A)),
+        _windows_nic("PCI", _VMXNET3_PNP),
+    ]
+    controllers: list[JsonValue] = [
+        {"Name": "Hyper-V SCSI", "PNPDeviceID": _vmbus_pnp(_STORVSC_CLASS, _SCSI_INSTANCE)},
+        {"Name": "PVSCSI", "PNPDeviceID": _PVSCSI_PNP},
+    ]
+    pci: list[JsonValue] = [
+        {"instance_id": _VMXNET3_PNP, "address": "0000:0b:00.0"},
+        {"instance_id": _PVSCSI_PNP, "address": "0000:03:00.0"},
+    ]
+    body: JsonObject = {
+        "network": {"adapters": adapters},
+        "hardware": {"scsi_controllers": controllers},
+        "pci": {"devices": pci},
+    }
+    summary = summarize_windows(body)
+    assert [n.name for n in summary.nics] == ["PCI", "A", "B", "Unplaced"]
+    assert [c.name for c in summary.scsi_controllers] == ["PVSCSI", "Hyper-V SCSI"]

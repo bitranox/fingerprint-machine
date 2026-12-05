@@ -5,10 +5,11 @@ two OSes' summaries in step; WMI fills what they leave None (an older reading wi
 section, a table that failed to read).
 
 Like the Linux summary, it lists hardware only: adapters that report ``HardwareInterface`` (a
-tunnel or a VPN adapter does not) and storage controllers on the PCI bus (not the Storage Spaces
-controller or another software controller under ``ROOT\``). Windows files an AHCI controller
-under its IDE controllers, so those are read too, as Linux lists AHCI beside SCSI and NVMe. NICs and
-controllers are in PCI address order on both OSes. The full sections still hold everything.
+tunnel or a VPN adapter does not) and storage controllers on the PCI bus or on VMBus (not the
+Storage Spaces controller or another software controller under ``ROOT\``). Windows files an AHCI
+controller under its IDE controllers, so those are read too, as Linux lists AHCI beside SCSI and
+NVMe. On both OSes NICs and controllers on PCI come first in address order, then those on VMBus
+in channel instance order. The full sections still hold everything.
 
 Contents:
     * :func:`summarize_windows` - the summary of a Windows reading's sections.
@@ -35,25 +36,28 @@ from .summary_model import (
 )
 from .summary_shared import cpuid_cpu, smbios_memory, smbios_system
 from .summary_values import (
+    PciNumbers,
     canonical_disk_id,
     canonical_mac,
     canonical_uuid,
+    device_order,
     dsn_from_instance,
     first,
     integer,
     node,
     obj,
     pci_address,
-    pci_order,
     rows,
     text,
+    vmbus_instance_from_pnp,
 )
 
 if TYPE_CHECKING:
     from .json_types import JsonObject, JsonValue
 
 _DRIVER_SUFFIX = ".sys"
-_PCI_ENUMERATOR = "PCI\\"
+# Storage controllers on these buses are hardware; one under ROOT\ is a software controller.
+_HARDWARE_ENUMERATORS = ("PCI\\", "VMBUS\\")
 # MSFT_Disk.Location names the controller as "PCI Slot 1 : Bus 9 : Device 1 : Function 0 : Adapter 1 : ...",
 # the numbers in decimal; a disk on a non-PCI adapter ("Integrated : Adapter 0") has no bus there.
 _DISK_LOCATION = re.compile(r"\bBus (\d+) : Device (\d+) : Function (\d+)\b")
@@ -110,11 +114,29 @@ def _is_hardware_adapter(record: JsonObject) -> bool:
     return obj(record, "adapter").get("HardwareInterface") is True
 
 
-def _on_pci(row: JsonObject) -> bool:
-    return (text(row.get("PNPDeviceID")) or "").upper().startswith(_PCI_ENUMERATOR)
+def _on_hardware_bus(row: JsonObject) -> bool:
+    return (text(row.get("PNPDeviceID")) or "").upper().startswith(_HARDWARE_ENUMERATORS)
 
 
-def _nic(record: JsonObject) -> NicSummary:
+def _pci_by_instance(body: JsonObject) -> dict[str, JsonObject]:
+    return {key.upper(): d for d in rows(body, "pci", "devices") if (key := text(d.get("instance_id"))) is not None}
+
+
+def _listed(pnp: JsonValue, pci: dict[str, JsonObject]) -> JsonObject:
+    """The ``pci`` section's entry for a device, matched by its PnP instance id; empty when none."""
+    return pci.get((text(pnp) or "").upper(), {})
+
+
+def _nic_address(adapter: JsonObject, *, numbers: PciNumbers, pci: dict[str, JsonObject]) -> str | None:
+    pnp = adapter.get("PnPDeviceID")
+    listed = text(_listed(pnp, pci).get("address"))
+    if listed is not None or vmbus_instance_from_pnp(pnp) is not None:
+        return listed
+    # MSFT_NetAdapterHardwareInfo names no PCI segment; segment 0 holds every PCI device of most guests.
+    return pci_address(segment=0, bus=numbers.bus, device=numbers.device, function=numbers.function)
+
+
+def _nic(record: JsonObject, pci: dict[str, JsonObject]) -> NicSummary:
     adapter = obj(record, "adapter")
     hardware = first(record, "hardware")
     bus, device, function = (integer(hardware.get(k)) for k in ("BusNumber", "DeviceNumber", "FunctionNumber"))
@@ -124,8 +146,9 @@ def _nic(record: JsonObject) -> NicSummary:
         mac=canonical_mac(adapter.get("PermanentAddress")),
         interface_index=integer(adapter.get("InterfaceIndex")),
         pci_serial=dsn_from_instance(adapter.get("PnPDeviceID")),
-        # Windows reports no PCI segment here; every adapter a guest sees sits in segment 0.
-        pci_address=pci_address(segment=0, bus=bus, device=device, function=function),
+        # The pci section's address carries the real segment; a VMBus adapter has no PCI address.
+        pci_address=_nic_address(adapter, numbers=PciNumbers(bus=bus, device=device, function=function), pci=pci),
+        vmbus_instance=vmbus_instance_from_pnp(adapter.get("PnPDeviceID")),
         driver=_driver(adapter),
         bus=bus,
         device=device,
@@ -135,17 +158,14 @@ def _nic(record: JsonObject) -> NicSummary:
     )
 
 
-def _pci_by_instance(body: JsonObject) -> dict[str, JsonObject]:
-    return {key.upper(): d for d in rows(body, "pci", "devices") if (key := text(d.get("instance_id"))) is not None}
-
-
 def _scsi(row: JsonObject, pci: dict[str, JsonObject]) -> ScsiControllerSummary:
     pnp = row.get("PNPDeviceID")
-    function = pci.get((text(pnp) or "").upper(), {})
+    function = _listed(pnp, pci)
     return ScsiControllerSummary(
         name=text(row.get("Name")),
         pci_serial=dsn_from_instance(pnp),
         pci_address=text(function.get("address")),
+        vmbus_instance=vmbus_instance_from_pnp(pnp),
         driver=text(row.get("DriverName")) or text(function.get("driver")),
         sas_wwid=vmware_pvscsi_sas_wwid(pnp),
     )
@@ -227,15 +247,17 @@ def summarize_windows(body: JsonObject) -> Summary:
         ('Xeon', 4, None, (), None)
     """
     pci = _pci_by_instance(body)
-    nics = (_nic(r) for r in rows(body, "network", "adapters") if _is_hardware_adapter(r))
+    nics = (_nic(r, pci) for r in rows(body, "network", "adapters") if _is_hardware_adapter(r))
     storage = rows(body, "hardware", "scsi_controllers") + rows(body, "hardware", "ide_controllers")
-    controllers = (_scsi(r, pci) for r in storage if _on_pci(r))
+    controllers = (_scsi(r, pci) for r in storage if _on_hardware_bus(r))
     return Summary(
         system=_system(body),
         cpu=_cpu(body),
         memory=_memory(body),
-        nics=tuple(sorted(nics, key=lambda n: pci_order(n.pci_address))),
-        scsi_controllers=tuple(sorted(controllers, key=lambda c: pci_order(c.pci_address))),
+        nics=tuple(sorted(nics, key=lambda n: device_order(n.pci_address, vmbus_instance=n.vmbus_instance))),
+        scsi_controllers=tuple(
+            sorted(controllers, key=lambda c: device_order(c.pci_address, vmbus_instance=c.vmbus_instance))
+        ),
         disks=_disks(body),
         os=_os(body),
         windows=_windows(body),
