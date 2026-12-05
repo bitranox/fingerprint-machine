@@ -15,10 +15,10 @@ Contents:
     * :func:`canonical_dsn` - a Device Serial Number in the lspci form; an all-zero one is none.
     * :func:`dsn_from_instance` - the Device Serial Number in a Windows PnP instance id, lspci form.
     * :func:`vmbus_instance_from_pnp` - the VMBus channel instance id in a Windows PnP instance id.
+    * :func:`vmbus_instance_from_path` - the VMBus channel instance id in a Linux sysfs device path.
     * :func:`pci_address` - a PCI address from segment, bus, device and function numbers.
     * :class:`PciNumbers` - the bus, device and function numbers of a PCI address.
     * :func:`split_pci_address` - bus, device and function of a ``dddd:bb:dd.f`` address.
-    * :func:`pci_order` - a sort key that puts devices in PCI address order, unplaced ones last.
     * :func:`device_order` - a sort key: PCI devices by address, then VMBus devices by instance id.
     * :func:`memory_device_bytes` - the size of an SMBIOS type 17 memory device.
     * :func:`processor_id` - the Windows ``ProcessorId`` built from raw CPUID leaf 1.
@@ -48,6 +48,8 @@ _GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}
 # Windows files a VMBus device as VMBUS\{class}\{instance}: enumerator, channel class, channel instance.
 _VMBUS_ENUMERATOR = "VMBUS"
 _VMBUS_PNP_PARTS = 3
+# Linux's VMBus root device: the ACPI node VMBUS:00, or <address>.vmbus from a device tree.
+_VMBUS_ROOT = "vmbus"
 # device_order's groups: PCI devices first, then VMBus devices, then devices placed on neither.
 _ON_PCI, _ON_VMBUS, _UNPLACED = 0, 1, 2
 _LEAF_1 = "0x00000001:0"
@@ -265,6 +267,43 @@ def vmbus_instance_from_pnp(pnp_id: JsonValue) -> str | None:
     return _guid(parts[2])
 
 
+def vmbus_instance_from_path(device_path: JsonValue) -> str | None:
+    r"""Return the VMBus channel instance id a Linux sysfs device path runs through, upper case.
+
+    Linux names each VMBus device after its channel instance GUID and hangs it below the VMBus
+    root device (``drivers/hv/vmbus_drv.c``, ``vmbus_device_register``): the ACPI node
+    ``VMBUS:00``, or ``<address>.vmbus`` from a device tree. A PCI function below a channel
+    (``pci-hyperv`` passing a device through, such as an accelerated-networking VF) is a PCI
+    device, as Windows files it under ``PCI\``, so it has no instance id here.
+
+    Args:
+        device_path: what ``/sys/class/net/<if>`` or ``/sys/class/scsi_host/<host>`` links to.
+
+    Returns:
+        The instance GUID of the first VMBus device the path runs through, or None.
+
+    Examples:
+        >>> root = "../../devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/VMBUS:00/"
+        >>> vmbus_instance_from_path(root + "0a1b2c3d-0000-4000-8000-000000000001/net/eth0")
+        '0A1B2C3D-0000-4000-8000-000000000001'
+        >>> tree = "../../devices/platform/fc000000.vmbus/"
+        >>> vmbus_instance_from_path(tree + "0a1b2c3d-0000-4000-8000-000000000002/host0/scsi_host/host0")
+        '0A1B2C3D-0000-4000-8000-000000000002'
+        >>> vf = "0a1b2c3d-0000-4000-8000-000000000009/pci7870:00/7870:00:02.0/net/eth1"
+        >>> vmbus_instance_from_path(root + vf) is None
+        True
+        >>> vmbus_instance_from_path("../../devices/pci0000:00/0000:00:03.0/virtio0/net/eth0") is None
+        True
+    """
+    parts = (text(device_path) or "").split("/")
+    for index in range(1, len(parts)):
+        instance = _guid(parts[index])
+        if instance is not None and _VMBUS_ROOT in parts[index - 1].lower():
+            below = parts[index + 1 :]
+            return None if any(_PCI_ADDRESS.fullmatch(part) for part in below) else instance
+    return None
+
+
 def pci_address(*, segment: int, bus: int | None, device: int | None, function: int | None) -> str | None:
     """Return a PCI address as Linux writes it, or None when a number is missing.
 
@@ -275,19 +314,6 @@ def pci_address(*, segment: int, bus: int | None, device: int | None, function: 
     if bus is None or device is None or function is None:
         return None
     return f"{segment:04x}:{bus:02x}:{device:02x}.{function:x}"
-
-
-def pci_order(address: str | None) -> tuple[bool, str]:
-    """Return a sort key that orders by PCI address and puts a device with none last.
-
-    Each OS lists devices in its own order (WMI's, the interface names'); sorting both by address
-    lines up the n-th NIC or controller of a Windows and a Linux reading of one machine.
-
-    Example:
-        >>> sorted(["0000:0a:01.0", None, "0000:00:1f.2"], key=pci_order)
-        ['0000:00:1f.2', '0000:0a:01.0', None]
-    """
-    return (address is None, address or "")
 
 
 def device_order(pci_address: str | None, *, vmbus_instance: str | None) -> tuple[int, str]:
@@ -391,10 +417,10 @@ __all__ = [
     "node",
     "obj",
     "pci_address",
-    "pci_order",
     "processor_id",
     "rows",
     "split_pci_address",
     "text",
+    "vmbus_instance_from_path",
     "vmbus_instance_from_pnp",
 ]

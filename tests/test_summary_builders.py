@@ -314,3 +314,98 @@ def test_windows_orders_pci_devices_then_vmbus_devices_then_unplaced_ones() -> N
     summary = summarize_windows(body)
     assert [n.name for n in summary.nics] == ["PCI", "A", "B", "Unplaced"]
     assert [c.name for c in summary.scsi_controllers] == ["PVSCSI", "Hyper-V SCSI"]
+
+
+# What /sys/class/net/<if> and /sys/class/scsi_host/<host> link to on a Hyper-V-style guest: the
+# VMBus root device (ACPI node VMBUS:00), then one directory per channel named by its instance id.
+_VMBUS_ROOT = "../../devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/VMBUS:00"
+_VF_INSTANCE = "0a1b2c3d-0000-4000-8000-000000000009"
+
+
+def _linux_vmbus_nic(name: str, instance: str) -> JsonObject:
+    return {
+        "name": name,
+        "device_path": f"{_VMBUS_ROOT}/{instance.lower()}/net/{name}",
+        "driver": {"driver": "hv_netvsc"},
+    }
+
+
+def _storvsc_host(host: str, instance: str) -> JsonObject:
+    return {"name": host, "proc_name": "storvsc_host", "controller": None,
+            "device_path": f"{_VMBUS_ROOT}/{instance.lower()}/{host}/scsi_host/{host}"}  # fmt: skip
+
+
+@pytest.mark.os_agnostic
+def test_a_linux_vmbus_nic_names_its_channel_instance() -> None:
+    (nic,) = summarize_linux({"network": {"adapters": [_linux_vmbus_nic("eth0", _NIC_A)]}}).nics
+    assert (nic.vmbus_instance, nic.pci_address, nic.driver) == (_NIC_A, None, "hv_netvsc")
+
+
+@pytest.mark.os_agnostic
+def test_a_linux_pci_nic_below_vmbus_keeps_its_pci_address_and_names_no_channel() -> None:
+    # pci-hyperv hangs a passed-through function (an accelerated-networking VF) below a VMBus
+    # channel's directory; it is a PCI device, as Windows files it under PCI\.
+    vf: JsonObject = {"name": "eth1", "pci": {"address": "7870:00:02.0"},
+                      "device_path": f"{_VMBUS_ROOT}/{_VF_INSTANCE}/pci7870:00/7870:00:02.0/net/eth1"}  # fmt: skip
+    (nic,) = summarize_linux({"network": {"adapters": [vf]}}).nics
+    assert (nic.pci_address, nic.vmbus_instance) == ("7870:00:02.0", None)
+
+
+@pytest.mark.os_agnostic
+def test_linux_lists_one_vmbus_storage_controller_per_channel() -> None:
+    hosts: list[JsonValue] = [_storvsc_host("host0", _SCSI_INSTANCE), _storvsc_host("host1", _SCSI_INSTANCE)]
+    listed = summarize_linux({"disks": {"scsi_hosts": hosts}}).scsi_controllers
+    assert [(c.vmbus_instance, c.driver, c.pci_address, c.name) for c in listed] == [
+        (_SCSI_INSTANCE, "storvsc_host", None, None)
+    ]
+
+
+@pytest.mark.os_agnostic
+def test_linux_orders_pci_devices_then_vmbus_devices_then_unplaced_ones() -> None:
+    unplaced: JsonObject = {"name": "eth9", "device_path": "../../devices/platform/example.0/net/eth9"}
+    pci_nic: JsonObject = {"name": "ens192", "pci": {"address": "0000:0b:00.0"},
+                           "device_path": "../../devices/pci0000:00/0000:00:15.0/0000:0b:00.0/net/ens192"}  # fmt: skip
+    adapters: list[JsonValue] = [unplaced, _linux_vmbus_nic("eth2", _NIC_B), _linux_vmbus_nic("eth1", _NIC_A), pci_nic]
+    disks: JsonObject = {
+        "controllers": [{"address": "0000:03:00.0"}],
+        "scsi_hosts": [_storvsc_host("host0", _SCSI_INSTANCE)],
+    }
+    summary = summarize_linux({"network": {"adapters": adapters}, "disks": disks})
+    assert [n.name for n in summary.nics] == ["ens192", "eth1", "eth2", "eth9"]
+    assert [(c.pci_address, c.vmbus_instance) for c in summary.scsi_controllers] == [
+        ("0000:03:00.0", None),
+        (None, _SCSI_INSTANCE),
+    ]
+
+
+@pytest.mark.os_agnostic
+def test_one_machine_read_under_both_oses_places_its_devices_alike() -> None:
+    # A VMware NIC and controller on PCI, a netvsc NIC and a storvsc controller on VMBus, each OS
+    # listing them in its own order.
+    windows_body: JsonObject = {
+        "network": {"adapters": [
+            _windows_nic("Ethernet 2", _vmbus_pnp(_NETVSC_CLASS, _NIC_A)),
+            _windows_nic("Ethernet0", _VMXNET3_PNP, hardware={"BusNumber": 11, "DeviceNumber": 0, "FunctionNumber": 0}),
+        ]},
+        "hardware": {"scsi_controllers": [
+            {"Name": "Hyper-V SCSI", "PNPDeviceID": _vmbus_pnp(_STORVSC_CLASS, _SCSI_INSTANCE)},
+            {"Name": "PVSCSI", "PNPDeviceID": _PVSCSI_PNP},
+        ]},
+        "pci": {"devices": [{"instance_id": _VMXNET3_PNP, "address": "0000:0b:00.0"},
+                            {"instance_id": _PVSCSI_PNP, "address": "0000:03:00.0"}]},
+    }  # fmt: skip
+    linux_body: JsonObject = {
+        "network": {"adapters": [
+            {"name": "ens192", "pci": {"address": "0000:0b:00.0"},
+             "device_path": "../../devices/pci0000:00/0000:00:15.0/0000:0b:00.0/net/ens192"},
+            _linux_vmbus_nic("eth1", _NIC_A),
+        ]},
+        "disks": {"controllers": [{"address": "0000:03:00.0"}], "scsi_hosts": [_storvsc_host("host2", _SCSI_INSTANCE)]},
+    }  # fmt: skip
+    windows, linux = summarize_windows(windows_body), summarize_linux(linux_body)
+    expected_nics = [("0000:0b:00.0", None), (None, _NIC_A)]
+    expected_controllers = [("0000:03:00.0", None), (None, _SCSI_INSTANCE)]
+    assert [(n.pci_address, n.vmbus_instance) for n in windows.nics] == expected_nics
+    assert [(n.pci_address, n.vmbus_instance) for n in linux.nics] == expected_nics
+    assert [(c.pci_address, c.vmbus_instance) for c in windows.scsi_controllers] == expected_controllers
+    assert [(c.pci_address, c.vmbus_instance) for c in linux.scsi_controllers] == expected_controllers

@@ -5,6 +5,10 @@ An unprivileged reading cannot open the raw SMBIOS table, so the system fields f
 under ``/sys/devices/virtual`` (loopback, bridges, veth, loop and device-mapper disks) are left
 out: the summary lists hardware, as the Windows one lists physical adapters and disk drives.
 
+Storage controllers are the PCI functions the ``disks`` section names, plus one per VMBus channel
+that carries a SCSI host (storvsc), as Windows lists its Hyper-V SCSI controller. NICs and
+controllers on PCI come first in address order, then those on VMBus in channel instance order.
+
 Contents:
     * :func:`summarize_linux` - the summary of a Linux reading's sections.
 """
@@ -33,14 +37,15 @@ from .summary_values import (
     canonical_dsn,
     canonical_mac,
     canonical_uuid,
+    device_order,
     first,
     integer,
     node,
     obj,
-    pci_order,
     rows,
     split_pci_address,
     text,
+    vmbus_instance_from_path,
 )
 from .vpd import Association
 
@@ -132,6 +137,7 @@ def _nic(record: JsonObject, slots: dict[str, int | None]) -> NicSummary:
         interface_index=integer(record.get("index")),
         pci_serial=canonical_dsn(pci.get("device_serial_number")),
         pci_address=address,
+        vmbus_instance=vmbus_instance_from_path(record.get("device_path")),
         driver=text(obj(record, "driver").get("driver")) or text(pci.get("driver")),
         bus=numbers.bus,
         device=numbers.device,
@@ -172,6 +178,21 @@ def _controller(row: JsonObject, host_drivers: dict[str, str]) -> ScsiController
         driver=(host_drivers.get(address) if address is not None else None) or text(row.get("driver")),
         sas_wwid=_sas_wwid(row, dsn),
     )
+
+
+def _vmbus_controllers(body: JsonObject) -> list[ScsiControllerSummary]:
+    """One controller per VMBus channel that carries SCSI hosts, in first-seen order.
+
+    A storvsc channel is the controller; its SCSI host names the driver. The ``disks`` section's
+    controllers are PCI functions only, so a VMBus controller is found from its hosts.
+    """
+    found: dict[str, ScsiControllerSummary] = {}
+    for host in rows(body, "disks", "scsi_hosts"):
+        instance = vmbus_instance_from_path(host.get("device_path"))
+        if instance is not None:
+            controller = ScsiControllerSummary(vmbus_instance=instance, driver=text(host.get("proc_name")))
+            found.setdefault(instance, controller)
+    return list(found.values())
 
 
 class _PartitionTableType(StrEnum):
@@ -282,14 +303,17 @@ def summarize_linux(body: JsonObject) -> Summary:
     """
     slots, host_drivers = _slots(body), _host_drivers(body)
     nics = (_nic(r, slots) for r in _hardware(rows(body, "network", "adapters")))
-    controllers = (_controller(r, host_drivers) for r in rows(body, "disks", "controllers"))
+    controllers = [_controller(r, host_drivers) for r in rows(body, "disks", "controllers")]
+    controllers.extend(_vmbus_controllers(body))
     disks = (r for r in _hardware(rows(body, "disks", "block_devices")) if not _is_optical(r))
     return Summary(
         system=_system(body),
         cpu=_cpu(body),
         memory=_memory(body),
-        nics=tuple(sorted(nics, key=lambda n: pci_order(n.pci_address))),
-        scsi_controllers=tuple(sorted(controllers, key=lambda c: pci_order(c.pci_address))),
+        nics=tuple(sorted(nics, key=lambda n: device_order(n.pci_address, vmbus_instance=n.vmbus_instance))),
+        scsi_controllers=tuple(
+            sorted(controllers, key=lambda c: device_order(c.pci_address, vmbus_instance=c.vmbus_instance))
+        ),
         disks=tuple(_disk(r) for r in disks),
         os=_os(body),
         security=_security(body),
