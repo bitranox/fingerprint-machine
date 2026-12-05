@@ -57,7 +57,8 @@ if TYPE_CHECKING:
 
 _DRIVER_SUFFIX = ".sys"
 # Storage controllers on these buses are hardware; one under ROOT\ is a software controller.
-_HARDWARE_ENUMERATORS = ("PCI\\", "VMBUS\\")
+_VMBUS_ENUMERATOR = "VMBUS\\"
+_HARDWARE_ENUMERATORS = ("PCI\\", _VMBUS_ENUMERATOR)
 # MSFT_Disk.Location names the controller as "PCI Slot 1 : Bus 9 : Device 1 : Function 0 : Adapter 1 : ...",
 # the numbers in decimal; a disk on a non-PCI adapter ("Integrated : Adapter 0") has no bus there.
 _DISK_LOCATION = re.compile(r"\bBus (\d+) : Device (\d+) : Function (\d+)\b")
@@ -127,27 +128,34 @@ def _listed(pnp: JsonValue, pci: dict[str, JsonObject]) -> JsonObject:
     return pci.get((text(pnp) or "").upper(), {})
 
 
-def _nic_address(adapter: JsonObject, *, numbers: PciNumbers, pci: dict[str, JsonObject]) -> str | None:
+def _nic_address(
+    adapter: JsonObject, *, numbers: PciNumbers, segment: int | None, pci: dict[str, JsonObject]
+) -> str | None:
     pnp = adapter.get("PnPDeviceID")
     listed = text(_listed(pnp, pci).get("address"))
-    if listed is not None or vmbus_instance_from_pnp(pnp) is not None:
+    # Any id under VMBUS\ is a VMBus adapter (netvsc), even one whose instance part is not a GUID:
+    # it has no PCI address, whatever numbers WMI gives it.
+    if listed is not None or (text(pnp) or "").upper().startswith(_VMBUS_ENUMERATOR):
         return listed
-    # MSFT_NetAdapterHardwareInfo names no PCI segment; segment 0 holds every PCI device of most guests.
-    return pci_address(segment=0, bus=numbers.bus, device=numbers.device, function=numbers.function)
+    # The adapter is not itself a PCI function the pci section lists (a MANA NIC hangs on the
+    # mana_bus driver below its function). MSFT_NetAdapterHardwareInfo names that function, its
+    # SegmentNumber included (measured: 0xC9D0 for a MANA VF); a record without one says 0.
+    return pci_address(segment=segment or 0, bus=numbers.bus, device=numbers.device, function=numbers.function)
 
 
 def _nic(record: JsonObject, pci: dict[str, JsonObject]) -> NicSummary:
     adapter = obj(record, "adapter")
     hardware = first(record, "hardware")
     bus, device, function = (integer(hardware.get(k)) for k in ("BusNumber", "DeviceNumber", "FunctionNumber"))
+    numbers = PciNumbers(bus=bus, device=device, function=function)
     return NicSummary(
         name=text(adapter.get("Name")),
         description=text(adapter.get("InterfaceDescription")),
         mac=canonical_mac(adapter.get("PermanentAddress")),
         interface_index=integer(adapter.get("InterfaceIndex")),
         pci_serial=dsn_from_instance(adapter.get("PnPDeviceID")),
-        # The pci section's address carries the real segment; a VMBus adapter has no PCI address.
-        pci_address=_nic_address(adapter, numbers=PciNumbers(bus=bus, device=device, function=function), pci=pci),
+        # The pci section's address carries the segment (domain); a VMBus adapter has no PCI address.
+        pci_address=_nic_address(adapter, numbers=numbers, segment=integer(hardware.get("SegmentNumber")), pci=pci),
         vmbus_instance=vmbus_instance_from_pnp(adapter.get("PnPDeviceID")),
         driver=_driver(adapter),
         bus=bus,

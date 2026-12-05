@@ -64,10 +64,25 @@ def test_a_location_without_three_numbers_names_none(text: object) -> None:
 @pytest.mark.os_agnostic
 def test_the_device_address_property_splits_into_device_and_function() -> None:
     assert pci_location_from_address(bus=0, address=(0x1C << 16) | 4).as_json() == {
+        "segment": 0,
         "bus": 0,
         "device": 0x1C,
         "function": 4,
     }
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    ("bus", "address"),
+    [
+        # Measured: a MANA VF on an openvmm Windows guest, BusNumber 0xC9D000, segment 0xC9D0.
+        (0xC9D000, "c9d0:00:00.0"),
+        (0x1_05, "0001:05:00.0"),
+        (0xFF, "0000:ff:00.0"),
+    ],
+)
+def test_a_bus_number_above_8_bits_carries_the_segment(bus: int, address: str) -> None:
+    assert pci_location_from_address(bus=bus, address=0).address == address
 
 
 @pytest.mark.os_agnostic

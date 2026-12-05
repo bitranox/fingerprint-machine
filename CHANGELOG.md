@@ -35,10 +35,16 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ### Fixed
 
+- On Windows, a PCI function on a segment other than 0 (a Hyper-V virtual PCI function such as
+  a MANA VF) gets its real address. Windows reports its bus number as `segment << 8 | bus`;
+  `pci.devices[].address` read that as the bus and wrote `0000:c9d000:00.0`, and now writes
+  `c9d0:00:00.0`, the address Linux gives the same function. `pci.devices[].location` records the
+  `segment` beside `bus`, `device` and `function`.
 - A Windows NIC's `summary.nics[].pci_address` takes the segment from the `pci` section entry
-  whose instance id is the adapter's PnP id (`0001:00:02.0`); before, every Windows NIC read
-  segment 0. An adapter the `pci` section does not list keeps the WMI bus, device and function
-  with segment 0.
+  whose instance id is the adapter's PnP id, or, for an adapter that is not itself a listed PCI
+  function (a MANA NIC below its `mana_bus` function), from the `SegmentNumber` of its
+  `MSFT_NetAdapterHardwareInfo` record; before, every Windows NIC read segment 0, so a MANA VF
+  sorted before an emulated NIC on Windows and after it on Linux.
 
 ## [0.2.2] - 2026-12-01
 

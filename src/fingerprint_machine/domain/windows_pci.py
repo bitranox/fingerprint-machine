@@ -17,12 +17,14 @@ The functions here turn each into the values a Linux reading records under the s
 (``vendor_id`` ``0x15ad``, ``class_code`` ``0x010700``, the address ``0000:03:00.0``), so the
 ``pci`` sections of a Windows and a Linux reading of one machine line up.
 
-Windows does not name the PCI segment (domain) of a device in any of these, so the address
-always says domain ``0000``; a machine with a second PCI segment is rare outside large servers.
+Windows names the PCI segment (domain) of a function on a segment other than 0 only inside the
+bus number it reports (``segment << 8 | bus``, see :func:`pci_location_from_address`), as a
+Hyper-V virtual PCI function such as a MANA VF does. The location text names no segment, so a
+location read from it says domain ``0000``.
 
 Contents:
     * :class:`PciIds`, :func:`pci_ids` - the ids from a device's hardware and compatible ids.
-    * :class:`PciLocation`, :func:`pci_location` - bus, device and function.
+    * :class:`PciLocation`, :func:`pci_location` - segment, bus, device and function.
     * :func:`unique_id_serial` - the Device Serial Number an instance id carries.
     * :func:`irq_number` - an IRQ number the same way however WMI wrote it.
     * :class:`InterruptSupport` - the interrupt kinds a device supports.
@@ -63,6 +65,8 @@ _ESCAPE = re.compile(r"\\(.)", re.DOTALL)
 #: ``CM_DEVCAP_UNIQUEID``: the device's instance id is unique across machines (its serial number).
 CM_DEVCAP_UNIQUEID = 0x10
 _FUNCTION_BITS = 0xFFFF
+_BUS_BITS = 8
+_BUS_MASK = (1 << _BUS_BITS) - 1
 
 
 def _hex(pattern: re.Pattern[str], ids: list[str], group: int = 1) -> str | None:
@@ -120,20 +124,21 @@ def pci_ids(ids: Iterable[object]) -> PciIds:
 
 @dataclass(frozen=True, slots=True)
 class PciLocation:
-    """Where a PCI function sits: its bus, device and function number."""
+    """Where a PCI function sits: its segment (domain), bus, device and function number."""
 
     bus: int
     device: int
     function: int
+    segment: int = 0
 
     @property
     def address(self) -> str:
-        """The address as Linux writes it, domain ``0000`` (Windows does not name the segment)."""
-        return f"0000:{self.bus:02x}:{self.device:02x}.{self.function:x}"
+        """The address as Linux writes it: ``segment:bus:device.function``."""
+        return f"{self.segment:04x}:{self.bus:02x}:{self.device:02x}.{self.function:x}"
 
     def as_json(self) -> JsonObject:
         """Return the location as a reading records it."""
-        return {"bus": self.bus, "device": self.device, "function": self.function}
+        return {"segment": self.segment, "bus": self.bus, "device": self.device, "function": self.function}
 
 
 def pci_location(text: object) -> PciLocation | None:
@@ -162,11 +167,24 @@ def pci_location(text: object) -> PciLocation | None:
 def pci_location_from_address(*, bus: int, address: int) -> PciLocation:
     """Return the location Windows' bus number and device address (``device << 16 | function``) name.
 
-    Example:
+    A PCI bus number has 8 bits. For a function on a segment other than 0 Windows reports
+    ``segment << 8 | bus`` as its bus number, so the bits above the bus are the segment.
+
+    Examples:
         >>> pci_location_from_address(bus=6, address=0x120000).address
         '0000:06:12.0'
+        >>> pci_location_from_address(bus=0xC9D000, address=0).address
+        'c9d0:00:00.0'
     """
-    return PciLocation(bus=bus, device=address >> 16, function=address & _FUNCTION_BITS)
+    # Measured on a Hyper-V virtual PCI function (a MANA VF on an openvmm guest): bus number
+    # 0xC9D000, while MSFT_NetAdapterHardwareInfoSettingData names its SegmentNumber 0xC9D0 and
+    # Linux's pci-hyperv puts it in domain c9d0. Read whole, the bus printed as ``c9d000``.
+    return PciLocation(
+        segment=bus >> _BUS_BITS,
+        bus=bus & _BUS_MASK,
+        device=address >> 16,
+        function=address & _FUNCTION_BITS,
+    )
 
 
 def unique_id_serial(instance_id: object, capabilities: object) -> str | None:

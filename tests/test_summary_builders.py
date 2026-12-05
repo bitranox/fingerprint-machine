@@ -254,7 +254,8 @@ _BUS_0_DEVICE_2: JsonObject = {"BusNumber": 0, "DeviceNumber": 2, "FunctionNumbe
 
 @pytest.mark.os_agnostic
 def test_a_windows_nic_takes_its_pci_segment_from_the_pci_section() -> None:
-    # WMI names bus, device and function only; the pci section's address carries the segment.
+    # The pci section's address carries the segment of a function on a second segment
+    # (pci_location_from_address); the adapter's WMI BusNumber has only the bus.
     body: JsonObject = {
         "network": {"adapters": [_windows_nic("Ethernet0", _VMXNET3_PNP, hardware=_BUS_0_DEVICE_2)]},
         "pci": {"devices": [{"instance_id": _VMXNET3_PNP.lower(), "address": "0001:00:02.0"}]},
@@ -264,16 +265,43 @@ def test_a_windows_nic_takes_its_pci_segment_from_the_pci_section() -> None:
 
 
 @pytest.mark.os_agnostic
-def test_a_windows_nic_the_pci_section_does_not_list_falls_back_to_segment_0() -> None:
+def test_a_windows_nic_the_pci_section_does_not_list_and_with_no_segment_number_reads_segment_0() -> None:
     body: JsonObject = {"network": {"adapters": [_windows_nic("Ethernet0", _VMXNET3_PNP, hardware=_BUS_0_DEVICE_2)]}}
     (nic,) = summarize_windows(body).nics
     assert nic.pci_address == "0000:00:02.0"
 
 
+# The shape of a MANA VF on an openvmm Windows 11 guest (measured): the NIC's PnP id is under
+# mana_bus, not PCI\, and its MSFT_NetAdapterHardwareInfo record names segment 0xC9D0 (51664).
+_MANA_PNP = "MANA_BUS\\VEN_1414&ROLE_004C\\6&1B1CAF84&0&BC2406400002"
+_MANA_HARDWARE: JsonObject = {"BusNumber": 0, "DeviceNumber": 0, "FunctionNumber": 0, "SegmentNumber": 51664}
+
+
+@pytest.mark.os_agnostic
+def test_a_windows_nic_below_its_pci_function_takes_the_segment_its_hardware_record_names() -> None:
+    body: JsonObject = {"network": {"adapters": [_windows_nic("Ethernet 67", _MANA_PNP, hardware=_MANA_HARDWARE)]}}
+    (nic,) = summarize_windows(body).nics
+    assert (nic.pci_address, nic.vmbus_instance) == ("c9d0:00:00.0", None)
+
+
+@pytest.mark.os_agnostic
+def test_a_windows_nic_under_vmbus_with_no_guid_instance_gets_no_pci_address() -> None:
+    body: JsonObject = {
+        "network": {
+            "adapters": [
+                _windows_nic("Ethernet 2", "VMBUS\\" + _NETVSC_CLASS + "\\5&1A2B&0&0", hardware=_BUS_0_DEVICE_2)
+            ]
+        }
+    }
+    (nic,) = summarize_windows(body).nics
+    assert (nic.pci_address, nic.vmbus_instance) == (None, None)
+
+
 @pytest.mark.os_agnostic
 def test_a_windows_vmbus_nic_names_its_channel_instance_and_no_pci_address() -> None:
-    # Unverified: no reading holds a Hyper-V netvsc adapter yet, so its HardwareInterface value and
-    # any bus numbers WMI might give it are assumptions; a VMBus device never has a PCI address.
+    # Measured on an openvmm Windows 11 guest: a netvsc adapter reports HardwareInterface true and
+    # has no MSFT_NetAdapterHardwareInfo record. The bus numbers here check that numbers WMI might
+    # give it still never make a PCI address.
     pnp = _vmbus_pnp(_NETVSC_CLASS, _NIC_A.lower())
     body: JsonObject = {"network": {"adapters": [_windows_nic("Ethernet 2", pnp, hardware=_BUS_0_DEVICE_2)]}}
     (nic,) = summarize_windows(body).nics
