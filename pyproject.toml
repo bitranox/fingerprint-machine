@@ -20,7 +20,7 @@ dependencies = [
     "orjson>=3.13.0",
     "pwshpy>=1.14.0",
     "lib-registry>=3.4.1",
-    "cryptography>=50.0.2",
+    "cryptography>=51.0.0",
     "rich>=15.0.0",
 ]
 license = { text = "MIT" }
@@ -61,7 +61,7 @@ dev = [
   "pytest>=9.2.0",
   "pytest-cov>=7.1.0",
   "pytest-xdist>=3.8.0",
-  "hypothesis>=6.170.23",
+  "hypothesis>=6.170.27",
   "ruff>=0.17.6",
   "pyright[nodejs]>=1.1.414",
   "bandit>=1.9.4",
@@ -80,7 +80,7 @@ dev = [
   "pip-audit>=2.10.1",
   "textual>=8.2.8",
   "import-linter>=2.17",
-  "httpx2>=2.16.2",
+  "httpx2>=2.17.1",
   # Transitive CVE pins: each raises the floor of a package another dependency pulls in.
   "click>=8.5.1",                # CVE-2026-7246
   "jaraco-context>=6.1.2",       # CVE-2025-23949
