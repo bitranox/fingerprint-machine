@@ -1,12 +1,12 @@
 """The ports a machine reading is collected through.
 
 A Windows reading asks two sources: :class:`PlatformSource` answers through CIM (WMI), the
-firmware table interfaces, the configuration manager (device properties no WMI class carries)
-and a few kernel queries; :class:`RegistrySource` reads the registry. A Linux reading asks one,
-:class:`LinuxSource`: files under ``/sys``, ``/proc``, ``/etc`` and ``/run``, plus the few kernel
-interfaces that are not files (ethtool and netlink sockets, the TPM device). Both OSes also ask
-:class:`CpuidSource`, the CPU itself. Production wires the real machine behind them; tests wire a
-recorded one.
+firmware table interfaces, the UEFI variable call, the configuration manager (device properties
+no WMI class carries) and a few kernel queries; :class:`RegistrySource` reads the registry. A
+Linux reading asks one, :class:`LinuxSource`: files under ``/sys``, ``/proc``, ``/etc`` and
+``/run``, plus the few kernel interfaces that are not files (ethtool and netlink sockets, the TPM
+device). Both OSes also ask :class:`CpuidSource`, the CPU itself. Production wires the real
+machine behind them; tests wire a recorded one.
 
 A source raises :class:`~fingerprint_machine.domain.machine_errors.SourceError` when it cannot
 answer one question (a class that does not exist on this build, a key it may not open, a file only
@@ -15,8 +15,8 @@ question never costs the whole reading.
 
 Contents:
     * :data:`RegistryData` - one registry value's data.
-    * :class:`PlatformSource` - CIM classes and methods, firmware tables, device properties, NUMA
-      and DMA guard (Windows).
+    * :class:`PlatformSource` - CIM classes and methods, firmware tables and UEFI variables,
+      device properties, NUMA and DMA guard (Windows).
     * :class:`RegistrySource` - the registry (Windows).
     * :class:`LinuxSource` - files and kernel interfaces (Linux).
     * :class:`CpuidSource` - the CPUID instruction (both).
@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from ..domain.netlink import DumpKind
     from ..domain.numa import NumaNode
     from ..domain.smbios import RawSmbios
+    from ..domain.uefi_variables import FirmwareVariable, VariableId
 
 #: One registry value's data, as winreg returns it.
 type RegistryData = bytes | int | str | list[str] | None
@@ -128,6 +129,17 @@ class PlatformSource(Protocol):
 
         Raises:
             SourceError: the kernel refused the question.
+        """
+        ...
+
+    def firmware_variable(self, variable: VariableId) -> FirmwareVariable | None:
+        """Return one UEFI variable, or None when the firmware does not define it.
+
+        Windows has no documented call that lists the variables, so each is asked by name.
+
+        Raises:
+            SourceError: the variable cannot be asked here (not elevated, BIOS firmware, not
+                Windows).
         """
         ...
 

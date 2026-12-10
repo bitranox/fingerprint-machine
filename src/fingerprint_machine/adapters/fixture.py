@@ -14,7 +14,9 @@ answers were saved. A recorded Windows machine is one document::
       "cpuid":    {"0x<leaf>:<subleaf>": {"eax": "0x...", "ebx": ..., "ecx": ..., "edx": ...}},
       "device_properties": {"<instance id>": {"<DeviceProperty value>": <decoded value>}},
       "system":   {"numa_nodes": [{"node": 0, "group": 0, "mask": "0xf"}],
-                   "kernel_dma_protection": false}
+                   "kernel_dma_protection": false},
+      "uefi_variables": {"<Name>-<vendor guid, lower case>": {"attributes": <int>, "hex": "..."}
+                                                         or {"error": "..."}}
     }
 
 A registry value written as ``{"hex": "0a0b"}`` is binary data. Key paths and instance ids
@@ -26,15 +28,22 @@ filter is not evaluated: a recording holds the rows the query returned. A method
 none), so one recording can hold a different answer per volume and per argument; a method the
 document lacks answers :class:`SourceError`.
 
+A UEFI variable the ``uefi_variables`` block lacks is one the firmware does not define (None);
+one recorded as ``{"error": "..."}`` raises :class:`SourceError` with that text, as an unelevated
+reading does; a document with no ``uefi_variables`` block did not record them, and every variable
+answers :class:`SourceError`.
+
 The ``cpuid`` block uses the keys and register form of a reading's ``cpuid.raw``, so a reading
 replays as a recording. A leaf it lacks answers four zero registers, as a CPU answers a leaf it
 does not implement; one recorded as ``{"error": "..."}`` raises :class:`SourceError`.
 
-The ``firmware``, ``system`` and ``cim_methods`` blocks, each ``cpuid`` leaf and each
-``registry`` key have a fixed shape and are parsed into typed records when the sources are built.
-A wrong-typed entry in them is one the document lacks (:class:`SourceError` when it is asked for),
-hex is decoded when it is asked for, and a method entry that no call can match (its ``where`` not
-text, its ``arguments`` not an object) is dropped.
+The ``firmware``, ``system`` and ``cim_methods`` blocks, each ``cpuid`` leaf, each ``registry``
+key and each ``uefi_variables`` entry have a fixed shape and are parsed into typed records when
+the sources are built. A wrong-typed entry in them is one the document lacks (:class:`SourceError`
+when it is asked for), hex is decoded when it is asked for, and a method entry that no call can
+match (its ``where`` not text, its ``arguments`` not an object) is dropped. A wrong-typed
+``uefi_variables`` entry is not one the block lacks, which would read as a variable the firmware
+does not define: it answers :class:`SourceError`.
 
 A recorded Linux machine is a directory that mirrors ``/`` (``sys/``, ``proc/``, ``etc/``,
 ``run/``) plus a document for what is not a file::
@@ -68,7 +77,7 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, cast
 
-from pydantic import BaseModel, Field, PlainValidator, StrictStr, ValidationError
+from pydantic import BaseModel, Field, PlainValidator, StrictInt, StrictStr, ValidationError
 
 from ..domain.cim_method import CimMethodAnswer
 from ..domain.cpuid import CpuidQuery, CpuidRegs
@@ -77,6 +86,7 @@ from ..domain.machine_errors import MissingKeyError, NotAReadingError, SourceErr
 from ..domain.numa import NumaNode
 from ..domain.smbios import RawSmbios
 from ..domain.tpm2 import TpmResponseError
+from ..domain.uefi_variables import FirmwareVariable
 from .linux.sysfs import FilesystemReader
 
 if TYPE_CHECKING:
@@ -87,6 +97,7 @@ if TYPE_CHECKING:
     from ..domain.cim_method import CimArgument
     from ..domain.devprops import DeviceProperty
     from ..domain.netlink import DumpKind
+    from ..domain.uefi_variables import VariableId
 
 # What a TPM answers NV_ReadPublic of an index it does not define: TPM_RC_HANDLE on handle 1.
 _TPM_RC_UNDEFINED_INDEX = 0x18B
@@ -325,6 +336,37 @@ def _recorded_calls(key: str, entries: JsonValue) -> tuple[_RecordedCall, ...] |
     return tuple(call for entry in entries if (call := _recorded_call(key, entry)) is not None)
 
 
+class _RecordedVariable(BaseModel, frozen=True, extra="ignore"):
+    """One ``uefi_variables`` entry that answers: its attribute bits, its data as hex."""
+
+    attributes: StrictInt
+    hex: StrictStr
+
+
+class _RecordedVariableError(BaseModel, frozen=True, extra="ignore"):
+    """One ``uefi_variables`` entry that refuses, with the text it raises."""
+
+    error: StrictStr
+
+
+def _variable_outcome(key: str, entry: JsonValue) -> _RecordedVariable | _Refusal:
+    refuses = isinstance(entry, dict) and "error" in entry
+    model = _RecordedVariableError if refuses else _RecordedVariable
+    try:
+        parsed = model.model_validate(entry)
+    except ValidationError:
+        return _Refusal(f"uefi_variables.{key}: not a recorded variable")
+    return _Refusal(parsed.error) if isinstance(parsed, _RecordedVariableError) else parsed
+
+
+def _variable_outcomes(document: JsonObject) -> dict[str, _RecordedVariable | _Refusal] | None:
+    """The ``uefi_variables`` block by entry, or None when the document did not record one."""
+    if "uefi_variables" not in document:
+        return None
+    block = _obj(document["uefi_variables"], "uefi_variables")
+    return {key: _variable_outcome(key, entry) for key, entry in block.items()}
+
+
 def _answered[T](outcome: T | _Refusal) -> T:
     if isinstance(outcome, _Refusal):
         raise SourceError(outcome.message)
@@ -367,6 +409,7 @@ class FixtureSources:
         }
         properties = _obj(document.get("device_properties", {}), "device_properties")
         self._properties = {i.casefold(): _obj(p, i) for i, p in properties.items()}
+        self._variables = _variable_outcomes(document)
 
     # PlatformSource -------------------------------------------------------------------------
 
@@ -438,6 +481,16 @@ class FixtureSources:
         if value is None:
             raise SourceError("system.kernel_dma_protection: not recorded")
         return value
+
+    def firmware_variable(self, variable: VariableId) -> FirmwareVariable | None:
+        """Return the recorded UEFI variable; one the block lacks is not defined."""
+        if self._variables is None:
+            raise SourceError("uefi_variables: not recorded")
+        outcome = self._variables.get(f"{variable.name}-{variable.guid}")
+        if outcome is None:
+            return None
+        recorded = _answered(outcome)
+        return FirmwareVariable(recorded.attributes, bytes.fromhex(recorded.hex))
 
     # CpuidSource ----------------------------------------------------------------------------
 

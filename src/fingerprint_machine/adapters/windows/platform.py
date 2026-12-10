@@ -19,7 +19,7 @@ from pwshpy import PwshPyError, ps
 from ...domain.cim_method import CimMethodAnswer
 from ...domain.machine_errors import SourceError
 from ...domain.smbios import RawSmbios, split_raw_smbios
-from . import devnode, firmware, kernel
+from . import devnode, firmware, kernel, uefi_vars
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from ...domain.devprops import DeviceProperty
     from ...domain.json_types import JsonObject, JsonValue
     from ...domain.numa import NumaNode
+    from ...domain.uefi_variables import FirmwareVariable, VariableId
 
 
 def to_json(value: object) -> JsonValue:
@@ -137,6 +138,10 @@ class PwshpyPlatformSource:
     def kernel_dma_protection(self) -> bool:
         """Return whether Kernel DMA Protection is in force."""
         return kernel.kernel_dma_protection()
+
+    def firmware_variable(self, variable: VariableId) -> FirmwareVariable | None:
+        """Return one UEFI variable, or None when the firmware does not define it."""
+        return uefi_vars.firmware_variable(variable.name, variable.guid)
 
 
 __all__ = ["PwshpyPlatformSource", "to_json"]
