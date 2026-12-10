@@ -4,7 +4,8 @@ SMBIOS: Linux exposes the raw structure table (``/sys/firmware/dmi/tables/DMI``)
 point; both are root-only. Decoded by the same :func:`decode_smbios` as on Windows, so
 ``smbios.system`` has the same shape on both OSes. Next to it, always, the kernel's decoded
 copy under ``/sys/class/dmi/id``: most files there are world-readable, the serials and the UUID
-are root-only, so an unprivileged reading still names vendor, product and BIOS.
+are root-only, so an unprivileged reading still names vendor, product and BIOS. The computer
+hardware ids (``chids``) come from the table; without it, from those ``dmi_id`` values.
 
 ACPI: every table file under ``/sys/firmware/acpi/tables`` (the runtime-loaded ``dynamic/`` ones
 too; ``data/`` holds error-record payloads, not tables) is listed by anyone and read by root; its
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..domain.chid import chid_inputs_from_dmi_id, computer_hardware_ids
 from ..domain.identity import decode_acpi_header, msdm_product_key
 from ..domain.smbios import decode_smbios
 from ..domain.smbios_entry import decode_smbios_entry_point
@@ -95,15 +97,19 @@ def read_linux_smbios(src: LinuxSources) -> JsonValue:
     """Read the ``smbios`` section: the decoded table (as root), its entry point and ``dmi_id``.
 
     The decoded table's keys sit at the top, as on Windows; when the table cannot be read, its
-    error sits under ``table`` instead.
+    error sits under ``table`` instead and ``chids`` is computed from ``dmi_id``.
     """
     system = src.system
     entry = ask(lambda: _entry_point(system))
     # Without an entry point the table still decodes; only its version is not known.
     version = entry.value.version if isinstance(entry, Answer) else "unknown"
     decoded = ask(lambda: _decoded_table(system, version))
-    body: JsonObject = decoded.value if isinstance(decoded, Answer) else {"table": decoded.as_json()}
-    return {**body, "entry_point": _entry_json(entry), "dmi_id": dmi_id_values(system)}
+    dmi_id = dmi_id_values(system)
+    if isinstance(decoded, Answer):
+        body: JsonObject = decoded.value
+    else:
+        body = {"table": decoded.as_json(), "chids": computer_hardware_ids(chid_inputs_from_dmi_id(dmi_id))}
+    return {**body, "entry_point": _entry_json(entry), "dmi_id": dmi_id}
 
 
 def _table_files(src: LinuxSource) -> Iterator[str]:

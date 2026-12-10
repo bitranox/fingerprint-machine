@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import struct
+import uuid
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,6 +13,11 @@ from fingerprint_machine.domain.smbios import RawSmbios, decode_smbios, parse_sm
 
 if TYPE_CHECKING:
     from fingerprint_machine.domain.json_types import JsonObject, JsonValue
+
+
+def _chid(*values: str) -> str:
+    namespace = uuid.UUID("70ffd812-4c7f-4c7d-0000-000000000000")
+    return str(uuid.uuid5(namespace, "&".join(values).encode("utf-16-le")))
 
 
 def _first(rows: JsonValue) -> JsonObject:
@@ -34,6 +40,17 @@ def test_system_keeps_the_keys_a_baseline_reader_expects() -> None:
     # Upper case, as the predecessor script wrote it, so its baselines still compare equal.
     assert bytes(range(1, 17)) == SYSTEM_UUID_BYTES
     assert system["uuid"] == "04030201-0605-0807-090A-0B0C0D0E0F10"
+
+
+@pytest.mark.os_agnostic
+def test_the_decoded_table_carries_its_computer_hardware_ids() -> None:
+    chids = decode_smbios(smbios_table(), "3.1")["chids"]
+    assert isinstance(chids, dict)
+    assert (chids["computed_from"], len(chids)) == ("smbios table", 16)
+    assert chids["HardwareID-14"] == _chid("Example Systems")
+    # The builder's chassis byte is 0x81: type 1 (Other) with the lock bit, kept as fwupd keeps it.
+    assert chids["HardwareID-12"] == _chid("Example Systems", "81")
+    assert chids["HardwareID-02"] == _chid("Example Systems", "Model X", "Vendor Inc.", "V1.2", "01", "02")
 
 
 @pytest.mark.os_agnostic

@@ -79,6 +79,7 @@ _SOURCES: Final[Mapping[str, str]] = MappingProxyType(
         "smbios.memory": "smbios type 17 memory device",
         "summary.memory.module*": "smbios type 17 memory device",
         "smbios.oem_strings": "smbios type 11 oem strings",
+        "smbios.chids": "smbios computer hardware ids (chid)",
         "smbios": "smbios table",
         "acpi.tables[].oem_id": "acpi table header oem id",
         "acpi.tables[].oem_table_id": "acpi table header oem table id",

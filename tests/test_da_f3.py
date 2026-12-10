@@ -232,4 +232,4 @@ def test_a_missing_smbios_table_is_recorded_under_table_beside_the_entry_point(t
     (tmp_path / "sys/firmware/dmi/tables/DMI").unlink()
     smbios = _linux_section("smbios", factory)
     assert _is_refusal(smbios["table"])
-    assert set(smbios) == {"table", "entry_point", "dmi_id"}
+    assert set(smbios) == {"table", "chids", "entry_point", "dmi_id"}

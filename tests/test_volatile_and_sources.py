@@ -128,6 +128,7 @@ def test_a_service_s_configuration_and_a_state_elsewhere_stay_scored() -> None:
         ("smbios.memory[1].serial", "smbios type 17 memory device"),
         ("summary.memory.module_sizes", "smbios type 17 memory device"),
         ("smbios.system.uuid2", "smbios table"),
+        ("smbios.chids.HardwareID-03", "smbios computer hardware ids (chid)"),
     ],
 )
 def test_a_compared_value_names_where_it_comes_from(path: str, source: str) -> None:

@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING, Final, NamedTuple
 
+from .chid import chid_inputs_from_structures, computer_hardware_ids
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -359,8 +361,9 @@ def decode_smbios(table: bytes, version: str) -> JsonObject:
         version: the SMBIOS version Windows reports, e.g. ``"3.1"``.
 
     Returns:
-        ``version``, ``type_counts``, one key per decoded type, ``oem_strings``, every structure
-        under ``structures`` and the whole table as ``raw_hex``.
+        ``version``, ``type_counts``, one key per decoded type, ``oem_strings``, the computer
+        hardware ids under ``chids`` (:func:`~.chid.computer_hardware_ids`), every structure under
+        ``structures`` and the whole table as ``raw_hex``.
 
     Examples:
         >>> t = bytes([1, 0x1B, 0, 0]) + bytes(0x17) + b"\\0\\0" + bytes([127, 4, 1, 0]) + b"\\0\\0"
@@ -384,6 +387,7 @@ def decode_smbios(table: bytes, version: str) -> JsonObject:
         decoded[listed.key] = items
     oem: list[JsonValue] = [x for s in by_type.get(SmbiosType.OEM_STRINGS, []) for x in s.strings]
     decoded["oem_strings"] = oem
+    decoded["chids"] = computer_hardware_ids(chid_inputs_from_structures(structures))
     raw: list[JsonValue] = [_raw(s) for s in structures]
     decoded["structures"] = raw
     decoded["raw_hex"] = table.hex()

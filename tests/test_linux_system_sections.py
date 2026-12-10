@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -77,6 +78,7 @@ def test_smbios_decodes_the_dmi_table_with_the_entry_point_version(tmp_path: Pat
     assert (dmi["sys_vendor"], dmi["product_serial"]) == ("VMware, Inc.", "SER-0001")
     assert "modalias" not in dmi
     assert "table" not in smbios
+    assert _obj(smbios["chids"])["computed_from"] == "smbios table"
 
 
 @pytest.mark.os_agnostic
@@ -278,6 +280,10 @@ def test_a_root_only_file_is_recorded_as_needs_root_and_its_neighbours_are_read(
     dmi = _obj(smbios["dmi_id"])
     assert str(_obj(dmi["product_serial"])["error"]).startswith("NeedsRootError:")
     assert dmi["sys_vendor"] == "VMware, Inc."
+    chids = _obj(smbios["chids"])
+    namespace = uuid.UUID("70ffd812-4c7f-4c7d-0000-000000000000")
+    assert chids["computed_from"] == "dmi id"
+    assert chids["HardwareID-14"] == str(uuid.uuid5(namespace, "VMware, Inc.".encode("utf-16-le")))
 
 
 @pytest.mark.os_agnostic
