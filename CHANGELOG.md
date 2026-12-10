@@ -21,9 +21,14 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 - The summary's `disks` entries carry `controller_vmbus_instance`, the channel instance id of the
   VMBus controller a disk hangs on, on both OSes; such a disk has `controller` `null`.
 - `smbios.chids`: the fifteen computer hardware ids Windows matches drivers and firmware by
-  (`HardwareID-00` to `-14`, null where a field is missing). They are computed as fwupd computes
-  them, from the SMBIOS table, or on an unprivileged Linux reading from `/sys/class/dmi/id`
-  (`computed_from` says which; there the chassis lock bit is lost).
+  (`HardwareID-00` to `-14`, null where Windows lists none). They are the list Windows itself
+  writes at boot (`ComputerHardwareIds` in the registry), checked against nine recorded tables:
+  SMBIOS strings read as Windows-1252, only trailing spaces cut, a blank string treated as missing,
+  and a missing Family or product name hashed as an empty string in the ids where Windows does.
+  This differs from fwupd's rules wherever a field is missing, blank, padded, starts with `0` or is
+  not plain ASCII. They are computed from the SMBIOS table, or on an unprivileged Linux reading
+  from `/sys/class/dmi/id` (`computed_from` says which; there the chassis lock bit, leading
+  whitespace and non-ASCII bytes are lost).
 - The `uefi` section, after `acpi`:
   - `SecureBoot`, `SetupMode`, `PK`, `KEK`, `db`, `dbx`, `BootOrder` and the `Boot####` entries it
     names, read and decoded on both OSes. Key databases are listed entry by entry: certificates by

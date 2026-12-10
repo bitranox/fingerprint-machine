@@ -1,27 +1,35 @@
-"""Computer hardware ids against the vectors fwupd and systemd publish.
+"""Computer hardware ids against Windows' own lists and the vectors fwupd and systemd publish.
 
-The ThinkPad T440s values and all fifteen GUIDs are fwupd's own test
-(``libfwupdplugin/fu-hwids-test.c`` at fwupd ce604913); the Micro-Star values and GUIDs are the
-``fwupdtool hwids`` output systemd checks its implementation against (``src/test/test-chid.c`` at
-systemd 6242f1d6). Both tables are rebuilt here as SMBIOS structures and read through the public
-functions, so the field offsets and the formatting are under test, not only the hash.
+The nine recorded tables in ``chid_windows_vectors`` carry the ids Windows wrote for each; they
+decide the string and missing-field rules. The ThinkPad T440s values and all fifteen GUIDs are
+fwupd's own test (``libfwupdplugin/fu-hwids-test.c`` at fwupd ce604913); the Micro-Star values and
+GUIDs are the ``fwupdtool hwids`` output systemd checks its implementation against
+(``src/test/test-chid.c`` at systemd 6242f1d6). Every field of those two machines is present and
+plain ASCII, where fwupd's rules and Windows' agree. Both are rebuilt here as SMBIOS structures and
+read through the public functions, so the field offsets and the formatting are under test, not
+only the hash.
 """
 
 from __future__ import annotations
 
+import base64
 from typing import TYPE_CHECKING
 
 import pytest
+from chid_windows_vectors import WINDOWS_CHID_VECTORS, WindowsChidVector
 from machine_builder import b, structure
 
 from fingerprint_machine.domain.chid import (
+    CHID_COMBINATIONS,
     ChidField,
+    ChidInputs,
     ChidSource,
+    chid,
     chid_inputs_from_dmi_id,
     chid_inputs_from_structures,
     computer_hardware_ids,
 )
-from fingerprint_machine.domain.smbios import SmbiosStructure, parse_smbios_structures
+from fingerprint_machine.domain.smbios import SmbiosStructure, decode_smbios, parse_smbios_structures
 
 if TYPE_CHECKING:
     from fingerprint_machine.domain.json_types import JsonObject
@@ -116,18 +124,63 @@ def test_a_missing_field_leaves_out_only_the_ids_that_need_it() -> None:
 
 
 @pytest.mark.os_agnostic
-def test_spaces_and_leading_zeros_are_cut_but_inner_spaces_stay() -> None:
-    padded = structure(1, 1, 0x1B, {4: b(1)}, ["  00LENOVO\t"])
-    ids = computer_hardware_ids(chid_inputs_from_structures(parse_smbios_structures(padded)))
-    assert ids["HardwareID-14"] == _T440S_IDS[14]
+@pytest.mark.parametrize("vector", WINDOWS_CHID_VECTORS, ids=lambda v: v.name)
+def test_a_recorded_table_gives_exactly_the_ids_windows_wrote(vector: WindowsChidVector) -> None:
+    chids = decode_smbios(base64.b64decode(vector.table_base64), "2.8")["chids"]
+    assert isinstance(chids, dict)
+    ours = {value for key, value in chids.items() if key.startswith("HardwareID-") and isinstance(value, str)}
+    assert ours == set(vector.registry_ids)
+
+
+def _manufacturer(text: str) -> str | None:
+    one = SmbiosStructure(1, 1, bytes([1, 0x1B, 1, 0, 1]), (text,))
+    return chid_inputs_from_structures([one]).values.get(ChidField.MANUFACTURER)
 
 
 @pytest.mark.os_agnostic
-def test_a_string_that_is_not_utf8_gives_no_id() -> None:
-    latin = SmbiosStructure(1, 1, bytes([1, 0x1B, 1, 0, 1]), ("Caf\xe9",))
-    inputs = chid_inputs_from_structures([latin])
+def test_only_trailing_spaces_are_cut() -> None:
+    assert _manufacturer("LENOVO   ") == "LENOVO"
+    assert _manufacturer(" 0LENOVO\t") == " 0LENOVO\t"
+    assert _manufacturer("LENOVO\x0b ") == "LENOVO\x0b"
+
+
+@pytest.mark.os_agnostic
+def test_a_string_of_spaces_is_a_missing_field() -> None:
+    blank = SmbiosStructure(1, 1, bytes([1, 0x1B, 1, 0, 1]), ("   ",))
+    inputs = chid_inputs_from_structures([blank])
     assert ChidField.MANUFACTURER not in inputs.values
     assert computer_hardware_ids(inputs)["HardwareID-14"] is None
+
+
+@pytest.mark.os_agnostic
+def test_string_bytes_are_read_as_windows_1252() -> None:
+    assert _manufacturer("\x80\x9f\xa0\xe9") == chr(0x20AC) + chr(0x0178) + "\xa0\xe9"
+    assert _manufacturer("\x81\x9d") == "\x81\x9d"
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    ("missing", "hashed_empty"),
+    [
+        (ChidField.FAMILY, frozenset({0, 1, 4, 5})),
+        (ChidField.PRODUCT_NAME, frozenset({0, 1, 2})),
+        (ChidField.PRODUCT_SKU, frozenset[int]()),
+        (ChidField.BASEBOARD_PRODUCT, frozenset[int]()),
+    ],
+)
+def test_a_missing_field_is_hashed_empty_only_where_windows_does(
+    missing: ChidField, hashed_empty: frozenset[int]
+) -> None:
+    values = {field: "x" for field in ChidField if field is not missing}
+    ids = computer_hardware_ids(ChidInputs(ChidSource.TABLE, values))
+    for index, fields in enumerate(CHID_COMBINATIONS):
+        label = f"HardwareID-{index:02d}"
+        if missing not in fields:
+            assert ids[label] == chid(["x"] * len(fields)), label
+        elif index in hashed_empty:
+            assert ids[label] == chid(["" if field is missing else "x" for field in fields]), label
+        else:
+            assert ids[label] is None, label
 
 
 @pytest.mark.os_agnostic
