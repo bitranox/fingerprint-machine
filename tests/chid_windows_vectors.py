@@ -1,10 +1,13 @@
 """SMBIOS tables of one Windows 11 VM and the computer hardware ids Windows wrote for each.
 
 Recorded 2026-12-10 on a QEMU q35 / OVMF virtual machine running Windows 11 (build 26100, ANSI
-code page 1252): the type-1 strings were set through the hypervisor's SMBIOS options, the VM booted,
-and the raw table (``MSSmBios_RawSMBiosTables``, SMBIOS 2.8) was read together with the value
-``ComputerHardwareIds`` under ``HKLM\\SYSTEM\\CurrentControlSet\\Control\\SystemInformation``,
-which Windows writes at boot. The ids are Windows' own answer for the table beside them.
+code page 1252): the type-1 and type-2 strings were set through the hypervisor's SMBIOS options, the
+VM booted, and the raw table (``MSSmBios_RawSMBiosTables``, SMBIOS 2.8) was read together with the
+value ``ComputerHardwareIds`` under
+``HKLM\\SYSTEM\\CurrentControlSet\\Control\\SystemInformation``, which Windows writes at boot,
+and the output of ``ComputerHardwareIds.exe`` (WDK 10.0.26100). ``registry_ids`` is Windows' own
+list; ``tool_baseboard_ids`` the ids the tool listed from the baseboard combinations, which
+Windows' list never holds.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ class WindowsChidVector:
     what: str
     table_base64: str
     registry_ids: tuple[str, ...]
+    tool_baseboard_ids: tuple[str, ...]
 
 
 WINDOWS_CHID_VECTORS: tuple[WindowsChidVector, ...] = (
@@ -43,6 +47,7 @@ WINDOWS_CHID_VECTORS: tuple[WindowsChidVector, ...] = (
             "3673e5af-4b17-57f3-b9a4-7de906abf68b",
             "3486fece-d7a3-58e0-a818-dd3796662b51",
         ),
+        tool_baseboard_ids=(),
     ),
     WindowsChidVector(
         name="v1-family",
@@ -65,6 +70,7 @@ WINDOWS_CHID_VECTORS: tuple[WindowsChidVector, ...] = (
             "3673e5af-4b17-57f3-b9a4-7de906abf68b",
             "3486fece-d7a3-58e0-a818-dd3796662b51",
         ),
+        tool_baseboard_ids=(),
     ),
     WindowsChidVector(
         name="v2-sku",
@@ -89,6 +95,7 @@ WINDOWS_CHID_VECTORS: tuple[WindowsChidVector, ...] = (
             "3673e5af-4b17-57f3-b9a4-7de906abf68b",
             "3486fece-d7a3-58e0-a818-dd3796662b51",
         ),
+        tool_baseboard_ids=(),
     ),
     WindowsChidVector(
         name="v3-family-sku",
@@ -114,6 +121,7 @@ WINDOWS_CHID_VECTORS: tuple[WindowsChidVector, ...] = (
             "3673e5af-4b17-57f3-b9a4-7de906abf68b",
             "3486fece-d7a3-58e0-a818-dd3796662b51",
         ),
+        tool_baseboard_ids=(),
     ),
     WindowsChidVector(
         name="v4-ws-family",
@@ -138,10 +146,11 @@ WINDOWS_CHID_VECTORS: tuple[WindowsChidVector, ...] = (
             "3673e5af-4b17-57f3-b9a4-7de906abf68b",
             "3486fece-d7a3-58e0-a818-dd3796662b51",
         ),
+        tool_baseboard_ids=(),
     ),
     WindowsChidVector(
         name="v5-edges",
-        what="Manufacturer '007 Corp', Family 'Fam1' + vertical tab, product 'Prod\\u00fckt' in UTF-8, SKU 'SKU1'",
+        what="Manufacturer '007 Corp', Family 'Fam1' + vertical tab, product 'Prod\u00fckt' in UTF-8, SKU 'SKU1'",
         table_base64=(
             "ARsAAQECAwA8LR5vWkt4SYh3ZlVEMyIRBgQFMDA3IENvcnAAUHJvZMO8a3QAcGMtcTM1LTExLjAAU0tVMQBGYW0xCwAA"
             "AxYAAwEBAgAAAwMDAgAAAAAAAAAAAFFFTVUAcGMtcTM1LTExLjAAAAQqAAQBA/4CqQYDAP/7ixcDAAAA0AfQB0EB////"
@@ -163,6 +172,7 @@ WINDOWS_CHID_VECTORS: tuple[WindowsChidVector, ...] = (
             "64f6edfe-b846-5adc-a418-2a4ba3ddcefa",
             "9605378a-704e-5ceb-94a6-1c096018644c",
         ),
+        tool_baseboard_ids=(),
     ),
     WindowsChidVector(
         name="v6-ws-product",
@@ -184,6 +194,7 @@ WINDOWS_CHID_VECTORS: tuple[WindowsChidVector, ...] = (
             "3673e5af-4b17-57f3-b9a4-7de906abf68b",
             "3486fece-d7a3-58e0-a818-dd3796662b51",
         ),
+        tool_baseboard_ids=(),
     ),
     WindowsChidVector(
         name="v7-trim-bytes",
@@ -208,6 +219,7 @@ WINDOWS_CHID_VECTORS: tuple[WindowsChidVector, ...] = (
             "3673e5af-4b17-57f3-b9a4-7de906abf68b",
             "3486fece-d7a3-58e0-a818-dd3796662b51",
         ),
+        tool_baseboard_ids=(),
     ),
     WindowsChidVector(
         name="v8-tab-spaces",
@@ -231,6 +243,149 @@ WINDOWS_CHID_VECTORS: tuple[WindowsChidVector, ...] = (
             "e34427c1-fc5e-5bc8-bf87-4d559df16989",
             "3673e5af-4b17-57f3-b9a4-7de906abf68b",
             "3486fece-d7a3-58e0-a818-dd3796662b51",
+        ),
+        tool_baseboard_ids=(),
+    ),
+    WindowsChidVector(
+        name="b0-board-all",
+        what="baseboard 'BBM' / 'BBP', Family 'Fam1', SKU 'SKU1'",
+        table_base64=(
+            "ARsAAQECAwA8LR5vWkt4SYh3ZlVEMyIRBgQFUUVNVQBTdGFuZGFyZCBQQyAoUTM1ICsgSUNIOSwgMjAwOSkAcGMtcTM1"
+            "LTExLjAAU0tVMQBGYW0xAAACDwACAQIDAAABAAADCgBCQk0AQkJQAHBjLXEzNS0xMS4wAAADFgADAQECAAADAwMCAAAA"
+            "AAAAAAAAUUVNVQBwYy1xMzUtMTEuMAAABCoABAED/gKpBgMA//uLFwMAAADQB9AHQQH///////8AAAAEBAQCAAEAQ1BV"
+            "IDAAUUVNVQBwYy1xMzUtMTEuMAAAEBcAEAEDBgAAgAD+/wEAAAAAAAAAAAAAABEoABEAEP7//////wAgCQABAAcCAAAA"
+            "AgAAAAAAAAAAAAAAAAAAAABESU1NIDAAUUVNVQAAEx8AEwAAAAD//x8AABABAAAAAAAAAAAAAAAAAAAAAAAAEx8BEwAA"
+            "QAD//58AABABAAAAAAAAAAAAAAAAAAAAAAAAIAsAIAAAAAAAAAAAAAAaAAABAgDoAwAIAAAAAAAAAAAcAAD//wAAUHJv"
+            "eG1veCBkaXN0cmlidXRpb24gb2YgRURLIElJADQuMjAyNi4wOC0xADA4LzI2LzIwMjYAAH8E//4AAA=="
+        ),
+        registry_ids=(
+            "8211f9d3-c47b-5590-813e-7b266695dfa7",
+            "1116225d-a52e-5469-acbc-f969ee9bdeaa",
+            "8047b6ce-a6ef-5226-bc17-29af3df74ec3",
+            "ebc32305-60ab-5693-8a0f-2c3e519aa366",
+            "72ea2d6e-5b8e-57ff-a304-44bb95eb2b73",
+            "e93c6d52-1fa7-5a85-8dca-4c646fbb1e7f",
+            "817fca52-ae83-52f5-8642-9497f79d49d0",
+            "cf288230-ff3f-5fe6-960d-7556beb9b15f",
+            "3673e5af-4b17-57f3-b9a4-7de906abf68b",
+            "3486fece-d7a3-58e0-a818-dd3796662b51",
+        ),
+        tool_baseboard_ids=(
+            "111defda-e978-5f9e-b4e3-aa520f8a9261",
+            "89c8c251-91d6-551a-8152-f9371a4ae310",
+            "fd1c9f17-33f8-5568-adf1-f2bb2574bb2c",
+            "2fcc352a-9c35-5836-89a5-c8d887651be5",
+            "9d8d36d5-c4b8-5e11-b14e-9f25b9d440a8",
+        ),
+    ),
+    WindowsChidVector(
+        name="b1-board-no-family",
+        what="baseboard 'BBM' / 'BBP', no Family, SKU 'SKU1'",
+        table_base64=(
+            "ARsAAQECAwA8LR5vWkt4SYh3ZlVEMyIRBgQAUUVNVQBTdGFuZGFyZCBQQyAoUTM1ICsgSUNIOSwgMjAwOSkAcGMtcTM1"
+            "LTExLjAAU0tVMQAAAg8AAgECAwAAAQAAAwoAQkJNAEJCUABwYy1xMzUtMTEuMAAAAxYAAwEBAgAAAwMDAgAAAAAAAAAA"
+            "AFFFTVUAcGMtcTM1LTExLjAAAAQqAAQBA/4CqQYDAP/7ixcDAAAA0AfQB0EB////////AAAABAQEAgABAENQVSAwAFFF"
+            "TVUAcGMtcTM1LTExLjAAABAXABABAwYAAIAA/v8BAAAAAAAAAAAAAAARKAARABD+//////8AIAkAAQAHAgAAAAIAAAAA"
+            "AAAAAAAAAAAAAAAARElNTSAwAFFFTVUAABMfABMAAAAA//8fAAAQAQAAAAAAAAAAAAAAAAAAAAAAABMfARMAAEAA//+f"
+            "AAAQAQAAAAAAAAAAAAAAAAAAAAAAACALACAAAAAAAAAAAAAAGgAAAQIA6AMACAAAAAAAAAAAHAAA//8AAFByb3htb3gg"
+            "ZGlzdHJpYnV0aW9uIG9mIEVESyBJSQA0LjIwMjYuMDgtMQAwOC8yNi8yMDI2AAB/BP/+AAA="
+        ),
+        registry_ids=(
+            "9c42c0bd-2553-50fa-b51d-888ac2d5d610",
+            "8db17481-681c-5fa8-9db2-1e204652ee78",
+            "8047b6ce-a6ef-5226-bc17-29af3df74ec3",
+            "a6371e62-4b20-560f-8a4c-a001763f28ff",
+            "0005a67e-b5cb-59d5-b9fd-be410637d24e",
+            "e93c6d52-1fa7-5a85-8dca-4c646fbb1e7f",
+            "817fca52-ae83-52f5-8642-9497f79d49d0",
+            "3673e5af-4b17-57f3-b9a4-7de906abf68b",
+            "3486fece-d7a3-58e0-a818-dd3796662b51",
+        ),
+        tool_baseboard_ids=(
+            "6794b522-13e1-50a0-9018-9f2d8ebfb96d",
+            "89c8c251-91d6-551a-8152-f9371a4ae310",
+            "fd1c9f17-33f8-5568-adf1-f2bb2574bb2c",
+            "9d8d36d5-c4b8-5e11-b14e-9f25b9d440a8",
+        ),
+    ),
+    WindowsChidVector(
+        name="b2-board-ws-product",
+        what="baseboard 'BBM' / 'BBP', product of one space, Family 'Fam1', SKU 'SKU1'",
+        table_base64=(
+            "ARsAAQECAwA8LR5vWkt4SYh3ZlVEMyIRBgQFUUVNVQAgAHBjLXEzNS0xMS4wAFNLVTEARmFtMQAAAg8AAgECAwAAAQAA"
+            "AwoAQkJNAEJCUABwYy1xMzUtMTEuMAAAAxYAAwEBAgAAAwMDAgAAAAAAAAAAAFFFTVUAcGMtcTM1LTExLjAAAAQqAAQB"
+            "A/4CqQYDAP/7ixcDAAAA0AfQB0EB////////AAAABAQEAgABAENQVSAwAFFFTVUAcGMtcTM1LTExLjAAABAXABABAwYA"
+            "AIAA/v8BAAAAAAAAAAAAAAARKAARABD+//////8AIAkAAQAHAgAAAAIAAAAAAAAAAAAAAAAAAAAARElNTSAwAFFFTVUA"
+            "ABMfABMAAAAA//8fAAAQAQAAAAAAAAAAAAAAAAAAAAAAABMfARMAAEAA//+fAAAQAQAAAAAAAAAAAAAAAAAAAAAAACAL"
+            "ACAAAAAAAAAAAAAAGgAAAQIA6AMACAAAAAAAAAAAHAAA//8AAFByb3htb3ggZGlzdHJpYnV0aW9uIG9mIEVESyBJSQA0"
+            "LjIwMjYuMDgtMQAwOC8yNi8yMDI2AAB/BP/+AAA="
+        ),
+        registry_ids=(
+            "fdeb17cb-2bd5-5a93-9b9e-8d6c2e1db201",
+            "2e31362b-3672-52c8-a6e6-2b55359a0642",
+            "058fcea6-08f6-5117-8616-e7f391303ec9",
+            "e93c6d52-1fa7-5a85-8dca-4c646fbb1e7f",
+            "cf288230-ff3f-5fe6-960d-7556beb9b15f",
+            "3673e5af-4b17-57f3-b9a4-7de906abf68b",
+            "3486fece-d7a3-58e0-a818-dd3796662b51",
+        ),
+        tool_baseboard_ids=(
+            "89c8c251-91d6-551a-8152-f9371a4ae310",
+            "2fcc352a-9c35-5836-89a5-c8d887651be5",
+            "9d8d36d5-c4b8-5e11-b14e-9f25b9d440a8",
+        ),
+    ),
+    WindowsChidVector(
+        name="b3-ws-board-product",
+        what="baseboard 'BBM' with a product of one space, Family 'Fam1', SKU 'SKU1'",
+        table_base64=(
+            "ARsAAQECAwA8LR5vWkt4SYh3ZlVEMyIRBgQFUUVNVQBTdGFuZGFyZCBQQyAoUTM1ICsgSUNIOSwgMjAwOSkAcGMtcTM1"
+            "LTExLjAAU0tVMQBGYW0xAAACDwACAQIDAAABAAADCgBCQk0AIABwYy1xMzUtMTEuMAAAAxYAAwEBAgAAAwMDAgAAAAAA"
+            "AAAAAFFFTVUAcGMtcTM1LTExLjAAAAQqAAQBA/4CqQYDAP/7ixcDAAAA0AfQB0EB////////AAAABAQEAgABAENQVSAw"
+            "AFFFTVUAcGMtcTM1LTExLjAAABAXABABAwYAAIAA/v8BAAAAAAAAAAAAAAARKAARABD+//////8AIAkAAQAHAgAAAAIA"
+            "AAAAAAAAAAAAAAAAAAAARElNTSAwAFFFTVUAABMfABMAAAAA//8fAAAQAQAAAAAAAAAAAAAAAAAAAAAAABMfARMAAEAA"
+            "//+fAAAQAQAAAAAAAAAAAAAAAAAAAAAAACALACAAAAAAAAAAAAAAGgAAAQIA6AMACAAAAAAAAAAAHAAA//8AAFByb3ht"
+            "b3ggZGlzdHJpYnV0aW9uIG9mIEVESyBJSQA0LjIwMjYuMDgtMQAwOC8yNi8yMDI2AAB/BP/+AAA="
+        ),
+        registry_ids=(
+            "8211f9d3-c47b-5590-813e-7b266695dfa7",
+            "1116225d-a52e-5469-acbc-f969ee9bdeaa",
+            "8047b6ce-a6ef-5226-bc17-29af3df74ec3",
+            "ebc32305-60ab-5693-8a0f-2c3e519aa366",
+            "72ea2d6e-5b8e-57ff-a304-44bb95eb2b73",
+            "e93c6d52-1fa7-5a85-8dca-4c646fbb1e7f",
+            "817fca52-ae83-52f5-8642-9497f79d49d0",
+            "cf288230-ff3f-5fe6-960d-7556beb9b15f",
+            "3673e5af-4b17-57f3-b9a4-7de906abf68b",
+            "3486fece-d7a3-58e0-a818-dd3796662b51",
+        ),
+        tool_baseboard_ids=(),
+    ),
+    WindowsChidVector(
+        name="b4-board-no-sku",
+        what="baseboard 'BBM' / 'BBP', Family 'Fam1', no SKU",
+        table_base64=(
+            "ARsAAQECAwA8LR5vWkt4SYh3ZlVEMyIRBgAEUUVNVQBTdGFuZGFyZCBQQyAoUTM1ICsgSUNIOSwgMjAwOSkAcGMtcTM1"
+            "LTExLjAARmFtMQAAAg8AAgECAwAAAQAAAwoAQkJNAEJCUABwYy1xMzUtMTEuMAAAAxYAAwEBAgAAAwMDAgAAAAAAAAAA"
+            "AFFFTVUAcGMtcTM1LTExLjAAAAQqAAQBA/4CqQYDAP/7ixcDAAAA0AfQB0EB////////AAAABAQEAgABAENQVSAwAFFF"
+            "TVUAcGMtcTM1LTExLjAAABAXABABAwYAAIAA/v8BAAAAAAAAAAAAAAARKAARABD+//////8AIAkAAQAHAgAAAAIAAAAA"
+            "AAAAAAAAAAAAAAAARElNTSAwAFFFTVUAABMfABMAAAAA//8fAAAQAQAAAAAAAAAAAAAAAAAAAAAAABMfARMAAEAA//+f"
+            "AAAQAQAAAAAAAAAAAAAAAAAAAAAAACALACAAAAAAAAAAAAAAGgAAAQIA6AMACAAAAAAAAAAAHAAA//8AAFByb3htb3gg"
+            "ZGlzdHJpYnV0aW9uIG9mIEVESyBJSQA0LjIwMjYuMDgtMQAwOC8yNi8yMDI2AAB/BP/+AAA="
+        ),
+        registry_ids=(
+            "1116225d-a52e-5469-acbc-f969ee9bdeaa",
+            "8047b6ce-a6ef-5226-bc17-29af3df74ec3",
+            "72ea2d6e-5b8e-57ff-a304-44bb95eb2b73",
+            "817fca52-ae83-52f5-8642-9497f79d49d0",
+            "cf288230-ff3f-5fe6-960d-7556beb9b15f",
+            "3673e5af-4b17-57f3-b9a4-7de906abf68b",
+            "3486fece-d7a3-58e0-a818-dd3796662b51",
+        ),
+        tool_baseboard_ids=(
+            "fd1c9f17-33f8-5568-adf1-f2bb2574bb2c",
+            "2fcc352a-9c35-5836-89a5-c8d887651be5",
+            "9d8d36d5-c4b8-5e11-b14e-9f25b9d440a8",
         ),
     ),
 )

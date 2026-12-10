@@ -6,7 +6,8 @@ the fields (learn.microsoft.com, "Specifying hardware IDs for a computer") but n
 text encoding, how a field is written, or what happens when one is missing. This module reproduces
 the list Windows itself writes at boot (the registry value ``ComputerHardwareIds`` under
 ``HKLM\\SYSTEM\\CurrentControlSet\\Control\\SystemInformation``), measured on Windows 11 build 26100
-against nine SMBIOS tables that vary one string rule each (the vectors in the test suite):
+against fourteen SMBIOS tables that vary one rule each (the vectors in the test suite) and checked
+on a physical machine (build 26300), where all ten listed ids matched:
 
 * namespace ``70ffd812-4c7f-4c7d-0000-000000000000``, the fields joined by ``&``, hashed as UTF-16LE;
 * a string's bytes are read one character each through Windows-1252, the ANSI code page of the
@@ -17,19 +18,24 @@ against nine SMBIOS tables that vary one string rule each (the vectors in the te
   ``0`` characters all stay (fwupd, whose rules this module first followed, cuts all of them);
 * a string with nothing left is missing, like a string index of 0, an absent structure or an offset
   past the structure;
-* a missing Family is hashed as an empty string in HardwareID-00, -01, -04 and -05, and a missing
-  ProductName in -00, -01 and -02; any other missing field leaves out every CHID that needs it.
-  The five ids with baseboard fields (-03, -06, -08, -10, -13) could not be measured with a field
-  missing, so there every missing field leaves the CHID out;
+* a missing Family is hashed as an empty string in HardwareID-00, -01, -03, -04 and -05, and a
+  missing ProductName in -00, -01 and -02; any other missing field leaves out every CHID that
+  needs it;
 * BIOS major and minor release as two lower-case hex digits (``%02x``), leading zeros kept;
 * the enclosure as the whole type-3 byte at 05h in lower-case hex (``%x``), the chassis-lock bit
   included, then its leading zeros cut (a byte of 0 gives an empty string).
 
-The Microsoft tool ``ComputerHardwareIds.exe`` (WDK 10.0.26100) agrees with the registry except for
-a missing ProductName, where it lists none of -00 to -02; Windows' own list is followed.
+Windows' own list never carries the five ids built on the baseboard (-03, -06, -08, -10, -13),
+not on the VM and not on the physical machine, though both had a full type-2 structure. The
+Microsoft tool ``ComputerHardwareIds.exe`` (WDK 10.0.26100) does compute them, and so does this
+module, by the tool's rules (measured: they match it in all five baseboard variants), so that a
+changed baseboard still changes an id. The reading names the ids Windows lists under
+``listed_by_windows``. Elsewhere the tool agrees with the registry except for a missing
+ProductName, where it lists none of -00 to -02; Windows' own list is followed there.
 
 Contents:
     * :data:`CHID_NAMESPACE` - the namespace every CHID is derived in.
+    * :data:`LISTED_BY_WINDOWS` - the key naming the ids Windows lists itself.
     * :class:`ChidField` - the SMBIOS values CHIDs combine.
     * :class:`ChidSource` - what a set of values was read from.
     * :data:`CHID_COMBINATIONS` - the fields of HardwareID-00 to HardwareID-14.
@@ -140,11 +146,17 @@ _EMPTY_WHEN_MISSING: Final[Mapping[int, frozenset[ChidField]]] = MappingProxyTyp
         0: frozenset({_F.FAMILY, _F.PRODUCT_NAME}),
         1: frozenset({_F.FAMILY, _F.PRODUCT_NAME}),
         2: frozenset({_F.PRODUCT_NAME}),
+        3: frozenset({_F.FAMILY}),
         4: frozenset({_F.FAMILY}),
         5: frozenset({_F.FAMILY}),
     }
 )
 _NONE_EMPTY: Final[frozenset[ChidField]] = frozenset()
+# The ids built on the baseboard: ComputerHardwareIds.exe computes them, Windows' own registry list
+# never carries them (measured on a VM and on physical hardware with a full type-2 structure).
+_BASEBOARD_IDS: Final = frozenset({3, 6, 8, 10, 13})
+#: The key of the list naming the ids Windows itself lists for the machine.
+LISTED_BY_WINDOWS: Final = "listed_by_windows"
 
 # (structure type, offset, field) for each string field, Microsoft's table.
 _STRINGS: Final = (
@@ -306,19 +318,27 @@ def _label(index: int) -> str:
 
 
 def computer_hardware_ids(inputs: ChidInputs) -> JsonObject:
-    """Return the fifteen CHIDs as reading JSON: ``computed_from`` and ``HardwareID-00`` to ``-14``.
+    """Return the fifteen CHIDs as reading JSON.
 
-    A CHID that needs a field the machine lacks is null, except where Windows hashes that field as
-    an empty string (a missing Family in -00, -01, -04, -05; a missing ProductName in -00 to -02).
+    The object holds ``computed_from``, ``HardwareID-00`` to ``-14`` and :data:`LISTED_BY_WINDOWS`,
+    the labels of the ids Windows writes to its own list (every id that is not null and not built
+    on the baseboard). A CHID that needs a field the machine lacks is null, except where Windows
+    hashes that field as an empty string (a missing Family in -00, -01, -03, -04, -05; a missing
+    ProductName in -00 to -02).
 
     Example:
         >>> ids = computer_hardware_ids(ChidInputs(ChidSource.TABLE, {ChidField.MANUFACTURER: "LENOVO"}))
-        >>> ids["computed_from"], ids["HardwareID-14"], ids["HardwareID-13"]
-        ('smbios table', '6de5d951-d755-576b-bd09-c5cf66b27234', None)
+        >>> ids["computed_from"], ids["HardwareID-14"], ids["HardwareID-13"], ids["listed_by_windows"]
+        ('smbios table', '6de5d951-d755-576b-bd09-c5cf66b27234', None, ['HardwareID-14'])
     """
     out: JsonObject = {"computed_from": inputs.source.value}
+    listed: list[JsonValue] = []
     for index, fields in enumerate(CHID_COMBINATIONS):
-        out[_label(index)] = _combination_chid(inputs.values, fields, _EMPTY_WHEN_MISSING.get(index, _NONE_EMPTY))
+        value = _combination_chid(inputs.values, fields, _EMPTY_WHEN_MISSING.get(index, _NONE_EMPTY))
+        out[_label(index)] = value
+        if value is not None and index not in _BASEBOARD_IDS:
+            listed.append(_label(index))
+    out[LISTED_BY_WINDOWS] = listed
     return out
 
 
@@ -337,6 +357,7 @@ def _combination_chid(
 __all__ = [
     "CHID_COMBINATIONS",
     "CHID_NAMESPACE",
+    "LISTED_BY_WINDOWS",
     "ChidField",
     "ChidInputs",
     "ChidSource",

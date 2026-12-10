@@ -21,10 +21,13 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 - The summary's `disks` entries carry `controller_vmbus_instance`, the channel instance id of the
   VMBus controller a disk hangs on, on both OSes; such a disk has `controller` `null`.
 - `smbios.chids`: the fifteen computer hardware ids Windows matches drivers and firmware by
-  (`HardwareID-00` to `-14`, null where Windows lists none). They are the list Windows itself
-  writes at boot (`ComputerHardwareIds` in the registry), checked against nine recorded tables:
-  SMBIOS strings read as Windows-1252, only trailing spaces cut, a blank string treated as missing,
-  and a missing Family or product name hashed as an empty string in the ids where Windows does.
+  (`HardwareID-00` to `-14`, null where a field they need is missing). They follow the list
+  Windows itself writes at boot (`ComputerHardwareIds` in the registry), checked against fourteen
+  recorded tables and one physical machine: SMBIOS strings read as Windows-1252, only trailing
+  spaces cut, a blank string treated as missing, and a missing Family or product name hashed as an
+  empty string in the ids where Windows does. Windows' own list never holds the five ids built on
+  the baseboard (`-03`, `-06`, `-08`, `-10`, `-13`); they are computed as Microsoft's
+  `ComputerHardwareIds.exe` computes them, and `listed_by_windows` names the ids Windows lists.
   This differs from fwupd's rules wherever a field is missing, blank, padded, starts with `0` or is
   not plain ASCII. They are computed from the SMBIOS table, or on an unprivileged Linux reading
   from `/sys/class/dmi/id` (`computed_from` says which; there the chassis lock bit, leading

@@ -15,7 +15,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/domain/json_types.py`  -  `JsonValue` / `JsonObject` type aliases for readings
 - `src/fingerprint_machine/domain/machine_errors.py`  -  `SourceError`, `MissingKeyError`, `MissingPathError`, `NeedsRootError`, `UnsupportedPlatformError`, `NotAReadingError`
 - `src/fingerprint_machine/domain/smbios.py`  -  SMBIOS (DSP0134) parser and per-type decoders; `split_raw_smbios` for the RSMB block
-- `src/fingerprint_machine/domain/chid.py`  -  The fifteen computer hardware ids (CHIDs, `HardwareID-00` to `-14`) as Windows writes them to the registry at boot, from the SMBIOS table or from the `/sys/class/dmi/id` values
+- `src/fingerprint_machine/domain/chid.py`  -  The fifteen computer hardware ids (CHIDs, `HardwareID-00` to `-14`) as Windows writes them to the registry at boot (the five baseboard ids, which Windows never lists, as Microsoft's tool computes them; `listed_by_windows` names the rest), from the SMBIOS table or from the `/sys/class/dmi/id` values
 - `src/fingerprint_machine/domain/identity.py`  -  PCI instance serials, VMware PVSCSI SAS WWID, product-key masking, withheld registry values, machine SID, ACPI/MSDM, TBS device info
 - `src/fingerprint_machine/domain/vpd.py`  -  SCSI VPD pages 0x80 (unit serial) and 0x83 (device identification designators)
 - `src/fingerprint_machine/domain/blockdev.py`  -  I/O scheduler line, udev database record, the PCI addresses in a sysfs device path

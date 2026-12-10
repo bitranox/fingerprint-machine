@@ -128,8 +128,29 @@ def test_a_missing_field_leaves_out_only_the_ids_that_need_it() -> None:
 def test_a_recorded_table_gives_exactly_the_ids_windows_wrote(vector: WindowsChidVector) -> None:
     chids = decode_smbios(base64.b64decode(vector.table_base64), "2.8")["chids"]
     assert isinstance(chids, dict)
-    ours = {value for key, value in chids.items() if key.startswith("HardwareID-") and isinstance(value, str)}
-    assert ours == set(vector.registry_ids)
+    listed = chids["listed_by_windows"]
+    assert isinstance(listed, list)
+    ids = [chids[label] for label in listed if isinstance(label, str)]
+    assert {value for value in ids if isinstance(value, str)} == set(vector.registry_ids)
+    assert len(ids) == len(vector.registry_ids)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("vector", WINDOWS_CHID_VECTORS, ids=lambda v: v.name)
+def test_a_recorded_table_gives_the_baseboard_ids_the_microsoft_tool_lists(vector: WindowsChidVector) -> None:
+    chids = decode_smbios(base64.b64decode(vector.table_base64), "2.8")["chids"]
+    assert isinstance(chids, dict)
+    baseboard = [chids[f"HardwareID-{index:02d}"] for index in (3, 6, 8, 10, 13)]
+    assert {value for value in baseboard if isinstance(value, str)} == set(vector.tool_baseboard_ids)
+
+
+@pytest.mark.os_agnostic
+def test_windows_lists_every_computed_id_except_the_baseboard_ones() -> None:
+    values = dict.fromkeys(ChidField, "x")
+    ids = computer_hardware_ids(ChidInputs(ChidSource.TABLE, values))
+    assert all(ids[f"HardwareID-{index:02d}"] is not None for index in range(15))
+    expected = [f"HardwareID-{index:02d}" for index in range(15) if index not in (3, 6, 8, 10, 13)]
+    assert ids["listed_by_windows"] == expected
 
 
 def _manufacturer(text: str) -> str | None:
@@ -162,7 +183,7 @@ def test_string_bytes_are_read_as_windows_1252() -> None:
 @pytest.mark.parametrize(
     ("missing", "hashed_empty"),
     [
-        (ChidField.FAMILY, frozenset({0, 1, 4, 5})),
+        (ChidField.FAMILY, frozenset({0, 1, 3, 4, 5})),
         (ChidField.PRODUCT_NAME, frozenset({0, 1, 2})),
         (ChidField.PRODUCT_SKU, frozenset[int]()),
         (ChidField.BASEBOARD_PRODUCT, frozenset[int]()),

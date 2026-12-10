@@ -46,7 +46,7 @@ def test_system_keeps_the_keys_a_baseline_reader_expects() -> None:
 def test_the_decoded_table_carries_its_computer_hardware_ids() -> None:
     chids = decode_smbios(smbios_table(), "3.1")["chids"]
     assert isinstance(chids, dict)
-    assert (chids["computed_from"], len(chids)) == ("smbios table", 16)
+    assert (chids["computed_from"], len(chids)) == ("smbios table", 17)
     assert chids["HardwareID-14"] == _chid("Example Systems")
     # The builder's chassis byte is 0x81: type 1 (Other) with the lock bit, kept as fwupd keeps it.
     assert chids["HardwareID-12"] == _chid("Example Systems", "81")
