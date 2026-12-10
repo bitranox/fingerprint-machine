@@ -206,8 +206,9 @@ The full sections follow the summary. `--section` reads any of them alone:
 
 | Section | What it holds |
 |---|---|
-| `smbios` | The raw SMBIOS table with every structure; BIOS, system, board, chassis, CPU, slots, memory, OEM strings and onboard devices decoded field by field. Linux adds the entry point and every `/sys/class/dmi/id` value |
+| `smbios` | The raw SMBIOS table with every structure; BIOS, system, board, chassis, CPU, slots, memory, OEM strings and onboard devices decoded field by field; the computer hardware ids (`chids`). Linux adds the entry point and every `/sys/class/dmi/id` value |
 | `acpi` | ACPI table headers (OEM ids), and whether an MSDM table holds a product key |
+| `uefi` | UEFI variables: `SecureBoot`, `SetupMode`, `PK`, `KEK`, `db`, `dbx`, `BootOrder` and the boot entries it names, decoded; on Linux every variable by name and hash. Windows needs an elevated reading |
 | `platform` | Windows: BIOS, computer system (domain or workgroup included), product, baseboard and enclosure from WMI, and the BIOS and system values in the registry. Linux: kernel and command line, os-release, hostname, machine id, D-Bus machine id, boot id, DMI modalias, container and hypervisor detection, clock source |
 | `cpu` | Windows: processors and caches from WMI, and every logical processor's registry description. Linux: `/proc/cpuinfo` per CPU, topology, caches, frequency, SMT, vulnerabilities |
 | `cpuid` | The CPU's CPUID leaves (Windows and Linux): vendor, family, model, stepping, brand, feature flags, every hypervisor signature (`0x40000000` and the later bases), and each leaf read as raw registers |

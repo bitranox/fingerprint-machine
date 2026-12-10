@@ -53,7 +53,8 @@ if TYPE_CHECKING:
 
 #: The reading layout version. 1 was the predecessor script's layout (``probe_version``); 3 added
 #: ``meta.os``, Linux readings and the ``cpuid`` section; 4 added ``vmbus_instance`` to the
-#: summary's NICs and storage controllers, and VMBus storage controllers to the summary.
+#: summary's NICs and storage controllers, and VMBus storage controllers to the summary;
+#: ``smbios.chids`` and the ``uefi`` section.
 SCHEMA_VERSION = 4
 
 _STORAGE = "root/Microsoft/Windows/Storage"

@@ -15,6 +15,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/domain/json_types.py`  -  `JsonValue` / `JsonObject` type aliases for readings
 - `src/fingerprint_machine/domain/machine_errors.py`  -  `SourceError`, `MissingKeyError`, `MissingPathError`, `NeedsRootError`, `UnsupportedPlatformError`, `NotAReadingError`
 - `src/fingerprint_machine/domain/smbios.py`  -  SMBIOS (DSP0134) parser and per-type decoders; `split_raw_smbios` for the RSMB block
+- `src/fingerprint_machine/domain/chid.py`  -  The fifteen computer hardware ids (CHIDs, `HardwareID-00` to `-14`) as fwupd computes them, from the SMBIOS table or from the `/sys/class/dmi/id` values
 - `src/fingerprint_machine/domain/identity.py`  -  PCI instance serials, VMware PVSCSI SAS WWID, product-key masking, withheld registry values, machine SID, ACPI/MSDM, TBS device info
 - `src/fingerprint_machine/domain/vpd.py`  -  SCSI VPD pages 0x80 (unit serial) and 0x83 (device identification designators)
 - `src/fingerprint_machine/domain/blockdev.py`  -  I/O scheduler line, udev database record, the PCI addresses in a sysfs device path
@@ -23,6 +24,8 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/domain/resolv.py`  -  `resolv.conf` parser
 - `src/fingerprint_machine/domain/cpuid.py`  -  CPUID registers and queries, which leaves to ask next, and the decoder (vendor, signature, brand, feature names, hypervisor bases)
 - `src/fingerprint_machine/domain/certificates.py`  -  EK certificate from a registry store blob; public fields only
+- `src/fingerprint_machine/domain/uefi_variables.py`  -  UEFI variable ids, the allowlist, the size cap, and the decoders: flags, `BootOrder`, `Boot####` load options, signature lists (db, dbx, PK, KEK)
+- `src/fingerprint_machine/domain/efivars.py`  -  efivarfs paths, an efivarfs file's attributes and data, the variable name and GUID a file name holds
 - `src/fingerprint_machine/domain/network.py`  -  Joins the per-adapter WMI classes and the network class key into one record per adapter
 - `src/fingerprint_machine/domain/summary.py`  -  The `summary` block of a reading: picks the Windows or the Linux builder
 - `src/fingerprint_machine/domain/summary_model.py`  -  The summary as frozen records, the same fields on both OSes, and `fill_missing`
@@ -51,6 +54,8 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/application/collect.py`  -  Builds a reading: picks the OS by the sources given, reads the Windows sections, each question guarded, product keys masked
 - `src/fingerprint_machine/application/collect_linux.py`  -  The sections of a Linux reading
 - `src/fingerprint_machine/application/collect_cpuid.py`  -  The `cpuid` section on either OS: each leaf guarded, recorded raw, then decoded
+- `src/fingerprint_machine/application/uefi.py`  -  The `uefi` section on either OS: the allowlisted variables and the boot entries `BootOrder` names, each guarded; on Linux every efivarfs file by name and hash, read one at a time
+- `src/fingerprint_machine/application/efivarfs.py`  -  The Linux firmware type and the efivarfs listing, refused when efivarfs is not mounted
 - `src/fingerprint_machine/application/windows_values.py`  -  Registry and CIM reader helpers for the Windows sections: an absent key as None, reader factories
 - `src/fingerprint_machine/application/windows_pci.py`  -  The Windows `pci` section: every PCI function with its ids, place in the device tree, device properties, allocated ranges and interrupts; system interrupt, I/O, memory and DMA tables
 - `src/fingerprint_machine/application/windows_hardware.py`  -  Every processor's registry description, the NUMA nodes, the SCSI device map with decoded INQUIRY and VPD, every monitor's EDID
@@ -84,8 +89,9 @@ moves or removes a module, a CLI option or a public name.
   - `commands/logging.py`  -  logdemo command
   - `commands/machine.py`  -  collect, compare, check commands
   - `machine_output.py`  -  JSON envelope, `--json-bare`, rich tables and `MachineExit` codes for the machine commands
-- `src/fingerprint_machine/adapters/windows/platform.py`  -  `PwshpyPlatformSource`: WMI/CIM through pwshpy, firmware tables
+- `src/fingerprint_machine/adapters/windows/platform.py`  -  `PwshpyPlatformSource`: WMI/CIM through pwshpy, firmware tables, UEFI variables
 - `src/fingerprint_machine/adapters/windows/firmware.py`  -  ctypes calls: `GetSystemFirmwareTable` (RSMB, ACPI), `GetFirmwareType`, `Tbsi_GetDeviceInfo`
+- `src/fingerprint_machine/adapters/windows/uefi_vars.py`  -  ctypes calls: one UEFI variable through `GetFirmwareEnvironmentVariableExW`, with `SeSystemEnvironmentPrivilege` enabled for the call and restored; the buffer and error rules
 - `src/fingerprint_machine/adapters/windows/devnode.py`  -  ctypes calls into cfgmgr32: one device property of a device instance, present or not
 - `src/fingerprint_machine/adapters/windows/kernel.py`  -  ctypes calls: the NUMA nodes (kernel32) and the Kernel DMA Protection state (`NtQuerySystemInformation`)
 - `src/fingerprint_machine/adapters/windows/registry.py`  -  `LibRegistrySource`: registry through lib_registry (fake_winreg off Windows)

@@ -20,6 +20,19 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   `proc_name` (`storvsc_host`).
 - The summary's `disks` entries carry `controller_vmbus_instance`, the channel instance id of the
   VMBus controller a disk hangs on, on both OSes; such a disk has `controller` `null`.
+- `smbios.chids`: the fifteen computer hardware ids Windows matches drivers and firmware by
+  (`HardwareID-00` to `-14`, null where a field is missing). They are computed as fwupd computes
+  them, from the SMBIOS table, or on an unprivileged Linux reading from `/sys/class/dmi/id`
+  (`computed_from` says which; there the chassis lock bit is lost).
+- The `uefi` section, after `acpi`:
+  - `SecureBoot`, `SetupMode`, `PK`, `KEK`, `db`, `dbx`, `BootOrder` and the `Boot####` entries it
+    names, read and decoded on both OSes. Key databases are listed entry by entry: certificates by
+    subject, issuer, serial and SHA-256, hashes by value.
+  - On Linux every variable is also listed by name, attributes, size and SHA-256.
+  - Windows needs an elevated reading (`SeSystemEnvironmentPrivilege`). Unelevated, each row
+    records the refusal.
+  - A machine that booted BIOS has empty lists. A Linux machine that booted UEFI without efivarfs
+    mounted (a container) records the section as one error.
 
 ### Fixed
 
@@ -40,7 +53,7 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   `pci.devices[=<vendor>/<device>/<subsystem vendor>/<subsystem>/<class>]`, with `#2`, `#3` for
   entries sharing a key. `collect`'s `skipped` paths and the summary keep their index paths.
 - Readings record schema version 4. Comparing against a schema 3 baseline marks the new summary
-  fields `newer-probe-only`.
+  fields, `smbios.chids` and the `uefi` section `newer-probe-only`.
 - The summary's `nics` and `scsi_controllers` list devices on PCI first in address order, then
   devices on VMBus by instance id, then devices placed on neither, on both OSes.
 
