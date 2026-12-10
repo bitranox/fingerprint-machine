@@ -25,11 +25,12 @@ from typing import TYPE_CHECKING
 
 from ..domain.certificates import describe_certificate
 from ..domain.devmapper import DmKind, classify_dm_uuid
-from ..domain.efivars import EFIVARS, EfiVariable, FirmwareType, decode_efivar_flag, efivar_path
+from ..domain.efivars import EfiVariable, FirmwareType, decode_efivar_flag, efivar_path
 from ..domain.luks import LUKS_PROBE_BYTES, decode_luks_header, luks_header_size
-from ..domain.machine_errors import MissingPathError, SourceError
+from ..domain.machine_errors import MissingPathError
 from ..domain.procfs import parse_apparmor_modes, parse_choice, parse_module_names
 from ..domain.tpm2 import TpmResponseError
+from .efivarfs import efivar_names, firmware_type
 from .guard import guarded
 from .linux_files import file_values, item_section, optional_dir, optional_text, text
 
@@ -39,7 +40,6 @@ if TYPE_CHECKING:
 
 #: The TCG EK credential profile's NV indices: RSA 2048 and ECC NIST P-256 EK certificates.
 EK_CERTIFICATE_INDICES = (0x01C00002, 0x01C0000A)
-_EFI = "/sys/firmware/efi"
 _TPM_CLASS = "/sys/class/tpm"
 _SECURITYFS = "/sys/kernel/security"
 _SELINUX = "/sys/fs/selinux"
@@ -60,28 +60,15 @@ _FIREWALL_MODULES = frozenset(
 )
 
 
-def _firmware_type(src: LinuxSource) -> FirmwareType:
-    return FirmwareType.UEFI if optional_dir(src, _EFI) else FirmwareType.BIOS
-
-
 def _flag(src: LinuxSource, variable: EfiVariable) -> int:
     return int(decode_efivar_flag(src.read_bytes(efivar_path(variable), max_bytes=_EFIVAR_MAX)))
 
 
-def _efivar_names(src: LinuxSource) -> set[str]:
-    """The UEFI variables visible; refuse when there are none (efivarfs not mounted here)."""
-    names = set(src.list_dir(EFIVARS))
-    if not names:
-        msg = f"{EFIVARS}: no UEFI variables visible (efivarfs is not mounted)"
-        raise SourceError(msg)
-    return names
-
-
 def _secure_boot(src: LinuxSources) -> JsonValue:
     # Named as Windows names them (HKLM\...\SecureBoot\State), 0 or 1, so the two compare.
-    if _firmware_type(src.system) == FirmwareType.BIOS:
+    if firmware_type(src.system) == FirmwareType.BIOS:
         return None
-    _efivar_names(src.system)
+    efivar_names(src.system)
     return {
         "UEFISecureBootEnabled": guarded(lambda: _flag(src.system, EfiVariable.SECURE_BOOT)),
         "SetupMode": guarded(lambda: _flag(src.system, EfiVariable.SETUP_MODE)),
@@ -89,9 +76,9 @@ def _secure_boot(src: LinuxSources) -> JsonValue:
 
 
 def _mok(src: LinuxSources) -> JsonValue:
-    if _firmware_type(src.system) == FirmwareType.BIOS:
+    if firmware_type(src.system) == FirmwareType.BIOS:
         return None
-    names = _efivar_names(src.system)
+    names = set(efivar_names(src.system))
     state = EfiVariable.MOK_SB_STATE_RT
     disabled = guarded(lambda: _flag(src.system, state)) if state.file_name in names else False
     return {"validation_disabled": disabled, "mok_list_present": EfiVariable.MOK_LIST_RT.file_name in names}
@@ -222,7 +209,7 @@ def read_linux_security(src: LinuxSources) -> JsonValue:
     return item_section(
         src,
         {
-            "firmware_type": lambda s: _firmware_type(s.system).value,
+            "firmware_type": lambda s: firmware_type(s.system).value,
             "secure_boot": _secure_boot,
             "mok": _mok,
             "tpm": _tpm,

@@ -38,15 +38,12 @@ import sys
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 from ...domain.machine_errors import SourceError
-from ...domain.uefi_variables import FirmwareVariable
+from ...domain.uefi_variables import MAX_VARIABLE_BYTES, FirmwareVariable
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
 _START_BUFFER: Final = 4096
-# The largest variable read whole; a key database runs to tens of KiB. A variable past this is
-# refused rather than truncated, so a reading never records half of one.
-MAX_VARIABLE_BYTES: Final = 1 << 20
 
 _ERROR_INVALID_FUNCTION: Final = 1
 _ERROR_INSUFFICIENT_BUFFER: Final = 122
@@ -265,7 +262,6 @@ def firmware_variable(name: str, guid: str) -> FirmwareVariable | None:
 
 
 __all__ = [
-    "MAX_VARIABLE_BYTES",
     "CallResult",
     "VariableCall",
     "firmware_variable",

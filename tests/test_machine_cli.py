@@ -60,6 +60,7 @@ def test_collect_json_is_an_envelope_with_every_section() -> None:
     for section in (
         "smbios",
         "acpi",
+        "uefi",
         "platform",
         "cpu",
         "cpuid",

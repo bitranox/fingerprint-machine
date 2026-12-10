@@ -39,6 +39,7 @@ from .collect_linux import LINUX_SECTIONS, read_linux_section
 from .guard import Answer, ask, guarded
 from .machine_ports import WindowsSources
 from .sections import Section
+from .uefi import read_windows_uefi
 from .windows_hardware import read_cpus, read_displays, read_numa, read_scsi_map
 from .windows_pci import read_windows_pci
 from .windows_security import SECURITY_READERS
@@ -306,6 +307,7 @@ WHOLE_SECTIONS: Final[Mapping[Section, Reader]] = MappingProxyType(
     {
         Section.CPUID: read_cpuid,
         Section.SMBIOS: read_smbios,
+        Section.UEFI: read_windows_uefi,
         Section.NETWORK: read_network,
         Section.DEVICES: read_devices,
         Section.PCI: read_windows_pci,

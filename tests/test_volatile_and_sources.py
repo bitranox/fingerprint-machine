@@ -129,6 +129,9 @@ def test_a_service_s_configuration_and_a_state_elsewhere_stay_scored() -> None:
         ("summary.memory.module_sizes", "smbios type 17 memory device"),
         ("smbios.system.uuid2", "smbios table"),
         ("smbios.chids.HardwareID-03", "smbios computer hardware ids (chid)"),
+        ("uefi.allowlisted[0].attributes", "uefi variable"),
+        ("uefi.allowlisted[=db/d719b2cb-3d3a-4596-a3bc-dad00e67656f].value.entries[=AB].hash", "uefi variable"),
+        ("uefi.variables[=Foo/3cc24e96-22c7-41d8-8863-8e39dcdcc2cf].sha256", "uefi variable"),
     ],
 )
 def test_a_compared_value_names_where_it_comes_from(path: str, source: str) -> None:

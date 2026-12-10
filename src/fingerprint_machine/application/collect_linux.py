@@ -28,6 +28,7 @@ from .linux_platform import read_linux_platform
 from .linux_security import read_linux_security
 from .linux_services import read_linux_services
 from .sections import Section
+from .uefi import read_linux_uefi
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -41,6 +42,7 @@ LINUX_SECTIONS: Final[Mapping[Section, Callable[[LinuxSources], JsonValue]]] = M
         Section.CPUID: read_cpuid,
         Section.SMBIOS: read_linux_smbios,
         Section.ACPI: read_linux_acpi,
+        Section.UEFI: read_linux_uefi,
         Section.PLATFORM: read_linux_platform,
         Section.CPU: read_linux_cpu,
         Section.MEMORY: read_linux_memory,

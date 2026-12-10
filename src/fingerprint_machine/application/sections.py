@@ -18,6 +18,7 @@ class Section(StrEnum):
 
     SMBIOS = "smbios"
     ACPI = "acpi"
+    UEFI = "uefi"
     PLATFORM = "platform"
     CPU = "cpu"
     CPUID = "cpuid"

@@ -247,6 +247,21 @@ def test_security_on_the_bios_kvm_guest_has_no_secure_boot_and_no_tpm(tmp_path: 
 
 
 @pytest.mark.os_agnostic
+def test_uefi_on_the_vmware_guest_reads_the_allowlist_and_lists_every_variable(tmp_path: Path) -> None:
+    uefi = _section("uefi", _factory(tmp_path, Guest.VMWARE))
+    allowlisted = {str(_obj(r)["name"]): _obj(r) for r in _list(uefi["allowlisted"])}
+    assert (allowlisted["SecureBoot"]["value"], allowlisted["SetupMode"]["value"]) == (True, False)
+    assert allowlisted["BootOrder"]["present"] is False
+    listed = [(_obj(r)["name"], _obj(r)["size"]) for r in _list(uefi["variables"])]
+    assert listed == [("MokListRT", 1), ("SecureBoot", 1), ("SetupMode", 1)]
+
+
+@pytest.mark.os_agnostic
+def test_uefi_on_the_bios_kvm_guest_is_empty(tmp_path: Path) -> None:
+    assert _section("uefi", _factory(tmp_path, Guest.KVM)) == {"allowlisted": [], "variables": []}
+
+
+@pytest.mark.os_agnostic
 @pytest.mark.parametrize(
     ("guest", "running"),
     [(Guest.VMWARE, {"open-vm-tools"}), (Guest.KVM, {"qemu-guest-agent", "cloud-init"})],
@@ -290,7 +305,9 @@ def test_a_root_only_file_is_recorded_as_needs_root_and_its_neighbours_are_read(
 def test_a_full_linux_reading_holds_every_system_section(tmp_path: Path) -> None:
     reading = _obj(_obj(json.loads(_run([], _factory(tmp_path, Guest.KVM))))["data"])
     sections = _list(_obj(reading["meta"])["sections"])
-    assert set(_SYSTEM_SECTIONS) <= set(sections)
+    # uefi is not in _SYSTEM_SECTIONS: the test that reads this Linux machine's own sections would
+    # meet a container with /sys/firmware/efi but no efivarfs, where the section is refused whole.
+    assert {*_SYSTEM_SECTIONS, "uefi"} <= set(sections)
     summary = _obj(_obj(reading["summary"])["system"])
     assert summary["serial"] == "SER-0001"
 

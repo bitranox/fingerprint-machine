@@ -110,6 +110,7 @@ _SOURCES: Final[Mapping[str, str]] = MappingProxyType(
         "summary.security.tpm_*": "tpm",
         "security.tpm": "tpm",
         "security.ek_certificates": "tpm endorsement key certificate",
+        "uefi": "uefi variable",
     }
 )
 _PREFIXES = sorted(_SOURCES, key=len, reverse=True)

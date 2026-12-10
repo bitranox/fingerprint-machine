@@ -14,6 +14,7 @@ Contents:
     * :data:`EFI_GLOBAL_VARIABLE`, :data:`EFI_IMAGE_SECURITY_DATABASE` - the vendor GUIDs.
     * :class:`VariableId` - a variable's name and vendor GUID.
     * :class:`FirmwareVariable` - one variable's attributes and data.
+    * :data:`MAX_VARIABLE_BYTES` - the largest variable read whole.
     * :data:`ALLOWLIST` - the variables decoded on both OSes (``Boot####`` follow ``BootOrder``).
     * :func:`attribute_names` - the attribute bits a value sets.
     * :func:`boot_option_id` - the ``Boot####`` variable for one ``BootOrder`` entry.
@@ -45,6 +46,9 @@ if TYPE_CHECKING:
 EFI_GLOBAL_VARIABLE: Final = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
 #: EFI_IMAGE_SECURITY_DATABASE_GUID (ImageAuthentication.h): db, dbx, dbt.
 EFI_IMAGE_SECURITY_DATABASE: Final = "d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+#: The largest variable read whole, on both OSes; a key database runs to tens of KiB. A variable
+#: past this is refused rather than truncated, so a reading never records half of one.
+MAX_VARIABLE_BYTES: Final = 1 << 20
 
 # EFI_VARIABLE_* bits, UefiMultiPhase.h.
 _ATTRIBUTES: Final[tuple[tuple[int, str], ...]] = (
@@ -320,6 +324,7 @@ __all__ = [
     "BOOT_ORDER",
     "EFI_GLOBAL_VARIABLE",
     "EFI_IMAGE_SECURITY_DATABASE",
+    "MAX_VARIABLE_BYTES",
     "SECURE_BOOT",
     "SETUP_MODE",
     "FirmwareVariable",

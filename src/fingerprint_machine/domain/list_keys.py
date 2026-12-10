@@ -74,6 +74,12 @@ LIST_KEYS: Final[Mapping[str, tuple[KeyPart, ...]]] = MappingProxyType(
         # Linux hides these addresses from a reader that is not root; such entries pair as ``=?``.
         "pci.ioports.entries": (("start",),),
         "pci.iomem.entries": (("start",),),
+        # A boot entry or a variable added before another must not shift it; an efivarfs file
+        # whose name could not be split pairs by that file name.
+        "uefi.allowlisted": (("name",), ("guid",)),
+        "uefi.variables": (("name", "file"), ("guid",)),
+        # A dbx update adds hashes; a certificate pairs by its own hash.
+        "uefi.allowlisted[].value.entries": (("hash", "sha256"),),
     }
 )
 

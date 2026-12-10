@@ -12,13 +12,18 @@ Contents:
     * :data:`VARIABLE_GUIDS` - which vendor GUID each variable belongs to.
     * :func:`efivar_path` - the file a variable sits in.
     * :func:`decode_efivar_flag` - a one-byte flag variable.
+    * :func:`decode_efivar_file` - any variable file: its attributes and data.
+    * :func:`variable_from_file_name` - the name and vendor GUID a file name holds.
 """
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
+
+from .uefi_variables import FirmwareVariable, VariableId
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -37,6 +42,9 @@ EFI_GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
 SHIM_LOCK = "605dab50-e046-4300-abb6-3dd810dd8b23"
 EFIVARS = "/sys/firmware/efi/efivars"
 _ATTRIBUTES = 4
+# "<Name>-<vendor GUID>": a variable name may itself hold dashes, so the GUID is the 36 characters
+# after the last-but-four dash, and is checked rather than assumed.
+_FILE_NAME = re.compile(r"(?P<name>.+)-(?P<guid>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", re.I)
 
 
 class EfiVariable(StrEnum):
@@ -100,6 +108,40 @@ def decode_efivar_flag(raw: bytes) -> bool:
     return raw[_ATTRIBUTES] == 1
 
 
+def decode_efivar_file(raw: bytes) -> FirmwareVariable | None:
+    """Return a variable file's attributes (its first four bytes, little-endian) and data.
+
+    efivarfs shows a variable that is being created, before the firmware committed it, as an
+    empty file; that, and any file shorter than the attributes, is no variable (None).
+
+    Example:
+        >>> decode_efivar_file(b"\\x27\\0\\0\\0ab")
+        FirmwareVariable(attributes=39, data=b'ab')
+        >>> decode_efivar_file(b"") is None
+        True
+    """
+    if len(raw) < _ATTRIBUTES:
+        return None
+    return FirmwareVariable(int.from_bytes(raw[:_ATTRIBUTES], "little"), raw[_ATTRIBUTES:])
+
+
+def variable_from_file_name(file_name: str) -> VariableId:
+    """Return the variable name and vendor GUID (lower case) a file under :data:`EFIVARS` is named by.
+
+    Raises:
+        ValueError: the name does not end in ``-<vendor GUID>``; it is not split by guessing.
+
+    Example:
+        >>> variable_from_file_name("Boot-Next-8BE4DF61-93CA-11D2-AA0D-00E098032B8C")
+        VariableId(name='Boot-Next', guid='8be4df61-93ca-11d2-aa0d-00e098032b8c')
+    """
+    match = _FILE_NAME.fullmatch(file_name)
+    if match is None:
+        msg = f"{file_name!r} does not end in -<vendor GUID>"
+        raise ValueError(msg)
+    return VariableId(match["name"], match["guid"].lower())
+
+
 __all__ = [
     "EFIVARS",
     "EFI_GLOBAL",
@@ -107,6 +149,8 @@ __all__ = [
     "VARIABLE_GUIDS",
     "EfiVariable",
     "FirmwareType",
+    "decode_efivar_file",
     "decode_efivar_flag",
     "efivar_path",
+    "variable_from_file_name",
 ]
