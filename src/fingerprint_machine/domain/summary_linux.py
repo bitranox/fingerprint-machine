@@ -45,6 +45,7 @@ from .summary_values import (
     rows,
     split_pci_address,
     text,
+    vmbus_channels,
     vmbus_instance_from_path,
 )
 from .vpd import Association
@@ -127,7 +128,7 @@ def _slots(body: JsonObject) -> dict[str, int | None]:
     return {str(d.get("address")): integer(d.get("slot")) for d in rows(body, "pci", "devices")}
 
 
-def _nic(record: JsonObject, slots: dict[str, int | None]) -> NicSummary:
+def _nic(record: JsonObject, slots: dict[str, int | None], channels: frozenset[str]) -> NicSummary:
     pci = obj(record, "pci")
     address = text(pci.get("address"))
     numbers = split_pci_address(address)
@@ -137,7 +138,7 @@ def _nic(record: JsonObject, slots: dict[str, int | None]) -> NicSummary:
         interface_index=integer(record.get("index")),
         pci_serial=canonical_dsn(pci.get("device_serial_number")),
         pci_address=address,
-        vmbus_instance=vmbus_instance_from_path(record.get("device_path")),
+        vmbus_instance=vmbus_instance_from_path(record.get("device_path"), channels=channels),
         driver=text(obj(record, "driver").get("driver")) or text(pci.get("driver")),
         bus=numbers.bus,
         device=numbers.device,
@@ -180,7 +181,7 @@ def _controller(row: JsonObject, host_drivers: dict[str, str]) -> ScsiController
     )
 
 
-def _vmbus_controllers(body: JsonObject) -> list[ScsiControllerSummary]:
+def _vmbus_controllers(body: JsonObject, channels: frozenset[str]) -> list[ScsiControllerSummary]:
     """One controller per VMBus channel that carries SCSI hosts, in first-seen order.
 
     A storvsc channel is the controller; its SCSI host names the driver. The ``disks`` section's
@@ -188,7 +189,7 @@ def _vmbus_controllers(body: JsonObject) -> list[ScsiControllerSummary]:
     """
     found: dict[str, ScsiControllerSummary] = {}
     for host in rows(body, "disks", "scsi_hosts"):
-        instance = vmbus_instance_from_path(host.get("device_path"))
+        instance = vmbus_instance_from_path(host.get("device_path"), channels=channels)
         if instance is not None:
             controller = ScsiControllerSummary(vmbus_instance=instance, driver=text(host.get("proc_name")))
             found.setdefault(instance, controller)
@@ -239,7 +240,7 @@ def _logical_unit_designator(device: JsonObject) -> str | None:
     return None
 
 
-def _disk(record: JsonObject) -> DiskSummary:
+def _disk(record: JsonObject, channels: frozenset[str]) -> DiskSummary:
     device = obj(record, "device")
     table = _partition_table(record)
     return DiskSummary(
@@ -255,6 +256,7 @@ def _disk(record: JsonObject) -> DiskSummary:
         or canonical_disk_id(device.get("wwid"))
         or _logical_unit_designator(device),
         controller=text(record.get("controller")),
+        controller_vmbus_instance=vmbus_instance_from_path(record.get("device_path"), channels=channels),
     )
 
 
@@ -301,10 +303,10 @@ def summarize_linux(body: JsonObject) -> Summary:
         >>> [(n.name, n.mac) for n in s.nics], s.windows.edition
         ([('ens192', '00:50:56:00:00:01')], None)
     """
-    slots, host_drivers = _slots(body), _host_drivers(body)
-    nics = (_nic(r, slots) for r in _hardware(rows(body, "network", "adapters")))
+    slots, host_drivers, channels = _slots(body), _host_drivers(body), vmbus_channels(body)
+    nics = (_nic(r, slots, channels) for r in _hardware(rows(body, "network", "adapters")))
     controllers = [_controller(r, host_drivers) for r in rows(body, "disks", "controllers")]
-    controllers.extend(_vmbus_controllers(body))
+    controllers.extend(_vmbus_controllers(body, channels))
     disks = (r for r in _hardware(rows(body, "disks", "block_devices")) if not _is_optical(r))
     return Summary(
         system=_system(body),
@@ -314,7 +316,7 @@ def summarize_linux(body: JsonObject) -> Summary:
         scsi_controllers=tuple(
             sorted(controllers, key=lambda c: device_order(c.pci_address, vmbus_instance=c.vmbus_instance))
         ),
-        disks=tuple(_disk(r) for r in disks),
+        disks=tuple(_disk(r, channels) for r in disks),
         os=_os(body),
         security=_security(body),
     )

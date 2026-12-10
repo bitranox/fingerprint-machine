@@ -437,3 +437,124 @@ def test_one_machine_read_under_both_oses_places_its_devices_alike() -> None:
     assert [(n.pci_address, n.vmbus_instance) for n in linux.nics] == expected_nics
     assert [(c.pci_address, c.vmbus_instance) for c in windows.scsi_controllers] == expected_controllers
     assert [(c.pci_address, c.vmbus_instance) for c in linux.scsi_controllers] == expected_controllers
+
+
+# OpenVMM's VMBus root is the ACPI node MSFT1000:00 (its _HID; Linux binds it through the _CID
+# "VMBus"), so the root's name says nothing; the devices section records each channel on bus vmbus.
+_MSFT1000_ROOT = "../../devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00"
+# A made-up storvsc channel; Windows's MSFT_Disk.Location writes its first 32 bits as
+# "Device 23147 : Function 31885" (0x5A6B, 0x7C8D).
+_DISK_CHANNEL = "5A6B7C8D-0000-4000-8000-000000000004"
+_DISK_CHANNEL_LOCATION = "Integrated : Bus 0 : Device 23147 : Function 31885 : Adapter 2 : Port 0 : Target 0 : LUN 0"
+
+
+def _vmbus_instances(*instances: str) -> JsonObject:
+    return {"instances": [{"bus": "vmbus", "name": i.lower(), "instance_id": f"vmbus/{i.lower()}"} for i in instances]}
+
+
+def _storvsc_disk(name: str, root: str, instance: str) -> JsonObject:
+    return {"name": name, "controller": None,
+            "device_path": f"{root}/{instance.lower()}/host0/target0:0:0/0:0:0:0/block/{name}"}  # fmt: skip
+
+
+def _windows_vmbus_disk_body() -> JsonObject:
+    """One disk on the Hyper-V SCSI controller of channel _DISK_CHANNEL, as Windows reads it."""
+    controller: JsonObject = {"Name": "Hyper-V SCSI", "PNPDeviceID": _vmbus_pnp(_STORVSC_CLASS, _DISK_CHANNEL)}
+    return {
+        "disks": {"wmi": [{"Index": 0}], "storage": [{"Number": 0, "Location": _DISK_CHANNEL_LOCATION}]},
+        "hardware": {"scsi_controllers": [controller]},
+    }
+
+
+@pytest.mark.os_agnostic
+def test_a_linux_vmbus_device_below_an_msft1000_root_names_its_channel() -> None:
+    nic: JsonObject = {"name": "eth0", "device_path": f"{_MSFT1000_ROOT}/{_NIC_A.lower()}/net/eth0"}
+    host: JsonObject = {"name": "host0", "proc_name": "storvsc_host", "controller": None,
+                        "device_path": f"{_MSFT1000_ROOT}/{_SCSI_INSTANCE.lower()}/host0/scsi_host/host0"}  # fmt: skip
+    body: JsonObject = {
+        "network": {"adapters": [nic]},
+        "disks": {"scsi_hosts": [host]},
+        "devices": _vmbus_instances(_NIC_A, _SCSI_INSTANCE),
+    }
+    summary = summarize_linux(body)
+    assert [n.vmbus_instance for n in summary.nics] == [_NIC_A]
+    assert [(c.vmbus_instance, c.driver) for c in summary.scsi_controllers] == [(_SCSI_INSTANCE, "storvsc_host")]
+
+
+@pytest.mark.os_agnostic
+def test_a_guid_directory_on_no_vmbus_names_no_channel() -> None:
+    # A GUID-named device below a root that is no VMBus, with the devices section recording a
+    # different channel: no instance is made up from the directory name alone.
+    path = f"../../devices/platform/example.0/{_NIC_B.lower()}/net/eth0"
+    body: JsonObject = {"network": {"adapters": [{"name": "eth0", "device_path": path}]},
+                        "devices": _vmbus_instances(_NIC_A)}  # fmt: skip
+    (nic,) = summarize_linux(body).nics
+    assert nic.vmbus_instance is None
+
+
+@pytest.mark.os_agnostic
+def test_a_linux_disk_on_a_vmbus_controller_names_the_channel_and_no_pci_address() -> None:
+    body: JsonObject = {
+        "disks": {"block_devices": [_storvsc_disk("sda", _MSFT1000_ROOT, _DISK_CHANNEL)]},
+        "devices": _vmbus_instances(_DISK_CHANNEL),
+    }
+    (disk,) = summarize_linux(body).disks
+    assert (disk.controller, disk.controller_vmbus_instance) == (None, _DISK_CHANNEL)
+
+
+@pytest.mark.os_agnostic
+def test_a_windows_disk_on_a_vmbus_controller_names_the_channel_not_a_made_up_pci_address() -> None:
+    # MSFT_Disk.Location writes a VMBus controller's instance halves where a PCI device and
+    # function would stand; they are no PCI address (a device above 31, a function above 7).
+    (disk,) = summarize_windows(_windows_vmbus_disk_body()).disks
+    assert (disk.controller, disk.controller_vmbus_instance) == (None, _DISK_CHANNEL)
+
+
+@pytest.mark.os_agnostic
+def test_a_windows_location_out_of_pci_range_with_no_matching_channel_names_no_controller() -> None:
+    body: JsonObject = {
+        "disks": {"wmi": [{"Index": 0}], "storage": [{"Number": 0, "Location": _DISK_CHANNEL_LOCATION}]}
+    }
+    (disk,) = summarize_windows(body).disks
+    assert (disk.controller, disk.controller_vmbus_instance) == (None, None)
+
+
+@pytest.mark.os_agnostic
+def test_an_integrated_windows_location_in_pci_range_is_a_pci_address() -> None:
+    # Windows writes "Integrated" for an onboard PCI function too (a virtio-blk disk read on openvmm).
+    location = "Integrated : Bus 3 : Device 0 : Function 0 : Adapter 1 : Port 0 : Target 0 : LUN 0"
+    body: JsonObject = {"disks": {"wmi": [{"Index": 0}], "storage": [{"Number": 0, "Location": location}]}}
+    (disk,) = summarize_windows(body).disks
+    assert (disk.controller, disk.controller_vmbus_instance) == ("0000:03:00.0", None)
+
+
+@pytest.mark.os_agnostic
+def test_a_pci_controller_at_the_location_wins_over_a_channel_with_matching_numbers() -> None:
+    # A channel whose first 32 bits read as a valid PCI device and function (0x0003, 0x0001)
+    # must not take a disk that hangs on the PCI controller at that address.
+    channel = "00030001-0000-4000-8000-000000000005"
+    location = "PCI Slot 1 : Bus 0 : Device 3 : Function 1 : Adapter 0"
+    pci_pnp = "PCI\\VEN_1AF4&DEV_1042&SUBSYS_11001AF4&REV_01\\3&11583659&0&19"
+    body: JsonObject = {
+        "disks": {"wmi": [{"Index": 0}], "storage": [{"Number": 0, "Location": location}]},
+        "hardware": {"scsi_controllers": [
+            {"Name": "Hyper-V SCSI", "PNPDeviceID": _vmbus_pnp(_STORVSC_CLASS, channel)},
+            {"Name": "virtio", "PNPDeviceID": pci_pnp},
+        ]},
+        "pci": {"devices": [{"instance_id": pci_pnp, "address": "0000:00:03.1"}]},
+    }  # fmt: skip
+    (disk,) = summarize_windows(body).disks
+    assert (disk.controller, disk.controller_vmbus_instance) == ("0000:00:03.1", None)
+
+
+@pytest.mark.os_agnostic
+def test_one_machine_read_under_both_oses_names_a_vmbus_disk_controller_alike() -> None:
+    linux_body: JsonObject = {
+        "disks": {"block_devices": [_storvsc_disk("sda", _MSFT1000_ROOT, _DISK_CHANNEL)]},
+        "devices": _vmbus_instances(_DISK_CHANNEL),
+    }
+    (windows,) = summarize_windows(_windows_vmbus_disk_body()).disks
+    (linux,) = summarize_linux(linux_body).disks
+    expected = (None, _DISK_CHANNEL)
+    assert (windows.controller, windows.controller_vmbus_instance) == expected
+    assert (linux.controller, linux.controller_vmbus_instance) == expected

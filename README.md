@@ -197,7 +197,8 @@ controller. The OS facts (names,
 interface numbers, `os`) differ between the two OSes by nature.
 
 A NIC or storage controller on VMBus (Hyper-V's netvsc and storvsc) has no PCI address; its
-`vmbus_instance` holds the channel instance id instead, the same GUID on Windows and on Linux. In
+`vmbus_instance` holds the channel instance id instead, the same GUID on Windows and on Linux. A
+disk on such a controller names it the same way, in `controller_vmbus_instance`. In
 `nics` and `scsi_controllers` the devices on PCI come first in address order, then the devices on
 VMBus by instance id, so a Windows and a Linux reading of one machine list them in the same order.
 

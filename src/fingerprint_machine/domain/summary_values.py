@@ -15,6 +15,7 @@ Contents:
     * :func:`canonical_dsn` - a Device Serial Number in the lspci form; an all-zero one is none.
     * :func:`dsn_from_instance` - the Device Serial Number in a Windows PnP instance id, lspci form.
     * :func:`vmbus_instance_from_pnp` - the VMBus channel instance id in a Windows PnP instance id.
+    * :func:`vmbus_channels` - the VMBus channel names a Linux reading records on bus ``vmbus``.
     * :func:`vmbus_instance_from_path` - the VMBus channel instance id in a Linux sysfs device path.
     * :func:`pci_address` - a PCI address from segment, bus, device and function numbers.
     * :class:`PciNumbers` - the bus, device and function numbers of a PCI address.
@@ -48,7 +49,8 @@ _GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}
 # Windows files a VMBus device as VMBUS\{class}\{instance}: enumerator, channel class, channel instance.
 _VMBUS_ENUMERATOR = "VMBUS"
 _VMBUS_PNP_PARTS = 3
-# Linux's VMBus root device: the ACPI node VMBUS:00, or <address>.vmbus from a device tree.
+# Linux's VMBus bus name, as the devices section records it, and the word in a VMBus root's name
+# where that section is absent (the ACPI node VMBUS:00, or <address>.vmbus from a device tree).
 _VMBUS_ROOT = "vmbus"
 # device_order's groups: PCI devices first, then VMBus devices, then devices placed on neither.
 _ON_PCI, _ON_VMBUS, _UNPLACED = 0, 1, 2
@@ -267,38 +269,68 @@ def vmbus_instance_from_pnp(pnp_id: JsonValue) -> str | None:
     return _guid(parts[2])
 
 
-def vmbus_instance_from_path(device_path: JsonValue) -> str | None:
+def vmbus_channels(body: JsonValue) -> frozenset[str]:
+    """Return the VMBus device names a Linux reading's ``devices`` section records, lower case.
+
+    Each is a channel instance GUID, the name of that channel's sysfs device directory.
+
+    Example:
+        >>> sorted(vmbus_channels({"devices": {"instances": [
+        ...     {"bus": "vmbus", "name": "0A1B2C3D-0000-4000-8000-000000000001"},
+        ...     {"bus": "pci", "name": "0000:00:03.0"}]}}))
+        ['0a1b2c3d-0000-4000-8000-000000000001']
+    """
+    return frozenset(
+        name.lower()
+        for row in rows(body, "devices", "instances")
+        if text(row.get("bus")) == _VMBUS_ROOT and (name := text(row.get("name"))) is not None
+    )
+
+
+def vmbus_instance_from_path(device_path: JsonValue, *, channels: frozenset[str]) -> str | None:
     r"""Return the VMBus channel instance id a Linux sysfs device path runs through, upper case.
 
     Linux names each VMBus device after its channel instance GUID and hangs it below the VMBus
-    root device (``drivers/hv/vmbus_drv.c``, ``vmbus_device_register``): the ACPI node
-    ``VMBUS:00``, or ``<address>.vmbus`` from a device tree. A PCI function below a channel
-    (``pci-hyperv`` passing a device through, such as an accelerated-networking VF) is a PCI
-    device, as Windows files it under ``PCI\``, so it has no instance id here.
+    root device (``drivers/hv/vmbus_drv.c``, ``vmbus_device_register``). The root's name is the
+    ACPI node's ``_HID`` (``VMBUS:00`` on Hyper-V, ``MSFT1000:00`` on OpenVMM, which Linux binds
+    through its ``_CID``) or ``<address>.vmbus`` from a device tree, so a name list would miss the
+    next hypervisor. A path component is a channel when the reading's ``devices`` section records
+    a device of that name on bus ``vmbus`` (``channels``); a reading without that section falls
+    back to a root whose name holds ``vmbus``. A PCI function below a channel (``pci-hyperv``
+    passing a device through, such as an accelerated-networking VF) is a PCI device, as Windows
+    files it under ``PCI\``, so it has no instance id here.
 
     Args:
         device_path: what ``/sys/class/net/<if>`` or ``/sys/class/scsi_host/<host>`` links to.
+        channels: the VMBus device names the reading records, lower case (:func:`vmbus_channels`).
 
     Returns:
         The instance GUID of the first VMBus device the path runs through, or None.
 
     Examples:
+        >>> none: frozenset[str] = frozenset()
         >>> root = "../../devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/VMBUS:00/"
-        >>> vmbus_instance_from_path(root + "0a1b2c3d-0000-4000-8000-000000000001/net/eth0")
+        >>> vmbus_instance_from_path(root + "0a1b2c3d-0000-4000-8000-000000000001/net/eth0", channels=none)
         '0A1B2C3D-0000-4000-8000-000000000001'
+        >>> openvmm = "../../devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/"
+        >>> channel = "0a1b2c3d-0000-4000-8000-000000000002"
+        >>> vmbus_instance_from_path(openvmm + channel + "/host0/scsi_host/host0", channels=frozenset({channel}))
+        '0A1B2C3D-0000-4000-8000-000000000002'
+        >>> vmbus_instance_from_path(openvmm + channel + "/host0/scsi_host/host0", channels=none) is None
+        True
         >>> tree = "../../devices/platform/fc000000.vmbus/"
-        >>> vmbus_instance_from_path(tree + "0a1b2c3d-0000-4000-8000-000000000002/host0/scsi_host/host0")
+        >>> vmbus_instance_from_path(tree + channel + "/host0/scsi_host/host0", channels=none)
         '0A1B2C3D-0000-4000-8000-000000000002'
         >>> vf = "0a1b2c3d-0000-4000-8000-000000000009/pci7870:00/7870:00:02.0/net/eth1"
-        >>> vmbus_instance_from_path(root + vf) is None
+        >>> vmbus_instance_from_path(root + vf, channels=none) is None
         True
-        >>> vmbus_instance_from_path("../../devices/pci0000:00/0000:00:03.0/virtio0/net/eth0") is None
+        >>> vmbus_instance_from_path("../../devices/pci0000:00/0000:00:03.0/virtio0/net/eth0", channels=none) is None
         True
     """
     parts = (text(device_path) or "").split("/")
     for index in range(1, len(parts)):
         instance = _guid(parts[index])
-        if instance is not None and _VMBUS_ROOT in parts[index - 1].lower():
+        if instance is not None and (parts[index].lower() in channels or _VMBUS_ROOT in parts[index - 1].lower()):
             below = parts[index + 1 :]
             return None if any(_PCI_ADDRESS.fullmatch(part) for part in below) else instance
     return None
@@ -421,6 +453,7 @@ __all__ = [
     "rows",
     "split_pci_address",
     "text",
+    "vmbus_channels",
     "vmbus_instance_from_path",
     "vmbus_instance_from_pnp",
 ]

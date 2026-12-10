@@ -101,7 +101,7 @@ class ScsiControllerSummary:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DiskSummary:
-    """One physical disk."""
+    """One physical disk; its controller is on PCI (``controller``) or on VMBus (``controller_vmbus_instance``)."""
 
     model: str | None = None
     serial: str | None = None
@@ -110,6 +110,7 @@ class DiskSummary:
     gpt_guid: str | None = None
     unique_id: str | None = None
     controller: str | None = None
+    controller_vmbus_instance: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -102,6 +102,7 @@ _SOURCES: Final[Mapping[str, str]] = MappingProxyType(
         "summary.scsi_controllers[].sas_wwid": "storage controller sas wwid",
         "summary.disks[].serial": "disk serial number (vpd 0x80)",
         "summary.disks[].unique_id": "disk identifier (vpd 0x83)",
+        "summary.disks[].controller_vmbus_instance": _VMBUS_INSTANCE,
         "pci.devices[].config.capabilities": "pci configuration space capability",
         "pci.devices[].dsn": _PCI_DSN,
         "pci.devices[]": "pci device",

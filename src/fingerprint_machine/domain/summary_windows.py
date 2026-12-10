@@ -18,7 +18,7 @@ Contents:
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from .identity import vmware_pvscsi_sas_wwid
 from .summary_model import (
@@ -48,11 +48,14 @@ from .summary_values import (
     obj,
     pci_address,
     rows,
+    split_pci_address,
     text,
     vmbus_instance_from_pnp,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from .json_types import JsonObject, JsonValue
 
 _DRIVER_SUFFIX = ".sys"
@@ -61,7 +64,21 @@ _VMBUS_ENUMERATOR = "VMBUS\\"
 _HARDWARE_ENUMERATORS = ("PCI\\", _VMBUS_ENUMERATOR)
 # MSFT_Disk.Location names the controller as "PCI Slot 1 : Bus 9 : Device 1 : Function 0 : Adapter 1 : ...",
 # the numbers in decimal; a disk on a non-PCI adapter ("Integrated : Adapter 0") has no bus there.
+# An onboard PCI function reads "Integrated : Bus 3 : ..." too, so the prefix tells nothing.
 _DISK_LOCATION = re.compile(r"\bBus (\d+) : Device (\d+) : Function (\d+)\b")
+# A PCI bus has 32 devices of 8 functions. On a VMBus SCSI controller Windows writes the first 32
+# bits of the channel instance id there instead, high half as Device, low half as Function
+# ("Device 36823 : Function 5052" for {8FD713BC-...}), numbers no PCI address can hold.
+_PCI_DEVICES, _PCI_FUNCTIONS = 32, 8
+_HALF_BITS = 16
+_DATA1_DIGITS = 8
+
+
+class _DiskController(NamedTuple):
+    """Where a disk's controller sits: a PCI address or a VMBus channel instance id, or neither."""
+
+    pci_address: str | None
+    vmbus_instance: str | None
 
 
 def _system(body: JsonObject) -> SystemSummary:
@@ -179,20 +196,48 @@ def _scsi(row: JsonObject, pci: dict[str, JsonObject]) -> ScsiControllerSummary:
     )
 
 
-def _controller_address(location: JsonValue) -> str | None:
-    """The PCI address of the controller a disk hangs on, from its MSFT_Disk location."""
+def _only(candidates: list[str]) -> str | None:
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _disk_controller(location: JsonValue, controllers: Sequence[ScsiControllerSummary]) -> _DiskController:
+    """The controller a disk hangs on, from its MSFT_Disk location and the summary's controllers.
+
+    A PCI controller listed at the location's bus, device and function wins, with its segment.
+    Otherwise a VMBus controller whose instance id starts with the location's device and function
+    halves; otherwise the location's numbers as a segment 0 PCI address when they can be one.
+    """
     match = _DISK_LOCATION.search(text(location) or "")
     if match is None:
-        return None
+        return _DiskController(pci_address=None, vmbus_instance=None)
     bus, device, function = (int(group) for group in match.groups())
-    return pci_address(segment=0, bus=bus, device=device, function=function)
+    numbers = PciNumbers(bus=bus, device=device, function=function)
+    listed = _only(
+        [c.pci_address for c in controllers if c.pci_address and split_pci_address(c.pci_address) == numbers]
+    )
+    if listed is not None:
+        return _DiskController(pci_address=listed, vmbus_instance=None)
+    data1 = (device << _HALF_BITS) | function
+    channel = _only(
+        [
+            c.vmbus_instance
+            for c in controllers
+            if c.vmbus_instance and int(c.vmbus_instance[:_DATA1_DIGITS], 16) == data1
+        ]
+    )
+    if channel is not None:
+        return _DiskController(pci_address=None, vmbus_instance=channel)
+    on_pci = device < _PCI_DEVICES and function < _PCI_FUNCTIONS
+    address = pci_address(segment=0, bus=bus, device=device, function=function) if on_pci else None
+    return _DiskController(pci_address=address, vmbus_instance=None)
 
 
-def _disks(body: JsonObject) -> tuple[DiskSummary, ...]:
+def _disks(body: JsonObject, controllers: Sequence[ScsiControllerSummary]) -> tuple[DiskSummary, ...]:
     storage = {integer(r.get("Number")): r for r in rows(body, "disks", "storage")}
     out: list[DiskSummary] = []
     for d in rows(body, "disks", "wmi"):
         msft = storage.get(integer(d.get("Index")), {})
+        place = _disk_controller(msft.get("Location"), controllers)
         out.append(
             DiskSummary(
                 model=text(msft.get("Model")) or text(d.get("Model")),
@@ -201,7 +246,8 @@ def _disks(body: JsonObject) -> tuple[DiskSummary, ...]:
                 mbr_signature=integer(d.get("Signature")),
                 gpt_guid=canonical_uuid(msft.get("Guid")),
                 unique_id=canonical_disk_id(msft.get("UniqueId"), id_format=integer(msft.get("UniqueIdFormat"))),
-                controller=_controller_address(msft.get("Location")),
+                controller=place.pci_address,
+                controller_vmbus_instance=place.vmbus_instance,
             )
         )
     return tuple(out)
@@ -257,7 +303,7 @@ def summarize_windows(body: JsonObject) -> Summary:
     pci = _pci_by_instance(body)
     nics = (_nic(r, pci) for r in rows(body, "network", "adapters") if _is_hardware_adapter(r))
     storage = rows(body, "hardware", "scsi_controllers") + rows(body, "hardware", "ide_controllers")
-    controllers = (_scsi(r, pci) for r in storage if _on_hardware_bus(r))
+    controllers = [_scsi(r, pci) for r in storage if _on_hardware_bus(r)]
     return Summary(
         system=_system(body),
         cpu=_cpu(body),
@@ -266,7 +312,7 @@ def summarize_windows(body: JsonObject) -> Summary:
         scsi_controllers=tuple(
             sorted(controllers, key=lambda c: device_order(c.pci_address, vmbus_instance=c.vmbus_instance))
         ),
-        disks=_disks(body),
+        disks=_disks(body, controllers),
         os=_os(body),
         windows=_windows(body),
         security=_security(body),

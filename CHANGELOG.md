@@ -11,11 +11,22 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 - The summary's `nics` and `scsi_controllers` entries carry `vmbus_instance`, the channel instance
   id of a device on VMBus (Hyper-V's netvsc and storvsc), upper case: from the
   `VMBUS\{class}\{instance}` PnP id on Windows, from the channel's directory in the sysfs device
-  path on Linux. Such a device has `pci_address` `null`.
+  path on Linux. Such a device has `pci_address` `null`. On Linux a channel is a device the
+  `devices` section records on bus `vmbus`, whatever the VMBus root is named (`VMBUS:00` on
+  Hyper-V, `MSFT1000:00` on OpenVMM).
 - The summary lists VMBus storage controllers: on Windows the controllers enumerated under
   `VMBUS\` beside those under `PCI\` (one under `ROOT\`, such as Storage Spaces, still is not
   listed); on Linux one controller per VMBus channel carrying SCSI hosts, its driver the hosts'
   `proc_name` (`storvsc_host`).
+- The summary's `disks` entries carry `controller_vmbus_instance`, the channel instance id of the
+  VMBus controller a disk hangs on, on both OSes; such a disk has `controller` `null`.
+
+### Fixed
+
+- A Windows disk on a VMBus SCSI controller no longer gets a made-up PCI address as its
+  `controller` (`0000:00:8fd7.13bc`): `MSFT_Disk.Location` writes the channel instance id's first
+  32 bits where the device and function numbers stand. A location naming a PCI controller the
+  summary lists takes that controller's address, segment included.
 
 ### Changed
 
