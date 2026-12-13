@@ -6,6 +6,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-13
+
 ### Added
 
 - The summary's `nics` and `scsi_controllers` entries carry `vmbus_instance`, the channel instance
