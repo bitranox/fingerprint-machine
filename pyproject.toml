@@ -20,7 +20,7 @@ dependencies = [
     "pydantic-core",
     "pwshpy>=1.17.0",
     "lib-registry>=3.4.1",
-    "cryptography>=51.0.0",
+    "cryptography>=51.0.1",
     "rich>=15.0.0",
 ]
 license = { text = "MIT" }
@@ -61,7 +61,7 @@ dev = [
   "pytest>=9.2.0",
   "pytest-cov>=7.1.0",
   "pytest-xdist>=3.8.0",
-  "hypothesis>=6.170.27",
+  "hypothesis>=6.170.29",
   "ruff>=0.17.6",
   "pyright[nodejs]>=1.1.414",
   "bandit>=1.9.4",
@@ -80,7 +80,7 @@ dev = [
   "pip-audit>=2.10.1",
   "textual>=8.2.8",
   "import-linter>=2.17",
-  "httpx2>=2.17.1",
+  "httpx2>=2.18.0",
   # Transitive CVE pins: each raises the floor of a package another dependency pulls in.
   "click>=8.5.1",                # CVE-2026-7246
   "jaraco-context>=6.1.2",       # CVE-2025-23949
@@ -96,7 +96,7 @@ dev = [
   # "pynacl>=1.6.2",             # CVE-2025-69277
   # "virtualenv>=21.14.13",      # CVE-2025-22702, CVE-2026-113722, CVE-2026-113713
   # CVE-2026-112906/-112907/-112913/-112914/-112937/-112940, fixed in 4.2.1.
-  "filelock>=4.3.2",
+  "filelock>=4.3.3",
 ]
 
 [project.scripts]
