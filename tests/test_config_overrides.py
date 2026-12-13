@@ -249,6 +249,13 @@ def test_coerce_value_keeps_a_non_finite_number_as_the_raw_string(raw: str) -> N
 
 
 @pytest.mark.os_agnostic
+def test_coerce_value_keeps_a_lone_surrogate_as_text() -> None:
+    """An argv byte that is not UTF-8 reaches Python as a lone surrogate and stays text."""
+    raw = "a" + chr(0xDCFF) + "b"
+    assert coerce_value(raw) == raw
+
+
+@pytest.mark.os_agnostic
 @pytest.mark.parametrize("raw", _PARSED_ALIKE)
 def test_coerce_value_parses_ordinary_json(raw: str) -> None:
     """The values a --set override carries parse as JSON does."""

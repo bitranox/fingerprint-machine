@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-import orjson
+import pydantic_core
 from lib_layered_config import Config, NotSensitiveKeys
 
 from .loader import NOT_SENSITIVE
@@ -93,7 +94,7 @@ def parse_override(raw: str) -> ConfigOverride:
 def coerce_value(raw: str) -> CoercedValue:
     """Coerce a raw string value using JSON parsing with string fallback.
 
-    Attempts JSON first (booleans, numbers, null, arrays, objects), parsed by orjson. Falls
+    Attempts JSON first (booleans, numbers, null, arrays, objects), parsed by pydantic-core. Falls
     back to the raw string if JSON parsing fails, which includes a NaN, Infinity or
     overflowing number.
 
@@ -122,10 +123,29 @@ def coerce_value(raw: str) -> CoercedValue:
     if raw == "":
         return ""
     try:
-        # orjson.JSONDecodeError is a ValueError subclass.
-        return cast("CoercedValue", orjson.loads(raw))
+        # Encoded first: a lone surrogate (an argv byte that is not UTF-8, decoded with
+        # surrogateescape) then raises UnicodeEncodeError, a ValueError, where pydantic-core
+        # given the str raises TypeError.
+        value = cast("CoercedValue", pydantic_core.from_json(raw.encode("utf-8"), allow_inf_nan=False))
     except ValueError:
         return raw
+    # allow_inf_nan=False refuses the NaN and Infinity literals, but a literal too large for a
+    # float (1e400) still parses as infinity; keep it as the text given.
+    return raw if _holds_infinity(value) else value
+
+
+def _holds_infinity(value: object) -> bool:
+    """True when ``value`` holds an infinite float at any depth."""
+    pending: list[object] = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, float) and math.isinf(item):
+            return True
+        if isinstance(item, dict):
+            pending.extend(cast("dict[str, object]", item).values())
+        elif isinstance(item, list):
+            pending.extend(cast("list[object]", item))
+    return False
 
 
 def _nest_override(target: dict[str, dict[str, object]], override: ConfigOverride) -> None:

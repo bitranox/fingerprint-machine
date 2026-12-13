@@ -64,6 +64,12 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   fields, `smbios.chids` and the `uefi` section `newer-probe-only`.
 - The summary's `nics` and `scsi_controllers` list devices on PCI first in address order, then
   devices on VMBus by instance id, then devices placed on neither, on both OSes.
+- `--set` values are read with pydantic-core instead of orjson. A value holding a byte that is not
+  valid UTF-8, `NaN`, `Infinity` or a number too large to be finite stays the text given, as
+  before.
+- Runtime floors raised: `lib_log_rich>=8.3.1`, `lib_layered_config>=9.1.1` and `pwshpy>=1.17.0`,
+  the releases without orjson (`lib_layered_config` 9.1.1 also keeps an environment value holding
+  a byte that is not valid UTF-8 as text).
 
 ### Fixed
 

@@ -12,13 +12,13 @@ dependencies = [
     # 6.4.2: validate_config, the check config --profile runs, refuses exactly what init() refuses.
     # 8.1.2: on Windows with piped stderr a log line is written whole, so the CLI's own "Error:"
     # line can no longer land in the middle of it.
-    "lib_log_rich>=8.2.2",
+    "lib_log_rich>=8.3.1",
     "python-dotenv>=1.2.4",
-    "lib_layered_config>=9.0.4",
+    "lib_layered_config>=9.1.1",
     "pydantic>=2.14.4",
-    # Parses --set override values (adapters/config/overrides.py); pwshpy needs it too.
-    "orjson>=3.13.0",
-    "pwshpy>=1.14.0",
+    # Parses --set override values (adapters/config/overrides.py); ships with pydantic.
+    "pydantic-core",
+    "pwshpy>=1.17.0",
     "lib-registry>=3.4.1",
     "cryptography>=51.0.0",
     "rich>=15.0.0",
@@ -49,7 +49,7 @@ os = ["ubuntu-latest", "windows-latest"]
 # bandit) publish no cp315t wheel, so that cell builds them from source and needs Rust and a C
 # compiler on the runner. A derived project opts in on its own: its dependencies need
 # free-threaded wheels, or a runner that can build them.
-free-threaded = [] # none: pwshpy and fake-winreg require orjson, which has no free-threaded build
+free-threaded = [] # none: no free-threaded run of this project and its dependencies measured yet
 
 [project.urls]
 Homepage = "https://github.com/bitranox/fingerprint-machine"
