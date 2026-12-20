@@ -23,6 +23,7 @@ from ..domain.cpuid import CpuidDecoded, CpuidQuery, decode_cpuid
 from ..domain.machine_errors import MissingPathError
 from ..domain.procfs import parse_os_release
 from ..domain.virt import DMI_FIELDS, detect_virt
+from ..domain.vm_generation import is_generation_counter
 from .guard import Answer, ask, guarded
 from .linux_files import file_values, item_section, optional_dir, optional_text, text
 from .linux_firmware_tables import dmi_id_values
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
 _HYPERVISOR_LEAF = 0x40000000
 _CLOCKSOURCE = "/sys/devices/system/clocksource/clocksource0"
 _HYPERVISOR_DIR = "/sys/hypervisor"
+_ACPI_DEVICES = "/sys/bus/acpi/devices"
 # /sys/hypervisor nests one level (Xen: properties/, version/, compilation/).
 _HYPERVISOR_DEPTH = 2
 
@@ -87,6 +89,17 @@ def _hypervisor(src: LinuxSources) -> JsonValue:
     if not optional_dir(src.system, _HYPERVISOR_DIR):
         return {}
     return _tree(src.system, _HYPERVISOR_DIR, _HYPERVISOR_DEPTH)
+
+
+def _vm_generation_id(src: LinuxSources) -> JsonValue:
+    # The kernel's vmgenid driver binds the device but offers no file holding the id (and
+    # /dev/mem is closed to it under STRICT_DEVMEM), so a Linux reading names the device only.
+    devices: list[JsonValue] = [
+        name
+        for name in optional_dir(src.system, _ACPI_DEVICES)
+        if is_generation_counter(optional_text(src.system, f"{_ACPI_DEVICES}/{name}/modalias") or "")
+    ]
+    return {"present": bool(devices), "devices": devices}
 
 
 def _clocksource(src: LinuxSources) -> JsonValue:
@@ -144,6 +157,7 @@ def read_linux_platform(src: LinuxSources) -> JsonValue:
             "hypervisor": _hypervisor,
             "clocksource": _clocksource,
             "virtualization": _virtualization,
+            "vm_generation_id": _vm_generation_id,
         },
     )
 

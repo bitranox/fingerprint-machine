@@ -34,6 +34,7 @@ from ..domain.machine_errors import SourceError
 from ..domain.network import BY_INDEX, BY_NAME, join_adapters
 from ..domain.smbios import decode_smbios
 from ..domain.summary import summarize
+from ..domain.vm_generation import generation_id_text
 from .collect_cpuid import read_cpuid
 from .collect_linux import LINUX_SECTIONS, read_linux_section
 from .guard import Answer, ask, guarded
@@ -54,8 +55,9 @@ if TYPE_CHECKING:
 #: The reading layout version. 1 was the predecessor script's layout (``probe_version``); 3 added
 #: ``meta.os``, Linux readings and the ``cpuid`` section; 4 added ``vmbus_instance`` to the
 #: summary's NICs and storage controllers, and VMBus storage controllers to the summary;
-#: ``smbios.chids`` and the ``uefi`` section.
-SCHEMA_VERSION = 4
+#: ``smbios.chids`` and the ``uefi`` section; 5 added ``platform.vm_generation_id``, and is the
+#: version every row 0.3.0 adds is recorded under.
+SCHEMA_VERSION = 5
 
 _STORAGE = "root/Microsoft/Windows/Storage"
 _STANDARD = "root/StandardCimv2"
@@ -224,6 +226,13 @@ def _cloud_join(src: WindowsSources) -> JsonValue:
     }
 
 
+def _vm_generation_id(src: WindowsSources) -> JsonValue:
+    raw = src.platform.vm_generation_id()
+    if raw is None:
+        return {"present": False}
+    return {"present": True, "value": generation_id_text(raw)}
+
+
 def _current_version(src: WindowsSources) -> JsonValue:
     return withhold_registry_values(values(src, _CURRENT_VERSION))
 
@@ -244,6 +253,7 @@ ITEM_SECTIONS: Final[Mapping[Section, Mapping[str, Reader]]] = MappingProxyType(
             "enclosure": cim("Win32_SystemEnclosure"),
             "registry_bios": reg(r"HKLM\HARDWARE\DESCRIPTION\System\BIOS"),
             "registry_system": reg(r"HKLM\HARDWARE\DESCRIPTION\System"),
+            "vm_generation_id": _vm_generation_id,
         },
         Section.CPU: {
             "wmi": cim("Win32_Processor"),

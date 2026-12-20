@@ -19,7 +19,7 @@ from pwshpy import PwshPyError, ps
 from ...domain.cim_method import CimMethodAnswer
 from ...domain.machine_errors import SourceError
 from ...domain.smbios import RawSmbios, split_raw_smbios
-from . import devnode, firmware, kernel, uefi_vars
+from . import devnode, firmware, kernel, uefi_vars, vmgenid
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -142,6 +142,10 @@ class PwshpyPlatformSource:
     def firmware_variable(self, variable: VariableId) -> FirmwareVariable | None:
         """Return one UEFI variable, or None when the firmware does not define it."""
         return uefi_vars.firmware_variable(variable.name, variable.guid)
+
+    def vm_generation_id(self) -> bytes | None:
+        """Return the 16-byte VM Generation ID, or None when there is no generation counter."""
+        return vmgenid.vm_generation_id()
 
 
 __all__ = ["PwshpyPlatformSource", "to_json"]

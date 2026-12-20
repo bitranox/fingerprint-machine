@@ -16,7 +16,7 @@ question never costs the whole reading.
 Contents:
     * :data:`RegistryData` - one registry value's data.
     * :class:`PlatformSource` - CIM classes and methods, firmware tables and UEFI variables,
-      device properties, NUMA and DMA guard (Windows).
+      device properties, NUMA and DMA guard, the VM Generation ID (Windows).
     * :class:`RegistrySource` - the registry (Windows).
     * :class:`LinuxSource` - files and kernel interfaces (Linux).
     * :class:`CpuidSource` - the CPUID instruction (both).
@@ -140,6 +140,14 @@ class PlatformSource(Protocol):
         Raises:
             SourceError: the variable cannot be asked here (not elevated, BIOS firmware, not
                 Windows).
+        """
+        ...
+
+    def vm_generation_id(self) -> bytes | None:
+        """Return the 16 bytes of the VM Generation ID, or None when there is no generation counter.
+
+        Raises:
+            SourceError: the device refused (the read needs an elevated token), or not Windows.
         """
         ...
 

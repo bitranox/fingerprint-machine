@@ -16,7 +16,8 @@ answers were saved. A recorded Windows machine is one document::
       "system":   {"numa_nodes": [{"node": 0, "group": 0, "mask": "0xf"}],
                    "kernel_dma_protection": false},
       "uefi_variables": {"<Name>-<vendor guid, lower case>": {"attributes": <int>, "hex": "..."}
-                                                         or {"error": "..."}}
+                                                         or {"error": "..."}},
+      "vm_generation_id": {"hex": "<32 hex digits>"} or {"error": "..."} or null
     }
 
 A registry value written as ``{"hex": "0a0b"}`` is binary data. Key paths and instance ids
@@ -27,6 +28,10 @@ filter is not evaluated: a recording holds the rows the query returned. A method
 ``cim_methods`` entries recorded with the same ``where`` and ``arguments`` (a missing field means
 none), so one recording can hold a different answer per volume and per argument; a method the
 document lacks answers :class:`SourceError`.
+
+A ``vm_generation_id`` of ``null`` is a machine with no generation counter device; one recorded
+as ``{"error": "..."}`` raises :class:`SourceError` with that text, as an unelevated read does; a
+document without the key did not record it, and the question answers :class:`SourceError`.
 
 A UEFI variable the ``uefi_variables`` block lacks is one the firmware does not define (None);
 one recorded as ``{"error": "..."}`` raises :class:`SourceError` with that text, as an unelevated
@@ -367,6 +372,31 @@ def _variable_outcomes(document: JsonObject) -> dict[str, _RecordedVariable | _R
     return {key: _variable_outcome(key, entry) for key, entry in block.items()}
 
 
+class _RecordedGenerationId(BaseModel, frozen=True, extra="ignore"):
+    """A ``vm_generation_id`` that answers: the 16 bytes as hex."""
+
+    hex: StrictStr
+
+
+def _generation_outcome(document: JsonObject) -> _RecordedGenerationId | _Refusal | None:
+    """The recorded ``vm_generation_id``: an answer, a refusal, or None for "no device".
+
+    A document without the key, or with a value of the wrong shape, answers a refusal: neither may
+    read as a machine that has no generation counter.
+    """
+    if "vm_generation_id" not in document:
+        return _Refusal("vm_generation_id: not recorded")
+    entry = document["vm_generation_id"]
+    if entry is None:
+        return None
+    if isinstance(entry, dict) and "error" in entry:
+        return _Refusal(str(entry["error"]))
+    try:
+        return _RecordedGenerationId.model_validate(entry)
+    except ValidationError:
+        return _Refusal("vm_generation_id: not a recorded id")
+
+
 def _answered[T](outcome: T | _Refusal) -> T:
     if isinstance(outcome, _Refusal):
         raise SourceError(outcome.message)
@@ -410,6 +440,7 @@ class FixtureSources:
         properties = _obj(document.get("device_properties", {}), "device_properties")
         self._properties = {i.casefold(): _obj(p, i) for i, p in properties.items()}
         self._variables = _variable_outcomes(document)
+        self._generation_id = _generation_outcome(document)
 
     # PlatformSource -------------------------------------------------------------------------
 
@@ -491,6 +522,12 @@ class FixtureSources:
             return None
         recorded = _answered(outcome)
         return FirmwareVariable(recorded.attributes, bytes.fromhex(recorded.hex))
+
+    def vm_generation_id(self) -> bytes | None:
+        """Return the recorded VM Generation ID; ``null`` is a machine without the device."""
+        if self._generation_id is None:
+            return None
+        return bytes.fromhex(_answered(self._generation_id).hex)
 
     # CpuidSource ----------------------------------------------------------------------------
 

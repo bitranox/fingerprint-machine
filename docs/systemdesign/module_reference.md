@@ -25,6 +25,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/domain/cpuid.py`  -  CPUID registers and queries, which leaves to ask next, and the decoder (vendor, signature, brand, feature names, hypervisor bases)
 - `src/fingerprint_machine/domain/certificates.py`  -  EK certificate from a registry store blob; public fields only
 - `src/fingerprint_machine/domain/uefi_variables.py`  -  UEFI variable ids, the allowlist, the size cap, and the decoders: flags, `BootOrder`, `Boot####` load options, signature lists (db, dbx, PK, KEK)
+- `src/fingerprint_machine/domain/vm_generation.py`  -  the VM Generation ID as a reading records it (16 bytes read as a Windows GUID, upper case), and which ACPI modalias names a generation counter device
 - `src/fingerprint_machine/domain/efivars.py`  -  efivarfs paths, an efivarfs file's attributes and data, the variable name and GUID a file name holds
 - `src/fingerprint_machine/domain/network.py`  -  Joins the per-adapter WMI classes and the network class key into one record per adapter
 - `src/fingerprint_machine/domain/summary.py`  -  The `summary` block of a reading: picks the Windows or the Linux builder
@@ -94,6 +95,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/adapters/windows/uefi_vars.py`  -  ctypes calls: one UEFI variable through `GetFirmwareEnvironmentVariableExW`, with `SeSystemEnvironmentPrivilege` enabled for the call and restored; the buffer and error rules
 - `src/fingerprint_machine/adapters/windows/devnode.py`  -  ctypes calls into cfgmgr32: one device property of a device instance, present or not
 - `src/fingerprint_machine/adapters/windows/kernel.py`  -  ctypes calls: the NUMA nodes (kernel32) and the Kernel DMA Protection state (`NtQuerySystemInformation`)
+- `src/fingerprint_machine/adapters/windows/vmgenid.py`  -  ctypes calls: the VM Generation ID through `IOCTL_VMGENCOUNTER_READ` on `\\.\VmGenerationCounter`; the rules that tell "no device" from a refusal
 - `src/fingerprint_machine/adapters/windows/registry.py`  -  `LibRegistrySource`: registry through lib_registry (fake_winreg off Windows)
 - `src/fingerprint_machine/adapters/cpuid.py`  -  `NativeCpuid`: CPUID through a machine-code stub in an executable page (x86-64, Windows and Linux), every question pinned to the lowest-numbered allowed CPU; `CpuidOff` for `--no-cpuid`
 - `src/fingerprint_machine/adapters/linux/sysfs.py`  -  `FilesystemReader` (files under a root, typed failures) and `SysfsLinuxSource`, the real `LinuxSource`

@@ -6,6 +6,22 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `platform.vm_generation_id`: the VM Generation ID, the id a hypervisor changes when a VM is
+  cloned, restored, rolled back to a snapshot or imported. On Windows `{"present": true, "value":
+  "<id>"}`, read from `\\.\VmGenerationCounter` and written as the hypervisor shows it (the
+  `vmgenid` of a Proxmox VE VM, upper case); reading it needs an elevated token, and a refused
+  read is recorded as an error, never as absent. `{"present": false}` on a machine without the
+  device. On Linux the kernel offers no file holding the id, so the row only names the generation
+  counter devices (`{"present": ..., "devices": [...]}`, e.g. `QEMUVGID:00` under QEMU,
+  `MSFT1002:00` under OpenVMM).
+
+### Changed
+
+- `meta.schema_version` is 5. A 0.2.3 reading (version 4) compared with a newer one marks the rows
+  only the newer one collects as newer-probe-only instead of counting them as differences.
+
 ## [0.2.3] - 2026-12-13
 
 ### Added
