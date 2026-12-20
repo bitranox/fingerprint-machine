@@ -44,6 +44,8 @@ if TYPE_CHECKING:
 
 #: EFI_GLOBAL_VARIABLE (UEFI spec 3.3): PK, KEK, SecureBoot, SetupMode, BootOrder, Boot####.
 EFI_GLOBAL_VARIABLE: Final = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+#: EDK2 gMtcVendorGuid (MdeModulePkg Guid/MtcVendor.h): the ``MTC`` monotonic-counter variable.
+MTC_VENDOR: Final = "eb704011-1402-11d3-8e77-00a0c969723b"
 #: EFI_IMAGE_SECURITY_DATABASE_GUID (ImageAuthentication.h): db, dbx, dbt.
 EFI_IMAGE_SECURITY_DATABASE: Final = "d719b2cb-3d3a-4596-a3bc-dad00e67656f"
 #: The largest variable read whole, on both OSes; a key database runs to tens of KiB. A variable
@@ -325,6 +327,7 @@ __all__ = [
     "EFI_GLOBAL_VARIABLE",
     "EFI_IMAGE_SECURITY_DATABASE",
     "MAX_VARIABLE_BYTES",
+    "MTC_VENDOR",
     "SECURE_BOOT",
     "SETUP_MODE",
     "FirmwareVariable",

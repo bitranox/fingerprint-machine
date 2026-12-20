@@ -22,6 +22,13 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 - `meta.schema_version` is 5. A 0.2.3 reading (version 4) compared with a newer one marks the rows
   only the newer one collects as newer-probe-only instead of counting them as differences.
 
+### Fixed
+
+- `compare` no longer counts the UEFI variables `BootCurrent` and `MTC` as a changed machine when
+  two Linux readings were taken across a reboot: the firmware rewrites both on every boot. The
+  rule names each variable by its vendor GUID too, so a variable of the same name under another
+  vendor is still compared.
+
 ## [0.2.3] - 2026-12-13
 
 ### Added

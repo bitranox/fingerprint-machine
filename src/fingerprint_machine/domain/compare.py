@@ -41,6 +41,7 @@ from typing import TYPE_CHECKING
 
 from .list_keys import LIST_KEYS, NO_KEYS, entry_labels
 from .sources import path_shape, source_of
+from .uefi_variables import EFI_GLOBAL_VARIABLE, MTC_VENDOR, VariableId
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -159,6 +160,29 @@ VOLATILE_KEYS = frozenset(
     }
 )
 
+#: UEFI variables the firmware rewrites on every boot: ``BootCurrent``
+#: holds the Boot#### entry this boot started from (UEFI 2.10, section 3.3, global variable GUID)
+#: and ``MTC`` the high half of the monotonic counter, which EDK2's MonotonicCounterRuntimeDxe
+#: raises at every boot. Measured: two readings of one VM across a reboot differed in exactly these
+#: two rows. The GUID is part of the rule because a variable of the same name under another vendor
+#: is that vendor's own data and stays scored.
+VOLATILE_UEFI_VARIABLES: tuple[VariableId, ...] = (
+    VariableId("BootCurrent", EFI_GLOBAL_VARIABLE),
+    VariableId("MTC", MTC_VENDOR),
+)
+
+# A prefix match on the path shape cannot name one entry (the shape strips list keys, so it would
+# silence every variable). The entry's own label is built by the same function that labels the
+# reading's entries, so the two can never disagree on its spelling; the closing bracket ends the
+# match at the label, so only that entry's own fields match.
+_VOLATILE_ENTRY_PREFIXES: tuple[str, ...] = tuple(
+    f"uefi.variables[{label}]"
+    for label in entry_labels(
+        [{"name": var.name, "guid": var.guid} for var in VOLATILE_UEFI_VARIABLES],
+        LIST_KEYS["uefi.variables"],
+    )
+)
+
 
 class FieldStatus(StrEnum):
     """How one field of the two readings compares."""
@@ -243,8 +267,10 @@ def is_volatile(path: str) -> bool:
         (True, True)
         >>> is_volatile("smbios.system.uuid")
         False
+        >>> is_volatile("uefi.variables[=MTC/eb704011-1402-11d3-8e77-00a0c969723b].sha256")
+        True
     """
-    if path_shape(path).startswith(VOLATILE_PREFIXES):
+    if path_shape(path).startswith(VOLATILE_PREFIXES) or path.startswith(_VOLATILE_ENTRY_PREFIXES):
         return True
     leaf = path.rsplit(".", 1)[-1].split("[", 1)[0]
     return leaf in VOLATILE_KEYS
@@ -389,6 +415,7 @@ __all__ = [
     "SCORED",
     "VOLATILE_KEYS",
     "VOLATILE_PREFIXES",
+    "VOLATILE_UEFI_VARIABLES",
     "Comparison",
     "FieldRow",
     "FieldStatus",
