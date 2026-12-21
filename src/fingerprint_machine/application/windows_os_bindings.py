@@ -7,6 +7,7 @@ moves, a network that turns Public, a key bound to the old TPM.
 Contents:
     * :func:`read_mounted_devices` - ``disks.mounted_devices``, the mount manager's partition ids.
     * :func:`read_boot_configuration` - ``windows.boot_configuration``, the BCD device elements.
+    * :func:`read_network_list` - ``windows.network_list``, the network location profiles.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from typing import TYPE_CHECKING, Final
 
 from ..domain.bcd import decode_bcd_device, is_device_element
 from ..domain.mounted_devices import decode_mounted_device
-from .windows_values import registry_json
+from .windows_values import optional_subkeys, registry_json, values
 
 if TYPE_CHECKING:
     from ..domain.json_types import JsonObject, JsonValue
@@ -26,6 +27,7 @@ MOUNTED_DEVICES: Final = r"HKLM\SYSTEM\MountedDevices"
 BCD_OBJECTS: Final = r"HKLM\BCD00000000\Objects"
 #: BcdLibraryString_Description, the object's display name (localized, recorded as stored).
 _DESCRIPTION_ELEMENT: Final = "12000004"
+NETWORK_LIST: Final = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList"
 
 
 def _mounted_entry(data: RegistryData) -> JsonObject:
@@ -86,4 +88,37 @@ def read_boot_configuration(src: WindowsSources) -> JsonValue:
     return {object_id: _bcd_object(src, object_id) for object_id in src.registry.subkeys(BCD_OBJECTS)}
 
 
-__all__ = ["BCD_OBJECTS", "MOUNTED_DEVICES", "read_boot_configuration", "read_mounted_devices"]
+def _signatures(src: WindowsSources, kind: str) -> list[JsonValue]:
+    """The signatures of one kind; a missing ``Managed`` or ``Unmanaged`` key means none of that kind."""
+    key = rf"{NETWORK_LIST}\Signatures\{kind.capitalize()}"
+    return [{"kind": kind, "key": sig, "values": values(src, rf"{key}\{sig}")} for sig in optional_subkeys(src, key)]
+
+
+def read_network_list(src: WindowsSources) -> JsonValue:
+    """Read the network location profiles and the signatures that select them, as Windows stores them.
+
+    A signature names the network Windows recognised (its gateway MAC and DNS suffix); its profile
+    holds the name and category (Public, Private, Domain) the network got. A moved machine that
+    meets an unknown gateway gets a new profile, which is how a firewall rule bound to "Private"
+    stops applying. ``DateCreated`` and ``DateLastConnected`` (SYSTEMTIME, kept as hex) change by
+    themselves and compare as volatile. ``Profiles`` grants only Administrators and the network
+    list service, so an unelevated reading records the refusal rather than "no networks".
+
+    Raises:
+        SourceError: ``Profiles`` cannot be listed.
+    """
+    profiles_key = NETWORK_LIST + r"\Profiles"
+    profiles: list[JsonValue] = [
+        {"guid": guid, "values": values(src, rf"{profiles_key}\{guid}")} for guid in src.registry.subkeys(profiles_key)
+    ]
+    return {"profiles": profiles, "signatures": [*_signatures(src, "managed"), *_signatures(src, "unmanaged")]}
+
+
+__all__ = [
+    "BCD_OBJECTS",
+    "MOUNTED_DEVICES",
+    "NETWORK_LIST",
+    "read_boot_configuration",
+    "read_mounted_devices",
+    "read_network_list",
+]

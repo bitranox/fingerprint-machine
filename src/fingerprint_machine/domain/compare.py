@@ -108,6 +108,10 @@ VOLATILE_PREFIXES = (
     # idle machine, and each start gets a new process id. StartMode and the rest stay scored.
     "services.all[].ProcessId",
     "services.all[].State",
+    # Windows stamps a network profile with when it was created and last connected (SYSTEMTIME);
+    # both move by themselves, the profile's name and category stay scored.
+    "windows.network_list.profiles[].values.DateCreated",
+    "windows.network_list.profiles[].values.DateLastConnected",
     "services.all[].Started",
     "services.all[].AcceptStop",
     "services.all[].AcceptPause",

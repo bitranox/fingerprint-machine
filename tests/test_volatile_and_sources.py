@@ -10,7 +10,7 @@ from fingerprint_machine.domain.compare import FieldStatus, ReadingLabels, compa
 from fingerprint_machine.domain.sources import source_of
 
 if TYPE_CHECKING:
-    from fingerprint_machine.domain.json_types import JsonObject
+    from fingerprint_machine.domain.json_types import JsonObject, JsonValue
 
 _META: JsonObject = {"schema_version": 3}
 
@@ -140,6 +140,11 @@ def test_a_service_s_configuration_and_a_state_elsewhere_stay_scored() -> None:
             "windows.boot_configuration.{0a1b2c3d-0000-4000-8000-0000000000aa}.devices.21000001.disk_guid",
             "bcd boot device (disk and partition ids)",
         ),
+        (
+            "windows.network_list.signatures[=unmanaged/0A1B].values.DefaultGatewayMac",
+            "network location profile (gateway mac, dns suffix)",
+        ),
+        ("platform.hyperv_kvp.HostName", "hyper-v kvp host parameters"),
     ],
 )
 def test_a_compared_value_names_where_it_comes_from(path: str, source: str) -> None:
@@ -160,3 +165,18 @@ def test_the_comparison_document_carries_the_source_of_each_row() -> None:
     assert isinstance(rows, list)
     (row,) = [r for r in rows if isinstance(r, dict) and r["field"] == "smbios.system.uuid"]
     assert (row["status"], row["source"]) == ("diff", "smbios type 1 system uuid")
+
+
+def _network_profile(name: str, last: str) -> JsonObject:
+    profile: JsonObject = {"ProfileName": name, "DateCreated": "aa", "DateLastConnected": last}
+    profiles: list[JsonValue] = [{"guid": "{0A1B2C3D-0000-4000-8000-0000000000C1}", "values": profile}]
+    return {"windows": {"network_list": {"profiles": profiles, "signatures": []}}}
+
+
+@pytest.mark.os_agnostic
+def test_a_profile_s_dates_are_volatile_and_its_name_is_scored() -> None:
+    """C3: NetworkList is recorded as Windows stores it; only the two dates change on their own."""
+    entry = "windows.network_list.profiles[={0A1B2C3D-0000-4000-8000-0000000000C1}].values."
+    a = _network_profile("Network 2", "01")
+    assert _status(entry + "DateLastConnected", a, _network_profile("Network 2", "02")) is FieldStatus.VOLATILE
+    assert _status(entry + "ProfileName", a, _network_profile("Network 3", "01")) is FieldStatus.DIFF

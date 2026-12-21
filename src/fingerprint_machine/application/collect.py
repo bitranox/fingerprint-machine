@@ -42,10 +42,10 @@ from .machine_ports import WindowsSources
 from .sections import Section
 from .uefi import read_windows_uefi
 from .windows_hardware import read_cpus, read_displays, read_numa, read_scsi_map
-from .windows_os_bindings import read_boot_configuration, read_mounted_devices
+from .windows_os_bindings import read_boot_configuration, read_mounted_devices, read_network_list
 from .windows_pci import read_windows_pci
 from .windows_security import SECURITY_READERS
-from .windows_values import CIMV2, Reader, cim, optional_subkeys, reg, reg_value, registry_json, values
+from .windows_values import CIMV2, Reader, cim, optional_reg, optional_subkeys, reg, reg_value, registry_json, values
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -255,6 +255,9 @@ ITEM_SECTIONS: Final[Mapping[Section, Mapping[str, Reader]]] = MappingProxyType(
             "registry_bios": reg(r"HKLM\HARDWARE\DESCRIPTION\System\BIOS"),
             "registry_system": reg(r"HKLM\HARDWARE\DESCRIPTION\System"),
             "vm_generation_id": _vm_generation_id,
+            # The parameters a Hyper-V host writes into its guest (HostName, VirtualMachineName, ...);
+            # None on any other hypervisor, where the key does not exist.
+            "hyperv_kvp": optional_reg(r"HKLM\SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters"),
         },
         Section.CPU: {
             "wmi": cim("Win32_Processor"),
@@ -302,6 +305,7 @@ ITEM_SECTIONS: Final[Mapping[Section, Mapping[str, Reader]]] = MappingProxyType(
             "computer_name": reg(r"HKLM\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName"),
             "tcpip": reg(r"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters"),
             "boot_configuration": read_boot_configuration,
+            "network_list": read_network_list,
             "time_zone": cim("Win32_TimeZone"),
             "licensing_service": cim("SoftwareLicensingService"),
             "licensing_products": cim(

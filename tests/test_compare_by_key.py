@@ -126,3 +126,16 @@ def test_a_resource_added_in_front_differs_only_in_its_own_rows(path: str, key: 
     new: list[JsonValue] = [{key: "0x08", "Caption": "eight"}, *old]
     differing = compare_readings(_nested(path, old), _nested(path, new)).differences()
     assert sorted(differing) == sorted([f"{path}[=0x08].{key}", f"{path}[=0x08].Caption"])
+
+
+def _profiles(*guids: str) -> JsonObject:
+    listed: list[JsonValue] = [{"guid": g, "values": {"ProfileName": g[1:5], "Category": 1}} for g in guids]
+    return {"meta": {"schema_version": 5}, "windows": {"network_list": {"profiles": listed, "signatures": []}}}
+
+
+@pytest.mark.os_agnostic
+def test_a_new_network_profile_differs_in_its_own_rows_only() -> None:
+    old, new = "{0A1B2C3D-0000-4000-8000-0000000000C1}", "{0A1B2C3D-0000-4000-8000-0000000000C2}"
+    differing = compare_readings(_profiles(old), _profiles(new, old)).differences()
+    assert differing
+    assert all(path.startswith(f"windows.network_list.profiles[={new}]") for path in differing)

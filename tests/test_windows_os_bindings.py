@@ -20,8 +20,12 @@ from fingerprint_machine.adapters.cli.root import cli
 from fingerprint_machine.adapters.fixture import FixtureSources
 from fingerprint_machine.application.machine_ports import WindowsSources
 from fingerprint_machine.composition import build_testing
+from fingerprint_machine.domain.machine_errors import SourceError
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from fingerprint_machine.application.machine_ports import RegistryData, RegistrySource
     from fingerprint_machine.domain.json_types import JsonObject, JsonValue
 
 _MOUNTED = r"HKLM\SYSTEM\MountedDevices"
@@ -30,6 +34,11 @@ _GUID = "0A1B2C3D-0000-4000-8000-000000000001"
 
 def _obj(value: JsonValue) -> JsonObject:
     assert isinstance(value, dict)
+    return value
+
+
+def _list(value: JsonValue) -> list[JsonValue]:
+    assert isinstance(value, list)
     return value
 
 
@@ -178,3 +187,129 @@ def test_an_object_without_a_description_string_records_none() -> None:
 def test_a_refused_store_is_recorded_as_an_error() -> None:
     row = _obj(_boot_configuration(None))
     assert str(row["error"]).startswith("MissingKeyError: HKLM\\BCD00000000\\Objects")
+
+
+# ---- NetworkList profiles and Hyper-V KVP ------------------------------------------------------
+
+_NETLIST = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList"
+_PROFILE = "{0A1B2C3D-0000-4000-8000-0000000000C1}"
+_SIGNATURE = "0A1B2C3D00000000000000000000000000000000000000000000000000000001"
+_KVP = r"HKLM\SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters"
+
+
+def _network_registry(*, managed: bool = True) -> dict[str, JsonValue]:
+    """A NetworkList with one profile and one unmanaged signature (invented values)."""
+    keys: dict[str, JsonValue] = {
+        _NETLIST + r"\Profiles": {"values": {}, "subkeys": [_PROFILE]},
+        rf"{_NETLIST}\Profiles\{_PROFILE}": {
+            "values": {
+                "ProfileName": "Network 2",
+                "Category": 1,
+                "DateCreated": {"hex": "ea070c0001001500000000000000"},
+                "DateLastConnected": {"hex": "ea070c0001001500010000000000"},
+            },
+            "subkeys": [],
+        },
+        _NETLIST + r"\Signatures\Unmanaged": {"values": {}, "subkeys": [_SIGNATURE]},
+        rf"{_NETLIST}\Signatures\Unmanaged\{_SIGNATURE}": {
+            "values": {
+                "ProfileGuid": _PROFILE,
+                "DnsSuffix": "example.test",
+                "DefaultGatewayMac": {"hex": "020000000001"},
+            },
+            "subkeys": [],
+        },
+    }
+    if managed:
+        keys[_NETLIST + r"\Signatures\Managed"] = {"values": {}, "subkeys": []}
+    return keys
+
+
+def _collect_item(section: str, item: str, registry: dict[str, JsonValue], *, refuse: str | None = None) -> JsonValue:
+    """One item of ``section`` from a reading whose registry also holds ``registry``.
+
+    ``refuse`` names a key whose subkeys the registry port refuses to list, as Windows does for a
+    key whose ACL the reading's token may not read: the fixture block cannot record a refusal.
+    """
+    document = machine_document()
+    _obj(document["registry"]).update(registry)
+    recorded = FixtureSources(document)
+    port: RegistrySource = recorded if refuse is None else _RefusingRegistry(recorded, refuse)
+    sources = WindowsSources(platform=recorded, registry=port, cpuid=recorded)
+    result = CliRunner().invoke(
+        cli, ["collect", "--json", "--section", section], obj=lambda: build_testing(sources=sources)
+    )
+    assert result.exit_code == 0, result.stdout
+    return _obj(_obj(_obj(json.loads(result.stdout))["data"])[section])[item]
+
+
+class _RefusingRegistry:
+    """A registry port that refuses one key, delegating everything else to the recorded registry."""
+
+    def __init__(self, inner: RegistrySource, refused: str) -> None:
+        self._inner = inner
+        self._refused = refused.casefold()
+
+    def values(self, key: str) -> Mapping[str, RegistryData]:
+        if key.casefold() == self._refused:
+            raise SourceError(f"{key}: access denied")
+        return self._inner.values(key)
+
+    def subkeys(self, key: str) -> list[str]:
+        if key.casefold() == self._refused:
+            raise SourceError(f"{key}: access denied")
+        return self._inner.subkeys(key)
+
+
+@pytest.mark.os_agnostic
+def test_network_profiles_are_recorded_as_windows_stores_them() -> None:
+    row = _obj(_collect_item("windows", "network_list", _network_registry()))
+    assert row["profiles"] == [
+        {
+            "guid": _PROFILE,
+            "values": {
+                "ProfileName": "Network 2",
+                "Category": 1,
+                "DateCreated": "ea070c0001001500000000000000",
+                "DateLastConnected": "ea070c0001001500010000000000",
+            },
+        }
+    ]
+    assert row["signatures"] == [
+        {
+            "kind": "unmanaged",
+            "key": _SIGNATURE,
+            "values": {"ProfileGuid": _PROFILE, "DnsSuffix": "example.test", "DefaultGatewayMac": "020000000001"},
+        }
+    ]
+
+
+@pytest.mark.os_agnostic
+def test_a_missing_managed_signature_key_is_an_empty_list_not_an_error() -> None:
+    row = _obj(_collect_item("windows", "network_list", _network_registry(managed=False)))
+    assert [s for s in _list(row["signatures"]) if _obj(s)["kind"] == "managed"] == []
+    assert "error" not in row
+
+
+@pytest.mark.os_agnostic
+def test_a_refused_network_list_is_an_error_not_an_empty_list() -> None:
+    row = _obj(_collect_item("windows", "network_list", _network_registry(), refuse=_NETLIST + r"\Profiles"))
+    assert row == {"error": rf"SourceError: {_NETLIST}\Profiles: access denied"}
+
+
+@pytest.mark.os_agnostic
+def test_a_guest_without_kvp_records_none() -> None:
+    assert _collect_item("platform", "hyperv_kvp", {}) is None
+
+
+@pytest.mark.os_agnostic
+def test_kvp_parameters_are_recorded() -> None:
+    kvp: dict[str, JsonValue] = {_KVP: {"values": {"HostName": "host-a", "VirtualMachineName": "vm-a"}, "subkeys": []}}
+    assert _collect_item("platform", "hyperv_kvp", kvp) == {"HostName": "host-a", "VirtualMachineName": "vm-a"}
+
+
+@pytest.mark.os_agnostic
+def test_a_missing_profiles_key_is_recorded_as_missing_not_as_no_networks() -> None:
+    """A reading cannot tell "never on a network" from a removed key, so it records what it saw."""
+    row = _obj(_collect_item("windows", "network_list", {}))
+    assert row == {"error": rf"MissingKeyError: {_NETLIST}\Profiles: key not found"}

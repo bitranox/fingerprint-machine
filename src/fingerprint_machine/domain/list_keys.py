@@ -78,6 +78,10 @@ LIST_KEYS: Final[Mapping[str, tuple[KeyPart, ...]]] = MappingProxyType(
         # whose name could not be split pairs by that file name.
         "uefi.allowlisted": (("name",), ("guid",)),
         "uefi.variables": (("name", "file"), ("guid",)),
+        # Windows network location profiles pair by their own GUID, signatures by kind and key, so a
+        # network met for the first time differs in its own rows only.
+        "windows.network_list.profiles": (("guid",),),
+        "windows.network_list.signatures": (("kind",), ("key",)),
         # A dbx update adds hashes; a certificate pairs by its own hash.
         "uefi.allowlisted[].value.entries": (("hash", "sha256"),),
     }
