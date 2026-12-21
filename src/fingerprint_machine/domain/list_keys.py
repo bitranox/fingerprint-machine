@@ -60,6 +60,11 @@ LIST_KEYS: Final[Mapping[str, tuple[KeyPart, ...]]] = MappingProxyType(
             ("class_code",),
         ),
         "smbios.structures": (("type",),),
+        # A cache by the handle its processor names it with, so caches pair as the firmware links them.
+        "smbios.caches": (("handle",),),
+        # A port by its two designators: the board names each connector, the handle is the firmware's.
+        "smbios.port_connectors": (("internal_reference",), ("external_reference",)),
+        "smbios.tpm_devices": (("vendor_id_hex",),),
         "acpi.tables": (("signature",),),
         # Linux names a device by its sysfs name, which moves with the address; its modalias does not.
         "devices.instances": (("modalias", "name"),),

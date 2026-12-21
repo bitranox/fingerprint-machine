@@ -47,6 +47,22 @@ _DEVICE_SHIFT = 3
 _ENABLED_BIT = 0x80
 _TYPE_BITS = 0x7F
 _CHASSIS_LOCK_BIT = 0x80
+# Type 7 cache configuration word: level - 1 in bits 2:0, socketed bit 3, location bits 6:5,
+# enabled bit 7, operational mode bits 9:8.
+_CACHE_LEVEL_BITS = 0x07
+_CACHE_SOCKETED_BIT = 0x08
+_CACHE_LOCATION_SHIFT = 5
+_CACHE_MODE_SHIFT = 8
+_TWO_BITS = 0x03
+# A type 4 Lx cache handle of FFFFh names no cache (DSP0134 7.5, 2.3+): recorded as None so no
+# row joins a cache that does not exist.
+_NO_HANDLE = 0xFFFF
+# Type 32: the boot status byte, then any additional data to the end of the structure.
+_BOOT_STATUS = 0x0A
+# Type 43: the TCG vendor id, 4 ASCII bytes padded with NUL. Bytes outside printable ASCII show
+# as "." (as dmidecode prints them, so the two agree); the hex beside keeps the exact bytes.
+_TPM_VENDOR = slice(0x04, 0x08)
+_PRINTABLE = range(0x20, 0x7F)
 # The little-endian integer widths the field readers decode, compiled once.
 _U16: Final = struct.Struct("<H")
 _U32: Final = struct.Struct("<I")
@@ -61,12 +77,16 @@ class SmbiosType(IntEnum):
     BOARD = 2
     CHASSIS = 3
     PROCESSOR = 4
+    CACHE = 7
+    PORT_CONNECTOR = 8
     SYSTEM_SLOTS = 9
     OEM_STRINGS = 11
     PHYSICAL_MEMORY_ARRAY = 16
     MEMORY_DEVICE = 17
     MEMORY_ARRAY_MAPPED_ADDRESS = 19
+    SYSTEM_BOOT = 32
     ONBOARD_DEVICES_EXTENDED = 41
+    TPM_DEVICE = 43
     END_OF_TABLE = 127
 
 
@@ -250,6 +270,75 @@ def _type4(s: SmbiosStructure) -> JsonObject:
         "core_enabled": s.byte(0x24),
         "thread_count": s.byte(0x25),
         "characteristics": s.word(0x26),
+        "l1_cache_handle": _handle(s.word(0x1A)),
+        "l2_cache_handle": _handle(s.word(0x1C)),
+        "l3_cache_handle": _handle(s.word(0x1E)),
+    }
+
+
+def _handle(value: int | None) -> int | None:
+    return None if value is None or value == _NO_HANDLE else value
+
+
+def _type7(s: SmbiosStructure) -> JsonObject:
+    config = s.word(0x05)
+    return {
+        "handle": s.handle,
+        "socket": s.string(0x04),
+        "level": (config & _CACHE_LEVEL_BITS) + 1 if config is not None else None,
+        "socketed": bool(config & _CACHE_SOCKETED_BIT) if config is not None else None,
+        "location": (config >> _CACHE_LOCATION_SHIFT) & _TWO_BITS if config is not None else None,
+        "enabled": bool(config & _ENABLED_BIT) if config is not None else None,
+        "operational_mode": (config >> _CACHE_MODE_SHIFT) & _TWO_BITS if config is not None else None,
+        "maximum_size_raw": s.word(0x07),
+        "installed_size_raw": s.word(0x09),
+        "supported_sram_type": s.word(0x0B),
+        "current_sram_type": s.word(0x0D),
+        "speed_ns": s.byte(0x0F),
+        "error_correction": s.byte(0x10),
+        "system_cache_type": s.byte(0x11),
+        "associativity": s.byte(0x12),
+        "maximum_size_2_raw": s.dword(0x13),
+        "installed_size_2_raw": s.dword(0x17),
+    }
+
+
+def _type8(s: SmbiosStructure) -> JsonObject:
+    return {
+        "internal_reference": s.string(0x04),
+        "internal_connector_type": s.byte(0x05),
+        "external_reference": s.string(0x06),
+        "external_connector_type": s.byte(0x07),
+        "port_type": s.byte(0x08),
+    }
+
+
+def _type32(s: SmbiosStructure) -> JsonObject:
+    return {
+        "boot_status": s.byte(_BOOT_STATUS),
+        "boot_status_data_hex": s.formatted[_BOOT_STATUS + 1 :].hex(),
+    }
+
+
+def _tpm_vendor(raw: bytes) -> str | None:
+    if len(raw) != _TPM_VENDOR.stop - _TPM_VENDOR.start:
+        return None
+    text = raw.split(b"\0", 1)[0]
+    return "".join(chr(c) if c in _PRINTABLE else "." for c in text)
+
+
+def _type43(s: SmbiosStructure) -> JsonObject:
+    vendor = s.formatted[_TPM_VENDOR]
+    return {
+        "vendor_id": _tpm_vendor(vendor),
+        "vendor_id_hex": vendor.hex() if len(vendor) == _TPM_VENDOR.stop - _TPM_VENDOR.start else None,
+        "spec_major": s.byte(0x08),
+        "spec_minor": s.byte(0x09),
+        "firmware_version_1": s.dword(0x0A),
+        "firmware_version_2": s.dword(0x0E),
+        "description": s.string(0x12),
+        "characteristics": s.qword(0x13),
+        "oem_defined": s.dword(0x1B),
     }
 
 
@@ -338,11 +427,14 @@ class _Decoder(NamedTuple):
 
 _LIST_DECODERS: Final[tuple[_Decoder, ...]] = (
     _Decoder(key="cpu", structure_type=SmbiosType.PROCESSOR, decode=_type4),
+    _Decoder(key="caches", structure_type=SmbiosType.CACHE, decode=_type7),
+    _Decoder(key="port_connectors", structure_type=SmbiosType.PORT_CONNECTOR, decode=_type8),
     _Decoder(key="slots", structure_type=SmbiosType.SYSTEM_SLOTS, decode=_type9),
     _Decoder(key="memory_arrays", structure_type=SmbiosType.PHYSICAL_MEMORY_ARRAY, decode=_type16),
     _Decoder(key="memory", structure_type=SmbiosType.MEMORY_DEVICE, decode=_type17),
     _Decoder(key="memory_mapped", structure_type=SmbiosType.MEMORY_ARRAY_MAPPED_ADDRESS, decode=_type19),
     _Decoder(key="onboard_devices", structure_type=SmbiosType.ONBOARD_DEVICES_EXTENDED, decode=_type41),
+    _Decoder(key="tpm_devices", structure_type=SmbiosType.TPM_DEVICE, decode=_type43),
 )
 # The types the specification allows once: the first structure is decoded.
 _SINGLE_DECODERS: Final[tuple[_Decoder, ...]] = (
@@ -350,6 +442,7 @@ _SINGLE_DECODERS: Final[tuple[_Decoder, ...]] = (
     _Decoder(key="system", structure_type=SmbiosType.SYSTEM, decode=_type1),
     _Decoder(key="board", structure_type=SmbiosType.BOARD, decode=_type2),
     _Decoder(key="chassis", structure_type=SmbiosType.CHASSIS, decode=_type3),
+    _Decoder(key="system_boot", structure_type=SmbiosType.SYSTEM_BOOT, decode=_type32),
 )
 
 
