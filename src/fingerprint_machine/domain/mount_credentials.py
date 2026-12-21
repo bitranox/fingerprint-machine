@@ -31,8 +31,10 @@ _SECRET_NAME_PARTS: Final = ("pass", "pwd", "secret")
 _USER_NAME_ENDINGS: Final = ("user", "username")
 _USER_PASSWORD: Final = re.compile(r"^([^%:]*[%:]).*$", re.DOTALL)
 #: ``scheme://user:password@`` with an optional ``fsname#`` prefix (the old FUSE form
-#: ``curlftpfs#ftp://...``); the password runs to the LAST ``@``, since it may contain ``@`` or ``/``.
-_URL_PASSWORD: Final = re.compile(r"^((?:[^#\s]*#)?[A-Za-z][A-Za-z0-9+.-]*://[^/@:]*):.*@", re.DOTALL)
+#: ``curlftpfs#ftp://...``). The user name ends at the first ``:`` and may hold ``@`` (an e-mail
+#: address as login); the password runs to the LAST ``@``, since it may contain ``@`` or ``/``. A
+#: path holding ``@`` is then cut too: over-redacting a host is the safe way to be wrong.
+_URL_PASSWORD: Final = re.compile(r"^((?:[^#\s]*#)?[A-Za-z][A-Za-z0-9+.-]*://[^/:]*):.*@", re.DOTALL)
 
 
 def _secret_end(options: str, start: int) -> int:
@@ -103,6 +105,8 @@ def redact_spec(spec: str) -> str:
     Examples:
         >>> redact_spec("ftp://bob:pw@ftp.example.test/")
         'ftp://bob:<redacted>@ftp.example.test/'
+        >>> redact_spec("ftp://bob@example.test:pw@ftp.example.test/")
+        'ftp://bob@example.test:<redacted>@ftp.example.test/'
         >>> redact_spec("//server/share")
         '//server/share'
     """

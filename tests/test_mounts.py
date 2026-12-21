@@ -152,7 +152,20 @@ def test_a_quoted_tag_value_is_recorded_without_its_quotes(tmp_path: Path) -> No
 
 # --- credentials a network mount names inline -------------------------------------------------
 
-_SECRETS = ("Zq9xpw", "Kp7wpw", "Mv3rpw", "Ht5ypw", "Wd2epw", "Bn4kpw", "Fg6tpw", "Lc8upw")
+#: Every password a fixture plants, spelled as planted (a URL password may hold ``@``).
+_SECRETS = (
+    "Zq9xpw",
+    "Zq9x@pw",
+    "Kp7wpw",
+    "Mv3rpw",
+    "Ht5ypw",
+    "Wd2epw",
+    "Bn4kpw",
+    "Fg6tpw",
+    "Lc8upw",
+    "Wd5hpw",
+    "Ty2spw",
+)
 
 
 def _never_leaks(rows: JsonValue) -> None:
@@ -227,5 +240,21 @@ def test_prefixed_urls_mixed_separators_and_proxy_credentials_are_redacted(tmp_p
     assert [row["options"] for row in rows] == [
         "proxy_user=carol:<redacted>,proxy_pass=<redacted>",
         "user=bob:<redacted>,ProxyPassword=<redacted>",
+    ]
+    _never_leaks(fstab)
+
+
+@pytest.mark.os_agnostic
+def test_a_url_whose_user_name_holds_an_at_sign_still_has_its_password_redacted(tmp_path: Path) -> None:
+    fstab_text = (
+        "ftp://bob@example.test:Wd5hpw@ftp.example.test/ /mnt/a fuse.curlftpfs defaults 0 0\n"
+        "curlftpfs#ftp://bob@example.test:Ty2spw@x@ftp.example.test/ /mnt/b fuse defaults 0 0\n"
+    )
+    fstab = _disks(tmp_path, {"etc/fstab": fstab_text})["fstab"]
+    assert isinstance(fstab, list)
+    rows = [row for row in fstab if isinstance(row, dict)]
+    assert [row["spec"] for row in rows] == [
+        "ftp://bob@example.test:<redacted>@ftp.example.test/",
+        "curlftpfs#ftp://bob@example.test:<redacted>@ftp.example.test/",
     ]
     _never_leaks(fstab)

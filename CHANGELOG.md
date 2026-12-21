@@ -41,7 +41,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   without `/etc/ssh`.
 - `disks.fstab` and `disks.crypttab` (Linux): each line, the name it refers to its disk by (UUID,
   label, PARTUUID, PARTLABEL, a path, or something else) and its options. A password a network
-  mount names inline (in an option or a URL) is replaced by `<redacted>`. None without the file.
+  mount names inline (in an option or a URL, also when the URL's user name is an e-mail address)
+  is replaced by `<redacted>`. None without the file.
 - `network.adapters[].udev` (Linux): the names udev derived for the interface (`ID_NET_*`,
   `ID_PATH`); None without a udev database (a container).
 - `network.naming_rules` (Linux): each rule in `/etc/udev/rules.d` and `/run/udev/rules.d` that
