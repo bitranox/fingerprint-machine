@@ -211,6 +211,21 @@ def test_a_device_only_one_machine_always_declares_is_a_difference() -> None:
     assert {r.status for r in comparison.rows if "SLPB" in r.path} == {FieldStatus.ONLY_ORIGINAL}
 
 
+def _header_reading(**changed: JsonValue) -> JsonObject:
+    boot_logo: JsonObject = {"signature": "BGRT", "oem_table_id": "A M I", "checksum": 1, "oem_revision": 1, **changed}
+    fixed: JsonObject = {"signature": "APIC", "oem_table_id": "A M I", "checksum": 1}
+    return {"meta": {"schema_version": 5}, "acpi": {"tables": [boot_logo, fixed]}}
+
+
+@pytest.mark.os_agnostic
+def test_the_boot_logo_table_s_checksum_is_not_scored_and_the_rest_of_it_is() -> None:
+    comparison = compare_readings(_header_reading(), _header_reading(checksum=2, oem_revision=2))
+    status = {r.path: r.status for r in comparison.rows if r.path.startswith("acpi.")}
+    assert status["acpi.tables[=BGRT/A M I].checksum"] == FieldStatus.VOLATILE
+    assert status["acpi.tables[=BGRT/A M I].oem_revision"] == FieldStatus.DIFF
+    assert status["acpi.tables[=APIC/A M I].checksum"] == FieldStatus.SAME
+
+
 @pytest.mark.os_agnostic
 def test_compare_pairs_ssdts_by_table_id_and_objects_by_path() -> None:
     def reading(tables: list[bytes]) -> JsonObject:

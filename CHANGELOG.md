@@ -90,6 +90,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   Windows keeps in `HKLM\HARDWARE\ACPI`.
 - `compare` and `check` match `acpi.tables` entries by signature and OEM table id, so the SSDTs of
   two readings, which all share one signature, are compared with their own counterparts.
+- `compare` no longer counts the checksum of the `BGRT` table (the boot logo) as a changed machine:
+  the table holds the memory address of the image, which the firmware can move on every boot.
 
 ## [0.2.3] - 2026-12-13
 

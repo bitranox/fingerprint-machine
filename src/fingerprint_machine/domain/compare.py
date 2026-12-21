@@ -193,6 +193,11 @@ _VOLATILE_ENTRY_PREFIXES: tuple[str, ...] = tuple(
 )
 
 
+#: The boot logo's table (BGRT) holds the memory address the firmware put the image at on this boot,
+#: so its checksum moves on a reboot of an unchanged machine. Any OEM table id, that one field.
+_BOOT_LOGO_ENTRY = "acpi.tables[=BGRT/"
+
+
 class FieldStatus(StrEnum):
     """How one field of the two readings compares."""
 
@@ -280,6 +285,8 @@ def is_volatile(path: str) -> bool:
         True
     """
     if path_shape(path).startswith(VOLATILE_PREFIXES) or path.startswith(_VOLATILE_ENTRY_PREFIXES):
+        return True
+    if path.startswith(_BOOT_LOGO_ENTRY) and path.endswith("].checksum"):
         return True
     leaf = path.rsplit(".", 1)[-1].split("[", 1)[0]
     return leaf in VOLATILE_KEYS
