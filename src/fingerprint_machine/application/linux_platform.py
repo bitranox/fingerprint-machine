@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..domain.cpuid import CpuidDecoded, CpuidQuery, decode_cpuid
+from ..domain.linux_identity import hostid_text
 from ..domain.machine_errors import MissingPathError
 from ..domain.procfs import parse_os_release
 from ..domain.virt import DMI_FIELDS, detect_virt
@@ -27,6 +28,7 @@ from ..domain.vm_generation import is_generation_counter
 from .guard import Answer, ask, guarded
 from .linux_files import file_values, item_section, optional_dir, optional_text, text
 from .linux_firmware_tables import dmi_id_values
+from .linux_values import optional
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -57,6 +59,15 @@ def _os_release(src: LinuxSources) -> JsonValue:
         return parse_os_release(src.system.read_text("/etc/os-release"))
     except MissingPathError:
         return parse_os_release(src.system.read_text("/usr/lib/os-release"))
+
+
+#: ``/etc/hostid`` is 4 bytes; a larger file is refused by size before it is decoded.
+_HOSTID_MAX_BYTES = 64
+
+
+def _hostid(src: LinuxSources) -> JsonValue:
+    # Absent is normal: only machines that set one (ZFS, some installers) have the file.
+    return optional(lambda: hostid_text(src.system.read_bytes("/etc/hostid", max_bytes=_HOSTID_MAX_BYTES)))
 
 
 def _file(path: str) -> Callable[[LinuxSources], JsonValue]:
@@ -151,6 +162,7 @@ def read_linux_platform(src: LinuxSources) -> JsonValue:
             "hostname": _file("/proc/sys/kernel/hostname"),
             "machine_id": _file("/etc/machine-id"),
             "dbus_machine_id": _optional_file("/var/lib/dbus/machine-id"),
+            "hostid": _hostid,
             "boot_id": _file("/proc/sys/kernel/random/boot_id"),
             "dmi_modalias": _file("/sys/class/dmi/id/modalias"),
             "container": _optional_file("/run/systemd/container"),

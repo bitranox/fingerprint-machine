@@ -27,6 +27,7 @@ from ..domain.certificates import describe_certificate
 from ..domain.devmapper import DmKind, classify_dm_uuid
 from ..domain.efivars import EfiVariable, FirmwareType, decode_efivar_flag, efivar_path
 from ..domain.ek_public_key import ek_public_key_from_certificate
+from ..domain.linux_identity import ssh_fingerprint
 from ..domain.luks import LUKS_PROBE_BYTES, decode_luks_header, luks_header_size
 from ..domain.machine_errors import MissingPathError
 from ..domain.procfs import parse_apparmor_modes, parse_choice, parse_module_names
@@ -147,6 +148,28 @@ def _ek_public_key(src: LinuxSources) -> JsonValue:
     return {"present": True, **key.as_json(), "from": f"ek certificate 0x{index:08x}"}
 
 
+_SSH_DIR = "/etc/ssh"
+
+
+def _is_host_public_key(name: str) -> bool:
+    # ssh_host_<type>_key.pub only: never the private key beside it, never a -cert.pub certificate.
+    return name.startswith("ssh_host_") and name.endswith("_key.pub")
+
+
+def _ssh_host_key(src: LinuxSource, name: str) -> JsonValue:
+    row = guarded(lambda: ssh_fingerprint(text(src, f"{_SSH_DIR}/{name}")).as_json())
+    if isinstance(row, dict) and "error" in row:
+        return {"type": None, **row}
+    return row
+
+
+def _ssh_host_keys(src: LinuxSources) -> JsonValue:
+    # list_dir returns names sorted (the port's contract), which gives the file name order.
+    names = [n for n in optional_dir(src.system, _SSH_DIR) if _is_host_public_key(n)]
+    keys: list[JsonValue] = [_ssh_host_key(src.system, name) for name in names]
+    return keys
+
+
 def _lockdown(src: LinuxSources) -> JsonValue:
     value = optional_text(src.system, f"{_SECURITYFS}/lockdown")
     return None if value is None else parse_choice(value)
@@ -231,6 +254,7 @@ def read_linux_security(src: LinuxSources) -> JsonValue:
             "tpm": _tpm,
             "ek_certificates": _ek_certificates,
             "ek_public_key": _ek_public_key,
+            "ssh_host_keys": _ssh_host_keys,
             "lockdown": _lockdown,
             "lsm": _lsm,
             "selinux": _selinux,
