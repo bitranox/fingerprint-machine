@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 from ..domain.certificates import describe_certificate
 from ..domain.devmapper import DmKind, classify_dm_uuid
 from ..domain.efivars import EfiVariable, FirmwareType, decode_efivar_flag, efivar_path
+from ..domain.ek_public_key import ek_public_key_from_certificate
 from ..domain.luks import LUKS_PROBE_BYTES, decode_luks_header, luks_header_size
 from ..domain.machine_errors import MissingPathError
 from ..domain.procfs import parse_apparmor_modes, parse_choice, parse_module_names
@@ -131,6 +132,21 @@ def _ek_certificates(src: LinuxSources) -> JsonValue:
     return found
 
 
+def _ek_public_key(src: LinuxSources) -> JsonValue:
+    """The EK's public key hash, from the RSA EK certificate (Linux keeps no other copy of the key)."""
+    if not optional_dir(src.system, _TPM_CLASS):
+        return {"present": False}
+    index = EK_CERTIFICATE_INDICES[0]
+    try:
+        der = src.system.tpm_nv_read(index)
+    except TpmResponseError as exc:
+        if exc.index_undefined:
+            return {"present": False}
+        raise
+    key = ek_public_key_from_certificate(der)
+    return {"present": True, **key.as_json(), "from": f"ek certificate 0x{index:08x}"}
+
+
 def _lockdown(src: LinuxSources) -> JsonValue:
     value = optional_text(src.system, f"{_SECURITYFS}/lockdown")
     return None if value is None else parse_choice(value)
@@ -214,6 +230,7 @@ def read_linux_security(src: LinuxSources) -> JsonValue:
             "mok": _mok,
             "tpm": _tpm,
             "ek_certificates": _ek_certificates,
+            "ek_public_key": _ek_public_key,
             "lockdown": _lockdown,
             "lsm": _lsm,
             "selinux": _selinux,

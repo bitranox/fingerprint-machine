@@ -145,6 +145,7 @@ def test_a_service_s_configuration_and_a_state_elsewhere_stay_scored() -> None:
             "network location profile (gateway mac, dns suffix)",
         ),
         ("platform.hyperv_kvp.HostName", "hyper-v kvp host parameters"),
+        ("security.ek_public_key.sha256", "tpm endorsement key"),
     ],
 )
 def test_a_compared_value_names_where_it_comes_from(path: str, source: str) -> None:

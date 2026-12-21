@@ -27,7 +27,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..domain.certificates import der_from_store_blob, describe_certificate
+from ..domain.ek_public_key import ek_public_key_from_bcrypt_blob
 from ..domain.identity import decode_tbs_device_info, withhold_tpm_authorization
+from ..domain.machine_errors import MissingKeyError
 from .guard import guarded
 from .windows_cim_methods import bitlocker_volumes, tpm_with_methods
 from .windows_values import cim, optional_reg, optional_subkeys, optional_values, reg, values
@@ -49,6 +51,7 @@ _SECURE_BOOT = rf"{_CONTROL}\SecureBoot"
 _CREDENTIAL_PROVIDERS = rf"{_CURRENT_VERSION}\Authentication\Credential Providers"
 _EK_STORE = r"HKLM\SYSTEM\CurrentControlSet\Services\TPM\WMI\Endorsement\EKCertStore\Certificates"
 _UPDATE_RESULTS = rf"{_CURRENT_VERSION}\WindowsUpdate\Auto Update\Results"
+_ENDORSEMENT = r"HKLM\SYSTEM\CurrentControlSet\Services\TPM\WMI\Endorsement"
 
 
 def _ek_certificates(src: WindowsSources) -> JsonValue:
@@ -60,6 +63,21 @@ def _ek_certificates(src: WindowsSources) -> JsonValue:
         detail = describe_certificate(der) if der is not None else {"error": "no certificate in the store blob"}
         out.append({"store_thumbprint": thumb, **detail})
     return out
+
+
+def _ek_public_key(src: WindowsSources) -> JsonValue:
+    """The EK's public key hash from the registry copy Windows keeps.
+
+    The same key holds ``EndorsementAuth``, the TPM's endorsement authorization: only ``EkPub`` is
+    taken from the values the port returns, so nothing else of that key reaches the reading.
+    """
+    try:
+        blob = src.registry.values(_ENDORSEMENT).get("EkPub")
+    except MissingKeyError:
+        return {"present": False}
+    if not isinstance(blob, bytes):
+        return {"present": False}
+    return {"present": True, **ek_public_key_from_bcrypt_blob(blob).as_json(), "from": "registry EkPub"}
 
 
 def _tbs(src: WindowsSources) -> JsonValue:
@@ -118,6 +136,7 @@ SECURITY_READERS: Mapping[str, Reader] = {
     "tpm": tpm_with_methods,
     "tbs": _tbs,
     "ek_certificates": _ek_certificates,
+    "ek_public_key": _ek_public_key,
     "tpm_service": _tpm_service,
     "device_guard": cim("Win32_DeviceGuard", _DEVICE_GUARD),
     "device_guard_config": optional_reg(rf"{_CONTROL}\DeviceGuard"),

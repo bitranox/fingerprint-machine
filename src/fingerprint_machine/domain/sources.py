@@ -85,6 +85,7 @@ _SOURCES: Final[Mapping[str, str]] = MappingProxyType(
         "windows.boot_configuration": "bcd boot device (disk and partition ids)",
         "windows.network_list": "network location profile (gateway mac, dns suffix)",
         "platform.hyperv_kvp": "hyper-v kvp host parameters",
+        "security.ek_public_key": "tpm endorsement key",
         "smbios": "smbios table",
         "acpi.tables[].oem_id": "acpi table header oem id",
         "acpi.tables[].oem_table_id": "acpi table header oem table id",

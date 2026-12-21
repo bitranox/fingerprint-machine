@@ -12,7 +12,7 @@ import struct
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.hazmat.primitives.serialization import Encoding
 from cryptography.x509.oid import NameOID
 from windows_builder import windows_extras
@@ -309,6 +309,44 @@ def _obj(value: JsonValue) -> JsonObject:
     return value
 
 
+@functools.cache
+def _ek_rsa_key() -> rsa.RSAPrivateKey:
+    """One RSA-2048 key per run, standing in for a TPM's RSA endorsement key."""
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def ek_rsa_public_key() -> rsa.RSAPublicKey:
+    """Return the public half of the synthetic RSA endorsement key."""
+    return _ek_rsa_key().public_key()
+
+
+@functools.cache
+def ek_rsa_certificate_der() -> bytes:
+    """Return a self-signed DER certificate for the synthetic RSA endorsement key."""
+    key = _ek_rsa_key()
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Synthetic RSA EK")])
+    start = dt.datetime(2024, 1, 1, tzinfo=dt.UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(0x1234ABCE)
+        .not_valid_before(start)
+        .not_valid_after(start + dt.timedelta(days=3650))
+        .sign(key, hashes.SHA256())
+    )
+    return cert.public_bytes(Encoding.DER)
+
+
+def ek_bcrypt_blob() -> bytes:
+    """Return the synthetic RSA endorsement key as Windows stores it (``BCRYPT_RSAPUBLIC_BLOB``)."""
+    numbers = ek_rsa_public_key().public_numbers()
+    exponent = numbers.e.to_bytes((numbers.e.bit_length() + 7) // 8, "big")
+    modulus = numbers.n.to_bytes(256, "big")
+    return struct.pack("<4sIIIII", b"RSA1", 2048, len(exponent), len(modulus), 0, 0) + exponent + modulus
+
+
 __all__ = [
     "NIC_GUID",
     "PLANTED_KEY",
@@ -316,7 +354,10 @@ __all__ = [
     "PVSCSI_WWID",
     "acpi_table",
     "cpuid_document",
+    "ek_bcrypt_blob",
     "ek_certificate_der",
+    "ek_rsa_certificate_der",
+    "ek_rsa_public_key",
     "machine_document",
     "smbios_table",
     "store_blob",
