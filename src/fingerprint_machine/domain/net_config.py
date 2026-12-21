@@ -15,17 +15,22 @@ bind nothing.
 Contents:
     * :class:`UdevRule` / :func:`parse_udev_rules` - the rules of one rules file.
     * :class:`UdevRuleError` - a rule that does not tokenize, kept by position.
+    * :func:`parse_ini_entries` / :func:`kept_keys` - systemd and GLib key-file lines, allowlisted.
+    * :func:`networkd_keys` / :func:`networkmanager_keys` / :func:`parse_ifupdown` - per format.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
 from .mount_credentials import REDACTED
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from .json_types import JsonObject, JsonValue
 
 _TOKEN: Final = re.compile(
@@ -164,4 +169,159 @@ def parse_udev_rules(text: str) -> list[UdevRule | UdevRuleError]:
     return rules
 
 
-__all__ = ["UdevRule", "UdevRuleError", "UdevToken", "parse_udev_rules"]
+# --- Task 25: networkd, NetworkManager and ifupdown files ------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class IniEntry:
+    """One ``Key=Value`` line of an INI-style file and the section it sits in."""
+
+    section: str
+    key: str
+    value: str
+
+
+def _ini_lines(text: str, *, continuation: bool) -> list[str]:
+    if not continuation:
+        return text.splitlines()
+    return [line for _, line in _logical_lines(text)]
+
+
+def parse_ini_entries(text: str, *, continuation: bool) -> list[IniEntry]:
+    """Return every ``Key=Value`` line with its section, repeated keys kept in order.
+
+    One parser for both syntaxes: systemd.syntax(7) (``continuation=True``: a trailing
+    backslash joins the next line) and GLib key files as NetworkManager writes them. Whitespace
+    around ``=`` is trimmed (``Name = eth0`` is written that way too); ``#`` and ``;`` start a
+    comment. :mod:`configparser` is not used because it keeps only the last of repeated keys,
+    while systemd lists accumulate.
+
+    Examples:
+        >>> entries = parse_ini_entries("[Match]\\nMACAddress = a b\\nMACAddress=c\\n", continuation=True)
+        >>> [(e.section, e.key, e.value) for e in entries]
+        [('Match', 'MACAddress', 'a b'), ('Match', 'MACAddress', 'c')]
+        >>> parse_ini_entries("[Link]\\nName=x \\\\\\n y\\n", continuation=True)[0].value
+        'x  y'
+    """
+    entries: list[IniEntry] = []
+    section = ""
+    for raw in _ini_lines(text, continuation=continuation):
+        line = raw.strip()
+        if not line or line[0] in "#;":
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip()
+            continue
+        key, found, value = line.partition("=")
+        if found:
+            entries.append(IniEntry(section, key.strip(), value.strip()))
+    return entries
+
+
+def kept_keys(entries: list[IniEntry], allowed: frozenset[str], *, aliases: Mapping[str, str]) -> JsonObject:
+    """Return the allowlisted ``Section.Key`` values in file order; every other key is dropped.
+
+    ``aliases`` maps a section name to the one it stands for (NetworkManager writes
+    ``802-3-ethernet`` and ``ethernet`` for the same section).
+    """
+    kept: dict[str, list[JsonValue]] = {}
+    for entry in entries:
+        name = f"{aliases.get(entry.section, entry.section)}.{entry.key}"
+        if name in allowed:
+            kept.setdefault(name, []).append(entry.value)
+    return dict(kept)
+
+
+def parse_ifupdown(text: str) -> JsonObject:
+    """Return the interface stanzas of an ifupdown ``interfaces`` file and their ``hwaddress``.
+
+    Only ``iface <name>`` and its ``hwaddress`` option are kept: the other options can carry
+    credentials (``wpa-psk``) and bind no NIC. ``hwaddress`` may name the class first
+    (``hwaddress ether 02:00:00:00:00:01``); the address is its last word.
+
+    Examples:
+        >>> parse_ifupdown("auto lo\\niface lo inet loopback\\niface eth0 inet dhcp\\n  hwaddress ether 02:aa\\n")
+        {'iface': ['lo', 'eth0'], 'iface eth0.hwaddress': ['02:aa']}
+    """
+    kept: dict[str, list[JsonValue]] = {}
+    current: str | None = None
+    for raw in text.splitlines():
+        words = raw.split("#", 1)[0].split()
+        if not words:
+            continue
+        if words[0] == "iface" and len(words) > 1:
+            current = words[1]
+            kept.setdefault("iface", []).append(current)
+        elif words[0] in _IFUPDOWN_STANZAS or words[0].startswith("allow-"):
+            current = None
+        elif words[0] == "hwaddress" and current is not None and len(words) > 1:
+            kept.setdefault(f"iface {current}.hwaddress", []).append(words[-1])
+    return dict(kept)
+
+
+#: networkd keys that bind a NIC (systemd.network(5), systemd.link(5), systemd.netdev(5)).
+_NETWORKD_KEYS: Final = frozenset(
+    {
+        "Match.MACAddress",
+        "Match.PermanentMACAddress",
+        "Match.Name",
+        "Match.OriginalName",
+        "Link.MACAddress",
+        "Link.Name",
+        "Link.MACAddressPolicy",
+        "Link.NamePolicy",
+        "NetDev.MACAddress",
+        "NetDev.Name",
+    }
+)
+#: NetworkManager keys that bind a NIC (nm-settings-keyfile(5)). Every other key is dropped:
+#: a keyfile also holds Wi-Fi psk, 802.1X and VPN passwords.
+_NM_KEYS: Final = frozenset(
+    {
+        "connection.id",
+        "connection.uuid",
+        "connection.interface-name",
+        "ethernet.mac-address",
+        "ethernet.cloned-mac-address",
+        "ethernet.mac-address-blacklist",
+    }
+)
+_NM_ALIASES: Final = MappingProxyType({"802-3-ethernet": "ethernet"})
+#: Keywords that end the options of the iface before them: interfaces(5) for ifupdown, plus
+#: ifupdown2's "vlan" (its parser ends an iface at source, source-directory, allow-*, auto, iface
+#: and vlan, and reports any other line after them as an error, never as the iface's option).
+_IFUPDOWN_STANZAS: Final = frozenset({"auto", "mapping", "source", "source-directory", "rename", "vlan"})
+
+
+def _split_macs(keys: JsonObject) -> JsonObject:
+    # systemd lists MAC addresses separated by whitespace, and a key may repeat.
+    return {
+        name: [mac for value in values for mac in str(value).split()]
+        if name.endswith("MACAddress") and isinstance(values, list)
+        else values
+        for name, values in keys.items()
+    }
+
+
+def networkd_keys(text: str) -> JsonObject:
+    """Return the NIC-binding keys of a ``.network``, ``.link`` or ``.netdev`` file."""
+    return _split_macs(kept_keys(parse_ini_entries(text, continuation=True), _NETWORKD_KEYS, aliases={}))
+
+
+def networkmanager_keys(text: str) -> JsonObject:
+    """Return the NIC-binding keys of a NetworkManager keyfile; secrets never pass the allowlist."""
+    return kept_keys(parse_ini_entries(text, continuation=False), _NM_KEYS, aliases=_NM_ALIASES)
+
+
+__all__ = [
+    "IniEntry",
+    "UdevRule",
+    "UdevRuleError",
+    "UdevToken",
+    "kept_keys",
+    "networkd_keys",
+    "networkmanager_keys",
+    "parse_ifupdown",
+    "parse_ini_entries",
+    "parse_udev_rules",
+]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import TYPE_CHECKING
 
@@ -10,7 +11,9 @@ from linux_builder import write_linux_tree
 from linux_system_tree import Guest, system_answers, write_system_tree
 
 from fingerprint_machine.adapters.fixture import FixtureLinuxSource
-from fingerprint_machine.application.linux_net_config import read_naming_rules
+from fingerprint_machine.application.linux_net_config import read_config_files, read_naming_rules
+from fingerprint_machine.application.machine_ports import DEFAULT_MAX_BYTES
+from fingerprint_machine.domain.machine_errors import NeedsRootError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -111,3 +114,167 @@ def test_a_program_a_match_condition_runs_never_reaches_the_reading(tmp_path: Pa
         ["ACTION==add", "PROGRAM==<redacted>", "IMPORT{program}==<redacted>", "ATTRS{address}==02:00:00:00:00:04"]
     ]
     assert not [secret for secret in ("Zq9xpw", "Mv3rpw") if secret in json.dumps(rows)]
+
+
+# --- network configuration files (network.config_files) -------------------------------------
+
+_NM_PROFILE = """[connection]
+id=Wired 1
+uuid=6c0ad5a2-0000-4000-8000-000000000001
+type=ethernet
+interface-name=eth0
+
+[802-3-ethernet]
+mac-address=02:00:00:00:00:05
+
+[wifi-security]
+psk=Bn4kpw
+
+[vpn-secrets]
+password=Fg6tpw
+"""
+
+
+class _RootOnly(FixtureLinuxSource):
+    """The fixture, except that one path refuses as a file only root may read."""
+
+    def __init__(self, root: Path, refused: str) -> None:
+        super().__init__(root, system_answers(Guest.KVM))
+        self._refused = refused
+
+    def _check(self, path: str) -> None:
+        if path == self._refused:
+            raise NeedsRootError(f"{path}: needs root")
+
+    def read_text(self, path: str, *, max_bytes: int = DEFAULT_MAX_BYTES) -> str:
+        self._check(path)
+        return super().read_text(path, max_bytes=max_bytes)
+
+    def read_bytes(self, path: str, *, max_bytes: int = DEFAULT_MAX_BYTES) -> bytes:
+        self._check(path)
+        return super().read_bytes(path, max_bytes=max_bytes)
+
+
+def _tree(tmp_path: Path, files: dict[str, str]) -> Path:
+    root = write_system_tree(write_linux_tree(tmp_path), Guest.KVM)
+    for relative, content in files.items():
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content.encode("utf-8"))
+    return root
+
+
+def _config(tmp_path: Path, files: dict[str, str]) -> list[JsonValue]:
+    value = read_config_files(FixtureLinuxSource(_tree(tmp_path, files), system_answers(Guest.KVM)))
+    assert isinstance(value, list)
+    return value
+
+
+@pytest.mark.os_agnostic
+def test_a_networkd_file_records_the_macs_it_matches_and_the_name_it_sets(tmp_path: Path) -> None:
+    text = "[Match]\nMACAddress = 02:00:00:00:00:01 02:00:00:00:00:02\n[Link]\nName=lan0\n"
+    rows = _config(tmp_path, {"etc/systemd/network/10-lan.link": text})
+    assert rows == [
+        {
+            "path": "/etc/systemd/network/10-lan.link",
+            "kind": "networkd",
+            "keys": {"Match.MACAddress": ["02:00:00:00:00:01", "02:00:00:00:00:02"], "Link.Name": ["lan0"]},
+        }
+    ]
+
+
+@pytest.mark.os_agnostic
+def test_repeated_keys_accumulate(tmp_path: Path) -> None:
+    text = "[Match]\nMACAddress=02:00:00:00:00:01\nMACAddress=02:00:00:00:00:03\nName=en*\n"
+    rows = _config(tmp_path, {"run/systemd/network/10-netplan-eth0.network": text})
+    assert rows == [
+        {
+            "path": "/run/systemd/network/10-netplan-eth0.network",
+            "kind": "networkd",
+            "keys": {"Match.MACAddress": ["02:00:00:00:00:01", "02:00:00:00:00:03"], "Match.Name": ["en*"]},
+        }
+    ]
+
+
+@pytest.mark.os_agnostic
+def test_a_networkmanager_profile_records_its_mac_and_interface(tmp_path: Path) -> None:
+    rows = _config(tmp_path, {"etc/NetworkManager/system-connections/wired.nmconnection": _NM_PROFILE})
+    assert rows == [
+        {
+            "path": "/etc/NetworkManager/system-connections/wired.nmconnection",
+            "kind": "networkmanager",
+            "keys": {
+                "connection.id": ["Wired 1"],
+                "connection.uuid": ["6c0ad5a2-0000-4000-8000-000000000001"],
+                "connection.interface-name": ["eth0"],
+                "ethernet.mac-address": ["02:00:00:00:00:05"],
+            },
+        }
+    ]
+
+
+@pytest.mark.os_agnostic
+def test_networkmanager_secrets_never_reach_the_reading(tmp_path: Path) -> None:
+    files = {
+        "etc/NetworkManager/system-connections/wired.nmconnection": _NM_PROFILE,
+        "etc/network/interfaces": "iface wlan0 inet dhcp\n  wpa-psk Lc8upw\n  hwaddress 02:00:00:00:00:06\n",
+    }
+    text = json.dumps(_config(tmp_path, files))
+    assert not [secret for secret in ("Bn4kpw", "Fg6tpw", "Lc8upw") if secret in text]
+
+
+@pytest.mark.os_agnostic
+def test_a_file_only_root_may_read_is_recorded_with_its_error(tmp_path: Path) -> None:
+    refused = "/etc/NetworkManager/system-connections/wired.nmconnection"
+    root = _tree(tmp_path, {refused.lstrip("/"): _NM_PROFILE, "etc/netplan/50-cloud-init.yaml": "network: {}\n"})
+    rows = read_config_files(_RootOnly(root, refused))
+    assert isinstance(rows, list)
+    assert rows[0] == {"path": refused, "kind": "networkmanager", "error": f"NeedsRootError: {refused}: needs root"}
+
+
+@pytest.mark.os_agnostic
+def test_files_that_bind_nothing_are_left_out(tmp_path: Path) -> None:
+    files = {
+        "etc/systemd/network/eth0.network": "[Match]\nName = eth0\n\n[Network]\nDHCP=yes\n",
+        "etc/systemd/network/dhcp.network": "[Network]\nDHCP=yes\n",
+        "etc/systemd/network/README": "[Match]\nName=eth9\n",
+    }
+    rows = _config(tmp_path, files)
+    assert [r["path"] for r in rows if isinstance(r, dict)] == ["/etc/systemd/network/eth0.network"]
+
+
+@pytest.mark.os_agnostic
+def test_netplan_files_are_recorded_by_hash_only(tmp_path: Path) -> None:
+    text = "network:\n  ethernets:\n    eth0:\n      match: {macaddress: '02:00:00:00:00:07'}\n"
+    rows = _config(tmp_path, {"etc/netplan/50-cloud-init.yaml": text, "etc/netplan/notes.txt": "x\n"})
+    assert rows == [
+        {
+            "path": "/etc/netplan/50-cloud-init.yaml",
+            "kind": "netplan",
+            "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        }
+    ]
+
+
+@pytest.mark.os_agnostic
+def test_ifupdown_records_iface_names_and_hwaddress_including_sourced_files(tmp_path: Path) -> None:
+    files = {
+        "etc/network/interfaces": "auto lo\niface lo inet loopback\n\nsource /etc/network/interfaces.d/*\n",
+        "etc/network/interfaces.d/vmbr0": "auto vmbr0\niface vmbr0 inet dhcp\n\thwaddress ether 02:00:00:00:00:08\n",
+    }
+    rows = _config(tmp_path, files)
+    assert rows == [
+        {"path": "/etc/network/interfaces", "kind": "ifupdown", "keys": {"iface": ["lo"]}},
+        {
+            "path": "/etc/network/interfaces.d/vmbr0",
+            "kind": "ifupdown",
+            "keys": {"iface": ["vmbr0"], "iface vmbr0.hwaddress": ["02:00:00:00:00:08"]},
+        },
+    ]
+
+
+@pytest.mark.os_agnostic
+def test_an_ifupdown_option_after_another_stanza_is_not_the_iface_s(tmp_path: Path) -> None:
+    text = "iface eth0 inet dhcp\nauto eth1\nhwaddress 02:00:00:00:00:0b\n"
+    rows = _config(tmp_path, {"etc/network/interfaces": text})
+    assert rows == [{"path": "/etc/network/interfaces", "kind": "ifupdown", "keys": {"iface": ["eth0"]}}]

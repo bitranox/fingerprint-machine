@@ -2,17 +2,22 @@
 
 Contents:
     * :func:`read_naming_rules` - ``network.naming_rules``, the udev rules that do.
+    * :func:`read_config_files` - ``network.config_files``, the networkd, NetworkManager, netplan
+      and ifupdown files that do.
 """
 
 from __future__ import annotations
 
+import hashlib
 from typing import TYPE_CHECKING, Final
 
-from ..domain.net_config import UdevRule, parse_udev_rules
+from ..domain.net_config import UdevRule, networkd_keys, networkmanager_keys, parse_ifupdown, parse_udev_rules
 from .guard import guarded
 from .linux_files import optional_dir
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
     from ..domain.json_types import JsonValue
     from .machine_ports import LinuxSource
 
@@ -44,4 +49,62 @@ def read_naming_rules(src: LinuxSource) -> JsonValue:
     return rows
 
 
-__all__ = ["read_naming_rules"]
+#: networkd reads the admin's files and the runtime ones, where netplan writes what it renders.
+#: /usr/lib/systemd/network is left out: its vendor files hold policies and property globs.
+_NETWORKD_DIRS: Final = ("/etc/systemd/network", "/run/systemd/network")
+_NETWORKD_SUFFIXES: Final = (".network", ".link", ".netdev")
+_NM_DIRS: Final = ("/etc/NetworkManager/system-connections", "/run/NetworkManager/system-connections")
+_NETPLAN_DIR: Final = "/etc/netplan"
+#: ifupdown's file and the directory Debian's default file sources (``source interfaces.d/*``).
+_IFUPDOWN_DIR: Final = "/etc/network"
+_IFUPDOWN_INCLUDES: Final = "/etc/network/interfaces.d"
+
+
+def _file_row(path: str, kind: str, read: Callable[[], JsonValue]) -> JsonValue | None:
+    """The file's row, None when it binds nothing; a file that cannot be read is a row too."""
+    found = guarded(read)
+    if isinstance(found, dict) and "error" in found:
+        return {"path": path, "kind": kind, **found}
+    if not found:
+        return None
+    return {"path": path, "kind": kind, "keys": found}
+
+
+def _netplan_row(src: LinuxSource, path: str) -> JsonValue:
+    found = guarded(lambda: hashlib.sha256(src.read_bytes(path)).hexdigest())
+    if isinstance(found, dict):
+        return {"path": path, "kind": "netplan", **found}
+    return {"path": path, "kind": "netplan", "sha256": found}
+
+
+def _rows(src: LinuxSource) -> Iterator[JsonValue | None]:
+    for directory in _NETWORKD_DIRS:
+        for name in optional_dir(src, directory):
+            if name.endswith(_NETWORKD_SUFFIXES):
+                path = f"{directory}/{name}"
+                yield _file_row(path, "networkd", lambda path=path: networkd_keys(src.read_text(path)))
+    for directory in _NM_DIRS:
+        for name in optional_dir(src, directory):
+            path = f"{directory}/{name}"
+            yield _file_row(path, "networkmanager", lambda path=path: networkmanager_keys(src.read_text(path)))
+    for name in optional_dir(src, _NETPLAN_DIR):
+        if name.endswith(".yaml"):
+            yield _netplan_row(src, f"{_NETPLAN_DIR}/{name}")
+    ifupdown = [f"{_IFUPDOWN_DIR}/interfaces"] if "interfaces" in optional_dir(src, _IFUPDOWN_DIR) else []
+    ifupdown += [f"{_IFUPDOWN_INCLUDES}/{name}" for name in optional_dir(src, _IFUPDOWN_INCLUDES)]
+    for path in ifupdown:
+        yield _file_row(path, "ifupdown", lambda path=path: parse_ifupdown(src.read_text(path)))
+
+
+def read_config_files(src: LinuxSource) -> JsonValue:
+    """Return each network configuration file that binds a NIC by MAC address or name.
+
+    networkd and NetworkManager files are recorded with their allowlisted keys, ifupdown's
+    ``interfaces`` with its iface names and ``hwaddress`` options, and each netplan YAML file by
+    its SHA-256 only: what netplan renders lands in /run/systemd/network or /run/NetworkManager,
+    which are read above. A file only root may read is recorded with its error.
+    """
+    return [row for row in _rows(src) if row is not None]
+
+
+__all__ = ["read_config_files", "read_naming_rules"]

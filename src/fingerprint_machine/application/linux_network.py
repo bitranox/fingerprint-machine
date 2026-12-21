@@ -62,7 +62,7 @@ from ..domain.resolv import parse_resolv_conf
 from .guard import ANSWER_ERRORS, Answer, ask, guarded
 from .linux_files import optional_dir, optional_text
 from .linux_leaves import Leaf, flag, integer, pci_function, read_leaves
-from .linux_net_config import read_naming_rules
+from .linux_net_config import read_config_files, read_naming_rules
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -321,6 +321,7 @@ def read_linux_network(src: LinuxSources) -> JsonValue:
         "dns": _dns(system),
         "tables": tables.status,
         "naming_rules": guarded(lambda: read_naming_rules(system)),
+        "config_files": guarded(lambda: read_config_files(system)),
     }
 
 
