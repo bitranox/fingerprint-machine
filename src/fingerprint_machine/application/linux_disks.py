@@ -36,6 +36,7 @@ from ..domain.vpd import decode_vpd_page80, decode_vpd_page83
 from .guard import Answer, ask, guarded
 from .linux_files import optional_dir
 from .linux_leaves import Leaf, flag, integer, read_leaves, read_pci_function, serial_number
+from .linux_mounts import read_crypttab, read_fstab
 from .linux_values import link_name, optional
 
 if TYPE_CHECKING:
@@ -357,6 +358,8 @@ def read_linux_disks(src: LinuxSources) -> JsonValue:
         "sas_devices": _recorded(_class_devices(system, StorageClass.SAS_DEVICE)),
         "controllers": controllers,
         "disk_links": guarded(lambda: _disk_links(system)),
+        "fstab": guarded(lambda: read_fstab(system)),
+        "crypttab": guarded(lambda: read_crypttab(system)),
         "udev_database": udev.record,
     }
 

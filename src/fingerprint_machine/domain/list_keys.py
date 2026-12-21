@@ -83,6 +83,10 @@ LIST_KEYS: Final[Mapping[str, tuple[KeyPart, ...]]] = MappingProxyType(
         "windows.network_list.profiles": (("guid",),),
         "windows.network_list.signatures": (("kind",), ("key",)),
         "security.ssh_host_keys": (("type",),),
+        # A mount pairs by where it is mounted, an encrypted volume by its mapper name: a line added
+        # or a device renamed then differs in its own rows only.
+        "disks.fstab": (("target",),),
+        "disks.crypttab": (("name",),),
         # A dbx update adds hashes; a certificate pairs by its own hash.
         "uefi.allowlisted[].value.entries": (("hash", "sha256"),),
     }

@@ -146,6 +146,8 @@ def test_a_service_s_configuration_and_a_state_elsewhere_stay_scored() -> None:
         ),
         ("platform.hyperv_kvp.HostName", "hyper-v kvp host parameters"),
         ("security.ek_public_key.sha256", "tpm endorsement key"),
+        ("disks.fstab[=/mnt/data].reference.value", "filesystem or partition uuid or label (by reference)"),
+        ("disks.crypttab[=cryptdata].reference.kind", "filesystem or partition uuid or label (by reference)"),
     ],
 )
 def test_a_compared_value_names_where_it_comes_from(path: str, source: str) -> None:

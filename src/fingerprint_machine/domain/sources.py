@@ -82,6 +82,8 @@ _SOURCES: Final[Mapping[str, str]] = MappingProxyType(
         "smbios.chids": "smbios computer hardware ids (chid)",
         "platform.vm_generation_id": "vm generation id (acpi vm_gen_counter)",
         "disks.mounted_devices": "mount manager disk signature or gpt partition guid",
+        "disks.fstab[].reference": "filesystem or partition uuid or label (by reference)",
+        "disks.crypttab[].reference": "filesystem or partition uuid or label (by reference)",
         "windows.boot_configuration": "bcd boot device (disk and partition ids)",
         "windows.network_list": "network location profile (gateway mac, dns suffix)",
         "platform.hyperv_kvp": "hyper-v kvp host parameters",
