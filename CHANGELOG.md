@@ -16,6 +16,43 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   device. On Linux the kernel offers no file holding the id, so the row only names the generation
   counter devices (`{"present": ..., "devices": [...]}`, e.g. `QEMUVGID:00` under QEMU,
   `MSFT1002:00` under OpenVMM).
+- `disks.mounted_devices` (Windows): the mount manager's record in `HKLM\SYSTEM\MountedDevices`,
+  one entry per drive letter and volume: the partition GUID on a GPT disk, the disk signature and
+  partition offset on an MBR disk, the device path of a removable volume. Any other shape is kept
+  as hex. A moved VM whose disks were rebuilt keeps the old identities here.
+- `windows.boot_configuration` (Windows): each object of the system BCD store with its type,
+  description and device elements; a partition device on a GPT disk is decoded to the partition
+  and disk GUID Windows boots from, other device shapes are kept as hex. Reading the store needs an
+  elevated token: an unelevated reading records the refusal, never an empty store.
+- `windows.network_list` (Windows): the network location profiles (name, category) and the
+  signatures that select them. Only an elevated reading can list the profiles; an unelevated one
+  records the refusal. `DateCreated` and `DateLastConnected` change by themselves and are not
+  scored.
+- `platform.hyperv_kvp` (Windows): the parameters a Hyper-V host writes into its guest
+  (`HostName`, `VirtualMachineName`, ...); None on any other hypervisor.
+- `security.ek_public_key` (both): the SHA-256 of the TPM endorsement key's RSA public key, upper
+  case, the value Windows shows as `PublicKeyHash`, so a Windows and a Linux reading of one TPM
+  agree. Windows reads the copy it keeps in the registry; Linux takes the key from the RSA EK
+  certificate stored in the TPM. `{"present": false}` without a TPM or without that copy. The
+  endorsement authorization beside it in the registry is never recorded.
+- `platform.hostid` (Linux): `/etc/hostid` as `hostid` prints it; None without the file.
+- `security.ssh_host_keys` (Linux): the key type and SHA-256 fingerprint of each ssh host public
+  key, as `ssh-keygen -lf` prints them. Never the key's comment and never a private key; `[]`
+  without `/etc/ssh`.
+- `disks.fstab` and `disks.crypttab` (Linux): each line, the name it refers to its disk by (UUID,
+  label, PARTUUID, PARTLABEL, a path, or something else) and its options. A password a network
+  mount names inline (in an option or a URL) is replaced by `<redacted>`. None without the file.
+- `network.adapters[].udev` (Linux): the names udev derived for the interface (`ID_NET_*`,
+  `ID_PATH`); None without a udev database (a container).
+- `network.naming_rules` (Linux): each rule in `/etc/udev/rules.d` and `/run/udev/rules.d` that
+  matches a MAC address or sets `NAME`: its file, line, match conditions, MAC addresses and name.
+  A match on `PROGRAM`, `IMPORT{program}` or another command records the key only, and
+  assignments such as `RUN` are never recorded.
+- `network.config_files` (Linux): each network configuration file that binds a NIC by MAC address
+  or name. networkd `.network`, `.link` and `.netdev` files and NetworkManager keyfiles with their
+  MAC and name keys only, so Wi-Fi, 802.1X and VPN secrets in a keyfile are never recorded; each
+  netplan YAML file by the SHA-256 of the whole file, as `sha256sum` prints it (the hash covers any
+  password the file holds); ifupdown's `interfaces` files with their iface names and `hwaddress`.
 
 ### Changed
 

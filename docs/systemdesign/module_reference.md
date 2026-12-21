@@ -26,6 +26,13 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/domain/certificates.py`  -  EK certificate from a registry store blob; public fields only
 - `src/fingerprint_machine/domain/uefi_variables.py`  -  UEFI variable ids, the allowlist, the size cap, and the decoders: flags, `BootOrder`, `Boot####` load options, signature lists (db, dbx, PK, KEK)
 - `src/fingerprint_machine/domain/vm_generation.py`  -  the VM Generation ID as a reading records it (16 bytes read as a Windows GUID, upper case), and which ACPI modalias names a generation counter device
+- `src/fingerprint_machine/domain/mounted_devices.py`  -  a `MountedDevices` value's data: the GPT partition GUID, the MBR disk signature and offset, or a device path; anything else as hex
+- `src/fingerprint_machine/domain/bcd.py`  -  BCD element ids and the device element decoder (GPT partition and disk GUID; other shapes kept as hex)
+- `src/fingerprint_machine/domain/ek_public_key.py`  -  the TPM endorsement key's public key hash, from the Windows `BCRYPT_RSAPUBLIC_BLOB` or from a DER EK certificate
+- `src/fingerprint_machine/domain/linux_identity.py`  -  `/etc/hostid` as `hostid` prints it, and an ssh host public key line as its type and SHA-256 fingerprint
+- `src/fingerprint_machine/domain/mounts.py`  -  fstab and crypttab lines: fields, octal escapes, and what each line refers to its disk by
+- `src/fingerprint_machine/domain/mount_credentials.py`  -  replaces a password a mount names inline (in an option or a URL) before a line is recorded
+- `src/fingerprint_machine/domain/net_config.py`  -  udev rule tokenizer, systemd and NetworkManager key-file lines with their allowlists, ifupdown iface stanzas
 - `src/fingerprint_machine/domain/efivars.py`  -  efivarfs paths, an efivarfs file's attributes and data, the variable name and GUID a file name holds
 - `src/fingerprint_machine/domain/network.py`  -  Joins the per-adapter WMI classes and the network class key into one record per adapter
 - `src/fingerprint_machine/domain/summary.py`  -  The `summary` block of a reading: picks the Windows or the Linux builder
@@ -60,12 +67,15 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/application/windows_values.py`  -  Registry and CIM reader helpers for the Windows sections: an absent key as None, reader factories
 - `src/fingerprint_machine/application/windows_pci.py`  -  The Windows `pci` section: every PCI function with its ids, place in the device tree, device properties, allocated ranges and interrupts; system interrupt, I/O, memory and DMA tables
 - `src/fingerprint_machine/application/windows_hardware.py`  -  Every processor's registry description, the NUMA nodes, the SCSI device map with decoded INQUIRY and VPD, every monitor's EDID
+- `src/fingerprint_machine/application/windows_os_bindings.py`  -  what Windows keyed to a disk, a network or a TPM: `MountedDevices`, the BCD device elements, the network location profiles
 - `src/fingerprint_machine/application/windows_security.py`  -  The Windows `security` section's items: Secure Boot, TPM, BitLocker, Device Guard, LSA, Kernel DMA Protection, Defender, firewall, UAC, SmartScreen, Windows Update, Hello, credential providers
 - `src/fingerprint_machine/application/linux_values.py`  -  `optional` (an absent file is None, any other refusal an error), integer files, link names, numeric directory names
 - `src/fingerprint_machine/application/linux_pci.py`  -  The Linux `pci` section: every device with its parent chain, ids, config space and interrupts; system interrupts, I/O and memory maps, DMA
 - `src/fingerprint_machine/application/linux_devices.py`  -  The Linux `devices` section: devices of the pci, usb, virtio, vmbus, scsi, input, platform and acpi buses, loaded modules, display EDIDs
 - `src/fingerprint_machine/application/linux_leaves.py`  -  sysfs leaves read and parsed one guarded file each; the ids, driver and DSN of a PCI function
 - `src/fingerprint_machine/application/linux_disks.py`  -  The Linux `disks` section: block devices, partitions and udev ids, NVMe, SCSI, FC and SAS controllers, their PCI ids and a PVSCSI sasWWID
+- `src/fingerprint_machine/application/linux_net_config.py`  -  the udev rules and network configuration files that bind a NIC by MAC address or name
+- `src/fingerprint_machine/application/linux_mounts.py`  -  reads `/etc/fstab` and `/etc/crypttab` into the `disks` section
 - `src/fingerprint_machine/application/linux_network.py`  -  The Linux `network` section: per interface sysfs, ethtool and rtnetlink, joined by interface index; DNS
 - `src/fingerprint_machine/application/readings.py`  -  Load and save readings (saved atomically, with the mode a plain write gives), compare two files, check this machine against a baseline
 
