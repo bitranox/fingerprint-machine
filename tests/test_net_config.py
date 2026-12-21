@@ -98,3 +98,16 @@ def test_a_rule_missing_a_comma_between_tokens_is_still_read(tmp_path: Path) -> 
     text = 'ACTION=="add" ATTR{address}=="02:00:00:00:00:0a", NAME="lan10"\n'
     rows = _rules(tmp_path, {"etc/udev/rules.d/72-nocomma.rules": text})
     assert [(r["macs"], r["name"]) for r in rows if isinstance(r, dict)] == [(["02:00:00:00:00:0a"], "lan10")]
+
+
+@pytest.mark.os_agnostic
+def test_a_program_a_match_condition_runs_never_reaches_the_reading(tmp_path: Path) -> None:
+    text = (
+        'ACTION=="add", PROGRAM=="/usr/bin/probe --password Zq9xpw", '
+        'IMPORT{program}=="/usr/bin/id --token Mv3rpw", ATTRS{address}=="02:00:00:00:00:04", NAME="lan4"\n'
+    )
+    rows = _rules(tmp_path, {"etc/udev/rules.d/76-probe.rules": text})
+    assert [r["matches"] for r in rows if isinstance(r, dict)] == [
+        ["ACTION==add", "PROGRAM==<redacted>", "IMPORT{program}==<redacted>", "ATTRS{address}==02:00:00:00:00:04"]
+    ]
+    assert not [secret for secret in ("Zq9xpw", "Mv3rpw") if secret in json.dumps(rows)]

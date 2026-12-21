@@ -23,6 +23,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
+from .mount_credentials import REDACTED
+
 if TYPE_CHECKING:
     from .json_types import JsonObject, JsonValue
 
@@ -31,6 +33,26 @@ _TOKEN: Final = re.compile(
 )
 _ESCAPE: Final = re.compile(r"\\(.)")
 _MATCH_OPS: Final = frozenset({"==", "!="})
+#: Match keys whose value is a device property, recorded as written. Every other match key
+#: (PROGRAM, IMPORT{program}, RESULT, ENV, TEST) can hold a command line or its output, so only
+#: its name and operator are kept.
+_PLAIN_MATCH_KEYS: Final = frozenset(
+    {
+        "ACTION",
+        "DEVPATH",
+        "KERNEL",
+        "KERNELS",
+        "SUBSYSTEM",
+        "SUBSYSTEMS",
+        "DRIVER",
+        "DRIVERS",
+        "NAME",
+        "TAG",
+        "TAGS",
+        "ATTR",
+        "ATTRS",
+    }
+)
 _MAC_KEYS: Final = frozenset({"ATTR{address}", "ATTRS{address}"})
 _NAME_OPS: Final = frozenset({"=", ":="})
 
@@ -42,6 +64,11 @@ class UdevToken:
     key: str
     op: str
     value: str
+
+    def as_match(self) -> str:
+        """Return the token as written, its value replaced unless the key names a device property."""
+        plain = self.key.split("{", 1)[0] in _PLAIN_MATCH_KEYS
+        return f"{self.key}{self.op}{self.value if plain else REDACTED}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +95,7 @@ class UdevRule:
 
     def as_json(self, file: str) -> JsonObject:
         """Return the rule as a reading's row; assignments other than ``NAME`` are left out."""
-        matches: list[JsonValue] = [f"{t.key}{t.op}{t.value}" for t in self.tokens if t.op in _MATCH_OPS]
+        matches: list[JsonValue] = [t.as_match() for t in self.tokens if t.op in _MATCH_OPS]
         macs: list[JsonValue] = list(self.macs)
         return {"file": file, "line": self.line, "matches": matches, "macs": macs, "name": self.name}
 
