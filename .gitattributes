@@ -13,3 +13,6 @@ Makefile     text eol=lf
 *.json       text eol=lf
 *.yml        text eol=lf
 *.yaml       text eol=lf
+
+# ACPI tables captured from real machines: binary, compared byte for byte.
+*.aml       binary
