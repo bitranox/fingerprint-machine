@@ -119,6 +119,8 @@ def test_a_service_s_configuration_and_a_state_elsewhere_stay_scored() -> None:
         ("smbios.dmi_id.product_uuid", "smbios type 1 system uuid"),
         ("cpuid.hypervisor_vendor", "cpuid 0x40000000 hypervisor signature"),
         ("acpi.tables[2].oem_id", "acpi table header oem id"),
+        ("acpi.names[0].objects[3].hid", "acpi dsdt or ssdt declaration (aml)"),
+        ("acpi.waet.flags", "acpi waet table"),
         ("summary.nics[0].mac", "nic permanent mac address"),
         ("summary.nics[1].pci_serial", "pci device serial number"),
         ("summary.nics[0].vmbus_instance", "vmbus channel instance id"),

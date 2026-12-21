@@ -10,7 +10,8 @@ hardware ids (``chids``) come from the table; without it, from those ``dmi_id`` 
 ACPI: every table file under ``/sys/firmware/acpi/tables`` (the runtime-loaded ``dynamic/`` ones
 too; ``data/`` holds error-record payloads, not tables) is listed by anyone and read by root; its
 header is decoded as on Windows. MSDM is reported only as present with the product key masked to
-its last five characters.
+its last five characters. ``names`` holds what the DSDT and each SSDT declare, ``waet`` the
+hypervisor's word on its emulated timers.
 
 Contents:
     * :data:`DMI_ID_FILES` - the files the kernel offers under ``/sys/class/dmi/id``.
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..domain.acpi_tables import decode_waet, definition_block_names
 from ..domain.chid import chid_inputs_from_dmi_id, computer_hardware_ids
 from ..domain.identity import decode_acpi_header, msdm_product_key
 from ..domain.smbios import decode_smbios
@@ -140,9 +142,27 @@ def _msdm(src: LinuxSources) -> JsonValue:
     return msdm_product_key(src.system.read_bytes(f"{_ACPI}/MSDM"))
 
 
+def _waet(src: LinuxSources) -> JsonValue:
+    if "WAET" not in src.system.list_dir(_ACPI):
+        return {"present": False}
+    return decode_waet(src.system.read_bytes(f"{_ACPI}/WAET"))
+
+
+def _table_names(src: LinuxSource, name: str) -> JsonObject:
+    names = ask(lambda: definition_block_names(src.read_bytes(f"{_ACPI}/{name}")))
+    return {"file": name, **(names.value if isinstance(names, Answer) else names.as_json())}
+
+
+def _acpi_names(src: LinuxSources) -> JsonValue:
+    # The kernel names a table file after its signature, a repeated one with a number behind it.
+    files = (n for n in _table_files(src.system) if n.rpartition("/")[2].startswith(("DSDT", "SSDT")))
+    names: list[JsonValue] = [_table_names(src.system, name) for name in files]
+    return names
+
+
 def read_linux_acpi(src: LinuxSources) -> JsonValue:
-    """Read the ``acpi`` section: every table's header, and MSDM with its key masked."""
-    return item_section(src, {"tables": _acpi_tables, "msdm": _msdm})
+    """Read the ``acpi`` section: every table's header, the DSDT/SSDT names, WAET, and MSDM masked."""
+    return item_section(src, {"tables": _acpi_tables, "names": _acpi_names, "waet": _waet, "msdm": _msdm})
 
 
 __all__ = ["DMI_ID_FILES", "dmi_id_values", "read_linux_acpi", "read_linux_smbios"]

@@ -96,6 +96,8 @@ _SOURCES: Final[Mapping[str, str]] = MappingProxyType(
         "acpi.tables[].oem_table_id": "acpi table header oem table id",
         "acpi.tables[].creator_id": "acpi table header creator id",
         "acpi.tables[].oem_revision": "acpi table header oem revision",
+        "acpi.names": "acpi dsdt or ssdt declaration (aml)",
+        "acpi.waet": "acpi waet table",
         "acpi": "acpi table header",
         "cpuid.hypervisor_vendor": _HYPERVISOR,
         "cpuid.hypervisors": _HYPERVISOR,

@@ -206,8 +206,8 @@ The full sections follow the summary. `--section` reads any of them alone:
 
 | Section | What it holds |
 |---|---|
-| `smbios` | The raw SMBIOS table with every structure; BIOS, system, board, chassis, CPU, slots, memory, OEM strings and onboard devices decoded field by field; the computer hardware ids (`chids`). Linux adds the entry point and every `/sys/class/dmi/id` value |
-| `acpi` | ACPI table headers (OEM ids), and whether an MSDM table holds a product key |
+| `smbios` | The raw SMBIOS table with every structure; BIOS, system, board, chassis, CPU, slots, memory, caches, port connectors, OEM strings, onboard devices, boot status and TPM device decoded field by field; the computer hardware ids (`chids`). Linux adds the entry point and every `/sys/class/dmi/id` value |
+| `acpi` | ACPI table headers (OEM ids), the devices the DSDT and SSDTs declare with their fixed ids, the WAET timer flags, and whether an MSDM table holds a product key |
 | `uefi` | UEFI variables: `SecureBoot`, `SetupMode`, `PK`, `KEK`, `db`, `dbx`, `BootOrder` and the boot entries it names, decoded; on Linux every variable by name and hash. Windows needs an elevated reading |
 | `platform` | Windows: BIOS, computer system (domain or workgroup included), product, baseboard and enclosure from WMI, the BIOS and system values in the registry, the VM Generation ID (elevated), and the parameters a Hyper-V host gives its guest. Linux: kernel and command line, os-release, hostname, machine id, D-Bus machine id, boot id, DMI modalias, container and hypervisor detection, clock source, whether a VM generation counter device exists, hostid |
 | `cpu` | Windows: processors and caches from WMI, and every logical processor's registry description. Linux: `/proc/cpuinfo` per CPU, topology, caches, frequency, SMT, vulnerabilities |

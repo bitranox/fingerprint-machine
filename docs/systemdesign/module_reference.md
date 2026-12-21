@@ -17,6 +17,8 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/domain/smbios.py`  -  SMBIOS (DSP0134) parser and per-type decoders; `split_raw_smbios` for the RSMB block
 - `src/fingerprint_machine/domain/chid.py`  -  The fifteen computer hardware ids (CHIDs, `HardwareID-00` to `-14`) as Windows writes them to the registry at boot (the five baseboard ids, which Windows never lists, as Microsoft's tool computes them; `listed_by_windows` names the rest), from the SMBIOS table or from the `/sys/class/dmi/id` values
 - `src/fingerprint_machine/domain/identity.py`  -  PCI instance serials, VMware PVSCSI SAS WWID, product-key masking, withheld registry values, machine SID, ACPI/MSDM, TBS device info
+- `src/fingerprint_machine/domain/aml_names.py`  -  Static scan of a DSDT or SSDT: the declared devices, processors, power resources and thermal zones with their constant ids, without running the AML; computed ids, conditional declarations and unreadable parts are counted or marked
+- `src/fingerprint_machine/domain/acpi_tables.py`  -  WAET flags, and the name scan of one definition block under its signature and OEM table id
 - `src/fingerprint_machine/domain/vpd.py`  -  SCSI VPD pages 0x80 (unit serial) and 0x83 (device identification designators)
 - `src/fingerprint_machine/domain/blockdev.py`  -  I/O scheduler line, udev database record, the PCI addresses in a sysfs device path
 - `src/fingerprint_machine/domain/ethtool.py`  -  ethtool ioctl requests and their decoders (driver info, permanent address, string sets, features, link settings, rings, channels, coalescing, pause, wake-on-LAN)
@@ -161,6 +163,10 @@ moves or removes a module, a CLI option or a public name.
 - `tests/test_enums.py`  -  Domain enum tests
 - `tests/test_errors.py`  -  Domain error types
 - `tests/test_identity_values.py`  -  SAS WWID, key masking, MSDM, TBS, machine SID, EK certificates
+- `tests/test_acpi_sections.py`  -  The `acpi` section's WAET, name scan and complete Windows table list, on recorded machines of both OSes
+- `tests/test_aml_names.py`  -  The AML name scan on hand-built tables, and a property test that arbitrary bytes never raise
+- `tests/test_smbios_caches.py`  -  SMBIOS type 7 and the cache handles of a processor
+- `tests/test_smbios_ports_boot_tpm.py`  -  SMBIOS types 8, 32 and 43
 - `tests/test_linux_collect.py`  -  A Linux reading from a synthetic tree, and a real `collect --section cpuid` on Linux
 - `tests/test_linux_source.py`  -  `FilesystemReader` failures (needs root, missing, over the cap, not a link) and the fixture's kernel-interface answers
 - `tests/test_logging.py`  -  Logging configuration model

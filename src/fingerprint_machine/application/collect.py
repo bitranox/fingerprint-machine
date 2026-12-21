@@ -22,6 +22,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, NamedTuple
 
+from ..domain.acpi_tables import decode_waet, definition_block_names, is_definition_block
 from ..domain.enums import MachineOs
 from ..domain.identity import (
     decode_acpi_header,
@@ -92,9 +93,56 @@ def read_smbios(src: WindowsSources) -> JsonValue:
     return decode_smbios(raw.table, raw.version)
 
 
+_ACPI_REGISTRY = r"HKLM\HARDWARE\ACPI"
+
+
+def _registry_blocks(src: WindowsSources) -> list[bytes]:
+    """Return the DSDT and every SSDT as Windows recorded them at boot.
+
+    The firmware API answers an SSDT request with the first one only. The registry holds each:
+    the first under ``SSDT``, a repeated one under ``SSD1``, ``SSD2``, ... ``SSDA``, each at
+    ``<key>\\<OEM id>\\<table id>\\<revision>``.
+    """
+    blocks: list[bytes] = []
+    for name in src.registry.subkeys(_ACPI_REGISTRY):
+        if name != "DSDT" and not name.startswith("SSD"):
+            continue
+        keys = [rf"{_ACPI_REGISTRY}\{name}"]
+        for _ in range(3):  # OEM id, table id, revision
+            keys = [rf"{key}\{sub}" for key in keys for sub in src.registry.subkeys(key)]
+        data = (value for key in keys for value in src.registry.values(key).values())
+        blocks += [table for table in data if isinstance(table, bytes) and is_definition_block(table)]
+    return blocks
+
+
+def _acpi_tables(src: WindowsSources) -> tuple[list[bytes], list[JsonValue]]:
+    """Return every ACPI table, and the refusal when the registry's SSDT copies cannot be read."""
+    firmware = src.platform.acpi_tables()
+    blocks = ask(lambda: _registry_blocks(src))
+    if not isinstance(blocks, Answer):
+        return firmware, [blocks.as_json()]
+    # The registry's copies stand in only for a signature it holds: a key without any loses no table.
+    held = {t[:4] for t in blocks.value}
+    return [t for t in firmware if t[:4] not in held] + blocks.value, []
+
+
 def _acpi_headers(src: WindowsSources) -> JsonValue:
-    headers: list[JsonValue] = [decode_acpi_header(t) for t in src.platform.acpi_tables()]
-    return headers
+    tables, refused = _acpi_tables(src)
+    headers: list[JsonValue] = [decode_acpi_header(t) for t in tables]
+    return headers + refused
+
+
+def _acpi_names(src: WindowsSources) -> JsonValue:
+    tables, refused = _acpi_tables(src)
+    names: list[JsonValue] = [definition_block_names(t) for t in tables if is_definition_block(t)]
+    return names + refused
+
+
+def _waet(src: WindowsSources) -> JsonValue:
+    for table in src.platform.acpi_tables():
+        if table[:4] == b"WAET":
+            return decode_waet(table)
+    return {"present": False}
 
 
 def _msdm(src: WindowsSources) -> JsonValue:
@@ -107,7 +155,7 @@ def _msdm(src: WindowsSources) -> JsonValue:
 def _acpi_registry(src: WindowsSources) -> JsonValue:
     # HKLM\HARDWARE\ACPI\<table>\<OEM id>\<table id>\<revision>: what Windows recorded at boot.
     out: JsonObject = {}
-    base = r"HKLM\HARDWARE\ACPI"
+    base = _ACPI_REGISTRY
     for table in src.registry.subkeys(base):
         oems = src.registry.subkeys(rf"{base}\{table}")
         out[table] = [_acpi_oem(src, rf"{base}\{table}", oem) for oem in oems]
@@ -245,7 +293,13 @@ def _current_version(src: WindowsSources) -> JsonValue:
 #: Sections whose questions are independent: one guarded answer per item.
 ITEM_SECTIONS: Final[Mapping[Section, Mapping[str, Reader]]] = MappingProxyType(
     {
-        Section.ACPI: {"tables": _acpi_headers, "msdm": _msdm, "registry": _acpi_registry},
+        Section.ACPI: {
+            "tables": _acpi_headers,
+            "names": _acpi_names,
+            "waet": _waet,
+            "msdm": _msdm,
+            "registry": _acpi_registry,
+        },
         Section.PLATFORM: {
             "bios": cim("Win32_BIOS"),
             "computer_system": cim("Win32_ComputerSystem"),

@@ -65,7 +65,10 @@ LIST_KEYS: Final[Mapping[str, tuple[KeyPart, ...]]] = MappingProxyType(
         # A port by its two designators: the board names each connector, the handle is the firmware's.
         "smbios.port_connectors": (("internal_reference",), ("external_reference",)),
         "smbios.tpm_devices": (("vendor_id_hex",),),
-        "acpi.tables": (("signature",),),
+        # Every SSDT has the same signature; the OEM table id tells one from another.
+        "acpi.tables": (("signature",), ("oem_table_id",)),
+        "acpi.names": (("signature",), ("oem_table_id",)),
+        "acpi.names[].objects": (("path",),),
         # Linux names a device by its sysfs name, which moves with the address; its modalias does not.
         "devices.instances": (("modalias", "name"),),
         "devices.system_drivers": (("Name",),),

@@ -30,6 +30,9 @@ if TYPE_CHECKING:
     from ...domain.numa import NumaNode
     from ...domain.uefi_variables import FirmwareVariable, VariableId
 
+#: An ACPI signature as the table id GetSystemFirmwareTable takes: its bytes read little-endian.
+_DSDT = int.from_bytes(b"DSDT", "little")
+
 
 def to_json(value: object) -> JsonValue:
     """Return ``value`` as JSON: bytes as hex, containers walked, anything else as its text.
@@ -116,8 +119,12 @@ class PwshpyPlatformSource:
             raise SourceError(f"RSMB: {exc}") from exc
 
     def acpi_tables(self) -> list[bytes]:
-        """Return every ACPI table the firmware exposes."""
-        return [firmware.firmware_table(firmware.ACPI, tid) for tid in firmware.firmware_table_ids(firmware.ACPI)]
+        """Return the DSDT and every ACPI table the firmware lists, one per signature.
+
+        Windows leaves the DSDT out of the list but answers a request for it.
+        """
+        ids = [_DSDT, *(tid for tid in firmware.firmware_table_ids(firmware.ACPI) if tid != _DSDT)]
+        return [firmware.firmware_table(firmware.ACPI, tid) for tid in ids]
 
     def tbs_device_info(self) -> bytes:
         """Return TBS's TPM_DEVICE_INFO."""

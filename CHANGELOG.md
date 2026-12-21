@@ -54,6 +54,18 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   MAC and name keys only, so Wi-Fi, 802.1X and VPN secrets in a keyfile are never recorded; each
   netplan YAML file by the SHA-256 of the whole file, as `sha256sum` prints it (the hash covers any
   password the file holds); ifupdown's `interfaces` files with their iface names and `hwaddress`.
+- `smbios.caches`, `smbios.port_connectors`, `smbios.system_boot` and `smbios.tpm_devices`: SMBIOS
+  types 7, 8, 32 and 43 decoded field by field. `smbios.cpu` entries carry `l1_cache_handle`,
+  `l2_cache_handle` and `l3_cache_handle`, the handles of their `smbios.caches` entries; null
+  where the firmware names no cache.
+- `acpi.names` (both): what the DSDT and each SSDT declare. One entry per table with its
+  `signature` and `oem_table_id`, holding every device, processor, power resource and thermal zone
+  with its path, `_HID`, `_CID`, `_UID` and `_ADR`. The tables are read, never run: an id the
+  firmware computes is counted under `computed` and not guessed, a declaration inside an `If` or
+  `Else` is marked `conditional` because it may not exist on this machine, and `stops` and
+  `skipped_conditional` count the parts the scan could not read. Linux needs root.
+- `acpi.waet` (both): the flags a hypervisor sets to tell Windows that its emulated RTC and ACPI PM
+  timer need no workaround; `{"present": false}` without the table.
 
 ### Changed
 
@@ -72,6 +84,11 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   which number the disks in the order the kernel attached them on that boot.
   `disks.disk_links.by-diskseq` is still recorded and marked volatile. A 0.2.3 reading compared
   with a newer one can still show these link lists as changed.
+- Windows `acpi.tables` lists the DSDT and every SSDT. It listed no DSDT and only the first SSDT,
+  because that is all Windows' firmware table functions return; the others are read from the copies
+  Windows keeps in `HKLM\HARDWARE\ACPI`.
+- `compare` and `check` match `acpi.tables` entries by signature and OEM table id, so the SSDTs of
+  two readings, which all share one signature, are compared with their own counterparts.
 
 ## [0.2.3] - 2026-12-13
 

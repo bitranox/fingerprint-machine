@@ -110,6 +110,13 @@ def test_the_platform_source_runs_a_read_only_cim_method() -> None:
 
 
 @pytest.mark.os_windows
+def test_the_acpi_tables_hold_the_dsdt_the_firmware_list_leaves_out() -> None:
+    signatures = [table[:4] for table in PwshpyPlatformSource().acpi_tables()]
+    assert signatures.count(b"DSDT") == 1
+    assert b"FACP" in signatures
+
+
+@pytest.mark.os_windows
 def test_the_configuration_manager_answers_a_device_s_parent() -> None:
     ids = (str(r.get("DeviceID", "")) for r in PwshpyPlatformSource().cim("Win32_PnPEntity"))
     device = next(i for i in ids if i.upper().startswith(("ACPI\\", "PCI\\")))
