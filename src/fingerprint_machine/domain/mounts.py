@@ -9,7 +9,8 @@ the ``/dev/disk/by-*`` links are recorded elsewhere, so a comparison shows both 
 
 Both files are whitespace-separated with ``#`` comments. A space, tab, newline or backslash inside
 a field is written as an octal escape (``\\040``, ``\\011``, ``\\012``, ``\\134``), and a tag value
-may be in double quotes (fstab(5)).
+may be in double quotes (fstab(5)). A password a network mount names inline is replaced while the
+line is parsed (:mod:`.mount_credentials`), so no entry ever holds it.
 
 Contents:
     * :func:`reference` - what one spec field refers to.
@@ -22,6 +23,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
+
+from .mount_credentials import redact_options, redact_spec
 
 if TYPE_CHECKING:
     from .json_types import JsonObject
@@ -55,11 +58,14 @@ def reference(spec: str) -> JsonObject:
         {'kind': 'path', 'value': '/dev/sda1'}
         >>> reference("uuid=x")
         {'kind': 'other', 'value': 'uuid=x'}
+        >>> reference("//server/share")
+        {'kind': 'other', 'value': '//server/share'}
     """
     tag, sep, value = spec.partition("=")
     if sep and tag in _TAGS:
         return {"kind": _TAGS[tag], "value": _unquote(value)}
-    if spec.startswith("/"):
+    # A leading // is a CIFS share on another machine (//server/share), not a local path.
+    if spec.startswith("/") and not spec.startswith("//"):
         return {"kind": "path", "value": spec}
     return {"kind": "other", "value": spec}
 
@@ -117,16 +123,25 @@ def _field(fields: list[str], index: int) -> str | None:
     return fields[index] if len(fields) > index else None
 
 
+def _options(fields: list[str], index: int) -> str | None:
+    value = _field(fields, index)
+    return None if value is None else redact_options(value)
+
+
 @dataclass(frozen=True, slots=True)
 class Malformed:
-    """A line that has too few fields to be an entry, kept so it shows in a comparison."""
+    """A line that has too few fields to be an entry, kept so it shows in a comparison.
+
+    Only its position and field count are kept: its text may be a password the line was meant
+    to carry in a field that is not there.
+    """
 
     line: int
-    text: str
+    fields: int
 
     def as_json(self) -> JsonObject:
         """Return the line as an error row."""
-        return {"error": f"line {self.line}: too few fields: {self.text}"}
+        return {"error": f"line {self.line}: {self.fields} field(s), an entry needs at least 2"}
 
 
 def parse_fstab(text: str) -> list[FstabEntry | Malformed]:
@@ -139,9 +154,9 @@ def parse_fstab(text: str) -> list[FstabEntry | Malformed]:
     entries: list[FstabEntry | Malformed] = []
     for number, fields in _records(text):
         if len(fields) < _FSTAB_MIN_FIELDS:
-            entries.append(Malformed(number, " ".join(fields)))
+            entries.append(Malformed(number, len(fields)))
             continue
-        entries.append(FstabEntry(fields[0], fields[1], _field(fields, 2), _field(fields, 3)))
+        entries.append(FstabEntry(redact_spec(fields[0]), fields[1], _field(fields, 2), _options(fields, 3)))
     return entries
 
 
@@ -155,9 +170,9 @@ def parse_crypttab(text: str) -> list[CrypttabEntry | Malformed]:
     entries: list[CrypttabEntry | Malformed] = []
     for number, fields in _records(text):
         if len(fields) < _CRYPTTAB_MIN_FIELDS:
-            entries.append(Malformed(number, " ".join(fields)))
+            entries.append(Malformed(number, len(fields)))
             continue
-        entries.append(CrypttabEntry(fields[0], fields[1], _field(fields, 2), _field(fields, 3)))
+        entries.append(CrypttabEntry(fields[0], redact_spec(fields[1]), _field(fields, 2), _options(fields, 3)))
     return entries
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 import pytest
@@ -104,7 +105,7 @@ def test_no_crypttab_records_none_and_a_comment_only_crypttab_records_an_empty_l
 @pytest.mark.os_agnostic
 def test_a_line_with_one_field_is_recorded_as_an_error(tmp_path: Path) -> None:
     fstab = _disks(tmp_path, {"etc/fstab": "# c\n/dev/sdb1\n"})["fstab"]
-    assert fstab == [{"error": "line 2: too few fields: /dev/sdb1"}]
+    assert fstab == [{"error": "line 2: 1 field(s), an entry needs at least 2"}]
 
 
 @pytest.mark.os_agnostic
@@ -147,3 +148,67 @@ def test_a_quoted_tag_value_is_recorded_without_its_quotes(tmp_path: Path) -> No
     assert isinstance(entry, dict)
     assert entry["spec"] == 'LABEL="foo bar"'
     assert entry["reference"] == {"kind": "label", "value": "foo bar"}
+
+
+# --- credentials a network mount names inline -------------------------------------------------
+
+_SECRETS = ("Zq9xpw", "Kp7wpw", "Mv3rpw", "Ht5ypw", "Wd2epw")
+
+
+def _never_leaks(rows: JsonValue) -> None:
+    text = json.dumps(rows)
+    assert not [secret for secret in _SECRETS if secret in text]
+
+
+@pytest.mark.os_agnostic
+def test_a_cifs_password_never_appears_in_the_reading(tmp_path: Path) -> None:
+    line = "//server/share /mnt/s cifs username=alice,password=Zq9xpw,,Kp7wpw,uid=1000 0 0\n"
+    fstab = _disks(tmp_path, {"etc/fstab": line})["fstab"]
+    assert fstab == [
+        {
+            "spec": "//server/share",
+            "reference": {"kind": "other", "value": "//server/share"},
+            "target": "/mnt/s",
+            "type": "cifs",
+            "options": "username=alice,password=<redacted>,uid=1000",
+        }
+    ]
+    _never_leaks(fstab)
+
+
+@pytest.mark.os_agnostic
+def test_a_password_inside_a_user_option_or_a_url_is_redacted(tmp_path: Path) -> None:
+    fstab_text = (
+        "//server/a /mnt/a cifs username=alice%Zq9xpw,Pass=Kp7wpw 0 0\n"
+        "ftp://bob:Mv3rpw@ftp.example.test/ /mnt/ftp fuse.curlftpfs user=bob:Ht5ypw,noauto 0 0\n"
+    )
+    fstab = _disks(tmp_path, {"etc/fstab": fstab_text})["fstab"]
+    assert isinstance(fstab, list)
+    rows = [row for row in fstab if isinstance(row, dict)]
+    assert [row["options"] for row in rows] == [
+        "username=alice%<redacted>,Pass=<redacted>",
+        "user=bob:<redacted>,noauto",
+    ]
+    assert rows[1]["spec"] == "ftp://bob:<redacted>@ftp.example.test/"
+    assert rows[1]["reference"] == {"kind": "other", "value": "ftp://bob:<redacted>@ftp.example.test/"}
+    _never_leaks(fstab)
+
+
+@pytest.mark.os_agnostic
+def test_crypttab_options_and_a_short_line_never_carry_a_password(tmp_path: Path) -> None:
+    files = {
+        "etc/fstab": "password=Wd2epw\n",
+        "etc/crypttab": "cryptdata /dev/sdc1 none luks,password=Zq9xpw\n",
+    }
+    disks = _disks(tmp_path, files)
+    assert disks["fstab"] == [{"error": "line 1: 1 field(s), an entry needs at least 2"}]
+    crypttab = disks["crypttab"]
+    assert isinstance(crypttab, list)
+    assert crypttab[0] == {
+        "name": "cryptdata",
+        "device": "/dev/sdc1",
+        "reference": {"kind": "path", "value": "/dev/sdc1"},
+        "key_file": "none",
+        "options": "luks,password=<redacted>",
+    }
+    _never_leaks([disks["fstab"], crypttab])
