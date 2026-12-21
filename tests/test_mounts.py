@@ -152,7 +152,7 @@ def test_a_quoted_tag_value_is_recorded_without_its_quotes(tmp_path: Path) -> No
 
 # --- credentials a network mount names inline -------------------------------------------------
 
-_SECRETS = ("Zq9xpw", "Kp7wpw", "Mv3rpw", "Ht5ypw", "Wd2epw")
+_SECRETS = ("Zq9xpw", "Kp7wpw", "Mv3rpw", "Ht5ypw", "Wd2epw", "Bn4kpw", "Fg6tpw", "Lc8upw")
 
 
 def _never_leaks(rows: JsonValue) -> None:
@@ -212,3 +212,20 @@ def test_crypttab_options_and_a_short_line_never_carry_a_password(tmp_path: Path
         "options": "luks,password=<redacted>",
     }
     _never_leaks([disks["fstab"], crypttab])
+
+
+@pytest.mark.os_agnostic
+def test_prefixed_urls_mixed_separators_and_proxy_credentials_are_redacted(tmp_path: Path) -> None:
+    fstab_text = (
+        "curlftpfs#ftp://bob:Zq9x@pw/x@ftp.example.test/ /mnt/a fuse proxy_user=carol:Kp7wpw,proxy_pass=Mv3rpw 0 0\n"
+        "ftp.example.test /mnt/b fuse.curlftpfs user=bob:Bn4kpw%Fg6tpw,ProxyPassword=Lc8upw 0 0\n"
+    )
+    fstab = _disks(tmp_path, {"etc/fstab": fstab_text})["fstab"]
+    assert isinstance(fstab, list)
+    rows = [row for row in fstab if isinstance(row, dict)]
+    assert rows[0]["spec"] == "curlftpfs#ftp://bob:<redacted>@ftp.example.test/"
+    assert [row["options"] for row in rows] == [
+        "proxy_user=carol:<redacted>,proxy_pass=<redacted>",
+        "user=bob:<redacted>,ProxyPassword=<redacted>",
+    ]
+    _never_leaks(fstab)

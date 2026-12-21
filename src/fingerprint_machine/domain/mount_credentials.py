@@ -22,12 +22,17 @@ from typing import Final
 #: The text that stands where a password was.
 REDACTED: Final = "<redacted>"
 
-#: Option names whose whole value is a password, compared case-insensitively.
-_SECRET_KEYS: Final = frozenset({"password", "password2", "pass", "passwd", "pwd", "secret"})
-#: Option names whose value is a user name that may carry a password after ``%`` or ``:``.
-_USER_KEYS: Final = frozenset({"user", "username"})
-_USER_PASSWORD_SEPARATORS: Final = ("%", ":")
-_URL_PASSWORD: Final = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*://[^/@:]*):[^/@]*@")
+#: Parts of an option name that mark its whole value as a password (password=, pass=, passwd=,
+#: password2=, proxy_pass=, pwd=, secret=), compared case-insensitively. A pattern, not a list:
+#: filesystems add their own credential options, and an unknown one must be redacted too.
+_SECRET_NAME_PARTS: Final = ("pass", "pwd", "secret")
+#: Endings of an option name whose value is a user name that may carry a password after ``%``
+#: (mount.cifs) or ``:`` (curlftpfs user= and proxy_user=).
+_USER_NAME_ENDINGS: Final = ("user", "username")
+_USER_PASSWORD: Final = re.compile(r"^([^%:]*[%:]).*$", re.DOTALL)
+#: ``scheme://user:password@`` with an optional ``fsname#`` prefix (the old FUSE form
+#: ``curlftpfs#ftp://...``); the password runs to the LAST ``@``, since it may contain ``@`` or ``/``.
+_URL_PASSWORD: Final = re.compile(r"^((?:[^#\s]*#)?[A-Za-z][A-Za-z0-9+.-]*://[^/@:]*):.*@", re.DOTALL)
 
 
 def _secret_end(options: str, start: int) -> int:
@@ -43,12 +48,17 @@ def _secret_end(options: str, start: int) -> int:
     return index
 
 
+def _is_secret(key: str) -> bool:
+    return any(part in key.lower() for part in _SECRET_NAME_PARTS)
+
+
+def _is_user(key: str) -> bool:
+    return key.lower().endswith(_USER_NAME_ENDINGS)
+
+
 def _user_value(value: str) -> str:
-    for separator in _USER_PASSWORD_SEPARATORS:
-        name, found, _ = value.partition(separator)
-        if found:
-            return f"{name}{separator}{REDACTED}"
-    return value
+    # Split at the FIRST separator of either kind: user=bob:a%b keeps "bob:", never "bob:a%".
+    return _USER_PASSWORD.sub(rf"\1{REDACTED}", value)
 
 
 def _option(options: str, start: int) -> tuple[str, int]:
@@ -59,10 +69,10 @@ def _option(options: str, start: int) -> tuple[str, int]:
     if equals == -1:
         return options[start:plain_end], plain_end
     key = options[start:equals]
-    if key.lower() in _SECRET_KEYS:
+    if _is_secret(key):
         return f"{key}={REDACTED}", _secret_end(options, equals + 1)
     value = options[equals + 1 : plain_end]
-    if key.lower() in _USER_KEYS:
+    if _is_user(key):
         value = _user_value(value)
     return f"{key}={value}", plain_end
 
