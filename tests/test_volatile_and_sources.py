@@ -132,6 +132,14 @@ def test_a_service_s_configuration_and_a_state_elsewhere_stay_scored() -> None:
         ("uefi.allowlisted[0].attributes", "uefi variable"),
         ("uefi.allowlisted[=db/d719b2cb-3d3a-4596-a3bc-dad00e67656f].value.entries[=AB].hash", "uefi variable"),
         ("uefi.variables[=Foo/3cc24e96-22c7-41d8-8863-8e39dcdcc2cf].sha256", "uefi variable"),
+        (
+            "disks.mounted_devices.\\DosDevices\\C:.partition_guid",
+            "mount manager disk signature or gpt partition guid",
+        ),
+        (
+            "windows.boot_configuration.{0a1b2c3d-0000-4000-8000-0000000000aa}.devices.21000001.disk_guid",
+            "bcd boot device (disk and partition ids)",
+        ),
     ],
 )
 def test_a_compared_value_names_where_it_comes_from(path: str, source: str) -> None:

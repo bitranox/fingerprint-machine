@@ -42,6 +42,7 @@ from .machine_ports import WindowsSources
 from .sections import Section
 from .uefi import read_windows_uefi
 from .windows_hardware import read_cpus, read_displays, read_numa, read_scsi_map
+from .windows_os_bindings import read_boot_configuration, read_mounted_devices
 from .windows_pci import read_windows_pci
 from .windows_security import SECURITY_READERS
 from .windows_values import CIMV2, Reader, cim, optional_subkeys, reg, reg_value, registry_json, values
@@ -276,6 +277,7 @@ ITEM_SECTIONS: Final[Mapping[Section, Mapping[str, Reader]]] = MappingProxyType(
             "volumes": cim("Win32_Volume"),
             "initiator_ports": cim("MSFT_InitiatorPort", _STORAGE),
             "scsi": read_scsi_map,
+            "mounted_devices": read_mounted_devices,
         },
         Section.HARDWARE: {
             "scsi_controllers": cim("Win32_SCSIController"),
@@ -299,6 +301,7 @@ ITEM_SECTIONS: Final[Mapping[Section, Mapping[str, Reader]]] = MappingProxyType(
             "machine_sid": _local_sids,
             "computer_name": reg(r"HKLM\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName"),
             "tcpip": reg(r"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters"),
+            "boot_configuration": read_boot_configuration,
             "time_zone": cim("Win32_TimeZone"),
             "licensing_service": cim("SoftwareLicensingService"),
             "licensing_products": cim(
