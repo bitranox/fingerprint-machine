@@ -149,6 +149,7 @@ def test_a_service_s_configuration_and_a_state_elsewhere_stay_scored() -> None:
         ("disks.fstab[=/mnt/data].reference.value", "filesystem or partition uuid or label (by reference)"),
         ("disks.crypttab[=cryptdata].reference.kind", "filesystem or partition uuid or label (by reference)"),
         ("network.adapters[1].udev.ID_NET_NAME_SLOT", "udev nic names (pci path, slot, onboard index, mac)"),
+        ("network.naming_rules[0].macs[0]", "nic mac address bound in udev rules"),
     ],
 )
 def test_a_compared_value_names_where_it_comes_from(path: str, source: str) -> None:

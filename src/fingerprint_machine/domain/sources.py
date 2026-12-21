@@ -85,6 +85,7 @@ _SOURCES: Final[Mapping[str, str]] = MappingProxyType(
         "disks.fstab[].reference": "filesystem or partition uuid or label (by reference)",
         "disks.crypttab[].reference": "filesystem or partition uuid or label (by reference)",
         "network.adapters[].udev": "udev nic names (pci path, slot, onboard index, mac)",
+        "network.naming_rules": "nic mac address bound in udev rules",
         "windows.boot_configuration": "bcd boot device (disk and partition ids)",
         "windows.network_list": "network location profile (gateway mac, dns suffix)",
         "platform.hyperv_kvp": "hyper-v kvp host parameters",

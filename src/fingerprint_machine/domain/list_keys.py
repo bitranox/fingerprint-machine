@@ -67,6 +67,8 @@ LIST_KEYS: Final[Mapping[str, tuple[KeyPart, ...]]] = MappingProxyType(
         "services.all": (("Name", "name"),),
         "network.adapters[].advanced_properties": (("RegistryKeyword",),),
         "network.adapters[].bindings": (("ComponentID",),),
+        # By name, not line number, so a comment inserted above a rule does not re-pair every rule.
+        "network.naming_rules": (("file",), ("name",)),
         # A resource keeps its number or start address when another one is added before it.
         "pci.irq_descriptors": (("IRQNumber", "irq"),),
         "pci.ioports": (("StartingAddress",),),
