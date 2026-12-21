@@ -14,7 +14,7 @@ from fingerprint_machine.application.linux_firmware_tables import read_linux_acp
 from fingerprint_machine.application.machine_ports import LinuxSources
 from fingerprint_machine.application.sections import Section
 from fingerprint_machine.domain.acpi_tables import decode_waet
-from fingerprint_machine.domain.compare import FieldStatus, compare_readings
+from fingerprint_machine.domain.compare import FieldStatus, compare_readings, score
 from fingerprint_machine.domain.json_types import JsonValue
 
 if TYPE_CHECKING:
@@ -172,6 +172,45 @@ def test_windows_keeps_a_firmware_block_the_registry_does_not_hold(held: dict[st
     assert [n["oem_table_id"] for n in names] == expected
 
 
+def _names_reading(dsdt_body: bytes) -> JsonObject:
+    document: JsonObject = {
+        "firmware": {"acpi_hex": [_table(b"DSDT", b"MAIN    ", dsdt_body).hex()]},
+        "registry": _registry({}),
+    }
+    return {"meta": {"schema_version": 5}, "acpi": {"names": _windows_item(document, "names")}}
+
+
+@pytest.mark.os_agnostic
+def test_a_conditional_device_only_one_machine_declares_is_shown_but_not_scored() -> None:
+    always = _device(b"PWRB", 0x0C0CD041)
+    maybe = _device(b"CPU7", 0x070AD041)
+    in_an_if = b"\xa0" + bytes([len(maybe) + 2]) + b"\x01" + maybe
+    comparison = compare_readings(_names_reading(always + in_an_if), _names_reading(always))
+    shown = [r for r in comparison.rows if "CPU7" in r.path]
+    assert shown
+    assert {r.status for r in shown} == {FieldStatus.VOLATILE}
+    assert score(comparison).identical_pct == 100.0
+
+
+@pytest.mark.os_agnostic
+def test_conditional_devices_are_paired_by_path_whatever_their_order() -> None:
+    first, second = _device(b"CPU7", 0x070AD041), _device(b"PWRB", 0x0C0CD041)
+
+    def in_an_if(body: bytes) -> bytes:
+        return b"\xa0" + bytes([len(body) + 2]) + b"\x01" + body
+
+    comparison = compare_readings(_names_reading(in_an_if(first + second)), _names_reading(in_an_if(second + first)))
+    hids = [r for r in comparison.rows if "conditional_objects[" in r.path and r.path.endswith(".hid")]
+    assert [r.original == r.actual for r in hids] == [True, True]
+
+
+@pytest.mark.os_agnostic
+def test_a_device_only_one_machine_always_declares_is_a_difference() -> None:
+    always = _device(b"PWRB", 0x0C0CD041)
+    comparison = compare_readings(_names_reading(always + _device(b"SLPB", 0x0E0CD041)), _names_reading(always))
+    assert {r.status for r in comparison.rows if "SLPB" in r.path} == {FieldStatus.ONLY_ORIGINAL}
+
+
 @pytest.mark.os_agnostic
 def test_compare_pairs_ssdts_by_table_id_and_objects_by_path() -> None:
     def reading(tables: list[bytes]) -> JsonObject:
@@ -184,6 +223,6 @@ def test_compare_pairs_ssdts_by_table_id_and_objects_by_path() -> None:
 
     swapped_dsdt = _table(b"DSDT", b"MAIN    ", _device(b"SLPB", 0x0E0CD041) + _device(b"PWRB", 0x0C0CD041))
     rows = compare_readings(reading([_DSDT, _SSDT_CPU, _SSDT_USB]), reading([swapped_dsdt, _SSDT_USB, _SSDT_CPU])).rows
-    acpi = [r for r in rows if r.path.startswith("acpi.")]
-    assert acpi
-    assert {r.status for r in acpi} == {FieldStatus.SAME}
+    scored = [r for r in rows if r.path.startswith("acpi.") and "conditional_objects" not in r.path]
+    assert scored
+    assert {r.status for r in scored} == {FieldStatus.SAME}

@@ -99,6 +99,9 @@ VOLATILE_PREFIXES = (
     "platform.boot_id",
     # The kernel numbers disks in the order they attach, so these link names change on reboot.
     "disks.disk_links.by-diskseq",
+    # Firmware declares devices under an If that may not exist here: one firmware declares 2048
+    # processors that way for a machine with 16, which would outweigh every real difference.
+    "acpi.names[].conditional_objects",
     "cpuid.raw.0x00000001:0.ebx",
     "pci.devices[].power_state",
     "pci.devices[].config.header.status",

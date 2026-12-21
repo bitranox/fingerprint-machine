@@ -66,8 +66,8 @@ _PNP0A08 = _dword(0x080AD041)
 _PNP0A03 = _dword(0x030AD041)
 
 
-def _objects(result: JsonObject) -> dict[str, JsonObject]:
-    objects = result["objects"]
+def _objects(result: JsonObject, *, key: str = "objects") -> dict[str, JsonObject]:
+    objects = result[key]
     assert isinstance(objects, list)
     return {str(o["path"]): o for o in objects if isinstance(o, dict)}
 
@@ -83,7 +83,6 @@ def test_a_device_with_an_eisa_hid_and_an_integer_uid() -> None:
         "\\_SB_.PCI0": {
             "path": "\\_SB_.PCI0",
             "scope_kind": "device",
-            "conditional": False,
             "hid": "PNP0A08",
             "cids": [],
             "uid": 0,
@@ -132,18 +131,19 @@ def test_bytes_inside_a_package_or_buffer_that_look_like_a_name_are_not_a_declar
 
 
 @pytest.mark.os_agnostic
-def test_a_device_inside_if_and_else_is_marked_conditional() -> None:
+def test_a_device_inside_if_and_else_is_listed_apart_as_conditional() -> None:
     cond_ref = b"\x5b\x12" + b"\\_OSI" + b"\x00"
     body = _if(cond_ref, _device(b"DEVA", _name(b"_HID", _PNP0A08))) + _else(_device(b"DEVB"))
-    found = _objects(_scan(body))
-    assert (found["\\DEVA"]["conditional"], found["\\DEVA"]["hid"]) == (True, "PNP0A08")
-    assert found["\\DEVB"]["conditional"] is True
+    result = _scan(body)
+    found = _objects(result, key="conditional_objects")
+    assert (set(found), found["\\DEVA"]["hid"]) == ({"\\DEVA", "\\DEVB"}, "PNP0A08")
+    assert result["objects"] == []
 
 
 @pytest.mark.os_agnostic
 def test_a_device_declared_both_inside_and_outside_an_if_is_unconditional() -> None:
-    found = _objects(_scan(_if(b"\x01", _device(b"DEV0")) + _device(b"DEV0")))
-    assert found["\\DEV0"]["conditional"] is False
+    result = _scan(_if(b"\x01", _device(b"DEV0")) + _device(b"DEV0"))
+    assert (set(_objects(result)), result["conditional_objects"]) == ({"\\DEV0"}, [])
 
 
 @pytest.mark.os_agnostic

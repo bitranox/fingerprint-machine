@@ -69,6 +69,7 @@ LIST_KEYS: Final[Mapping[str, tuple[KeyPart, ...]]] = MappingProxyType(
         "acpi.tables": (("signature",), ("oem_table_id",)),
         "acpi.names": (("signature",), ("oem_table_id",)),
         "acpi.names[].objects": (("path",),),
+        "acpi.names[].conditional_objects": (("path",),),
         # Linux names a device by its sysfs name, which moves with the address; its modalias does not.
         "devices.instances": (("modalias", "name"),),
         "devices.system_drivers": (("Name",),),

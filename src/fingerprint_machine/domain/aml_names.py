@@ -1,9 +1,10 @@
 """Read the fixed ``_HID``, ``_CID``, ``_UID`` and ``_ADR`` values of an ACPI DSDT or SSDT, without running it.
 
 A definition block is AML byte code. Devices and their names are declarations the scan can read;
-an id a method computes, or a declaration inside an ``If``, depends on the running machine, so it
-is counted and never guessed. Every scope carries its own length (a PkgLength), so a construct the
-scan cannot read costs the rest of that one scope: the walk goes on after its end.
+an id a method computes depends on the running machine, so it is counted and never guessed, and a
+declaration inside an ``If`` or ``Else`` is listed apart, since it may not exist there. Every
+scope carries its own length (a PkgLength), so a construct the scan cannot read costs the rest of
+that one scope: the walk goes on after its end.
 
 Encoding (ACPICA amlcode.h, acopcode.h, psargs.c; ACPI 6.5 section 20): a PkgLength's lead byte
 says in bits 7:6 how many bytes follow and counts its own bytes; a NameString is an optional root
@@ -93,7 +94,6 @@ class _Object:
         return {
             "path": self.path,
             "scope_kind": self.kind,
-            "conditional": self.conditional,
             "hid": self.hid,
             "cids": cids,
             "uid": self.uid,
@@ -521,9 +521,10 @@ def scan_aml_names(table: bytes) -> JsonObject:
 
     Returns:
         ``objects`` (each device, processor, power resource and thermal zone, and any other
-        scope holding an id: ``path``, ``scope_kind``, ``conditional`` - declared only inside
-        an ``If`` or ``Else`` - ``hid``, ``cids``, ``uid``, ``adr``), ``computed`` (ids a
-        method or an expression sets, by ``hid``, ``cid``, ``uid``), ``skipped_conditional``
+        scope holding an id: ``path``, ``scope_kind``, ``hid``, ``cids``, ``uid``, ``adr``),
+        ``conditional_objects`` (the same for one declared only inside an ``If`` or ``Else``, so
+        it may not exist on the running machine), ``computed`` (ids a method or an expression
+        sets, by ``hid``, ``cid``, ``uid``), ``skipped_conditional``
         (``While`` blocks, and ``If`` blocks whose condition the scan cannot step over, left
         unread) and ``stops`` (scopes whose rest could not be read; a cut table counts one).
 
@@ -531,8 +532,8 @@ def scan_aml_names(table: bytes) -> JsonObject:
         >>> body = bytes([0x5B, 0x82, 0x0F]) + b"DEV0" + bytes([0x08]) + b"_HID" + bytes([0x0C, 0x41, 0xD0, 0x0A, 0x08])
         >>> head = b"SSDT" + (36 + len(body)).to_bytes(4, "little") + bytes([2]) + bytes(27)
         >>> found = scan_aml_names(head + body)["objects"][0]
-        >>> found["path"], found["scope_kind"], found["conditional"], found["hid"]
-        ('\\\\DEV0', 'device', False, 'PNP0A08')
+        >>> found["path"], found["scope_kind"], found["hid"]
+        ('\\\\DEV0', 'device', 'PNP0A08')
     """
     stated = int.from_bytes(table[_LENGTH_BYTES : 2 * _LENGTH_BYTES], "little") if len(table) >= _HEADER else 0
     revision = table[_REVISION_OFFSET] if len(table) > _REVISION_OFFSET else 0
@@ -547,10 +548,13 @@ def scan_aml_names(table: bytes) -> JsonObject:
     if stated > len(table) or end < _HEADER:
         scan.stops += 1
     _walk(scan, root, _HEADER)
-    objects: list[JsonValue] = [o.as_json() for o in scan.objects.values() if _kept(o)]
+    kept = [o for o in scan.objects.values() if _kept(o)]
+    objects: list[JsonValue] = [o.as_json() for o in kept if not o.conditional]
+    conditional: list[JsonValue] = [o.as_json() for o in kept if o.conditional]
     computed: JsonObject = {name.lstrip("_").lower(): count for name, count in scan.computed.items()}
     return {
         "objects": objects,
+        "conditional_objects": conditional,
         "computed": computed,
         "skipped_conditional": scan.conditional_skipped,
         "stops": scan.stops,

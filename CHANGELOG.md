@@ -62,8 +62,9 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   `signature` and `oem_table_id`, holding every device, processor, power resource and thermal zone
   with its path, `_HID`, `_CID`, `_UID` and `_ADR`. The tables are read, never run: an id the
   firmware computes is counted under `computed` and not guessed, a declaration inside an `If` or
-  `Else` is marked `conditional` because it may not exist on this machine, and `stops` and
-  `skipped_conditional` count the parts the scan could not read. Linux needs root.
+  `Else` is listed under `conditional_objects` because it may not exist on this machine, and
+  `stops` and `skipped_conditional` count the parts the scan could not read. `compare` shows the
+  conditional ones without scoring them. Linux needs root.
 - `acpi.waet` (both): the flags a hypervisor sets to tell Windows that its emulated RTC and ACPI PM
   timer need no workaround; `{"present": false}` without the table.
 
