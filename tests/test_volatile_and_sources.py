@@ -186,3 +186,13 @@ def test_a_profile_s_dates_are_volatile_and_its_name_is_scored() -> None:
     a = _network_profile("Network 2", "01")
     assert _status(entry + "DateLastConnected", a, _network_profile("Network 2", "02")) is FieldStatus.VOLATILE
     assert _status(entry + "ProfileName", a, _network_profile("Network 3", "01")) is FieldStatus.DIFF
+
+
+@pytest.mark.os_agnostic
+def test_a_disk_sequence_link_is_volatile_and_the_other_links_stay_scored() -> None:
+    """The kernel numbers each attached disk in turn, so a ``by-diskseq`` name changes on reboot."""
+    a: JsonObject = {"disks": {"disk_links": {"by-diskseq": {"19": "loop0"}, "by-uuid": {"0000aaaa": "sda1"}}}}
+    b: JsonObject = {"disks": {"disk_links": {"by-diskseq": {"13": "loop0"}, "by-uuid": {"0000aaaa": "sdb1"}}}}
+    assert _status("disks.disk_links.by-diskseq.19", a, b) is FieldStatus.VOLATILE
+    assert _status("disks.disk_links.by-diskseq.13", a, b) is FieldStatus.VOLATILE
+    assert _status("disks.disk_links.by-uuid.0000aaaa", a, b) is FieldStatus.DIFF

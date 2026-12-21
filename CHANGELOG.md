@@ -66,6 +66,12 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   two Linux readings were taken across a reboot: the firmware rewrites both on every boot. The
   rule names each variable by its vendor GUID too, so a variable of the same name under another
   vendor is still compared.
+- `compare` no longer counts a Linux disk's udev links as changed when two readings were taken
+  across a reboot. `disks.block_devices[].udev.links` (and each partition's) now lists the links
+  sorted, since udev writes them in no fixed order, and leaves out the `disk/by-diskseq/` names,
+  which number the disks in the order the kernel attached them on that boot.
+  `disks.disk_links.by-diskseq` is still recorded and marked volatile. A 0.2.3 reading compared
+  with a newer one can still show these link lists as changed.
 
 ## [0.2.3] - 2026-12-13
 

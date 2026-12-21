@@ -97,6 +97,8 @@ VOLATILE_PREFIXES = (
     "windows.last_boot",
     "windows.uptime_s",
     "platform.boot_id",
+    # The kernel numbers disks in the order they attach, so these link names change on reboot.
+    "disks.disk_links.by-diskseq",
     "cpuid.raw.0x00000001:0.ebx",
     "pci.devices[].power_state",
     "pci.devices[].config.header.status",

@@ -31,13 +31,23 @@ def test_the_udev_record_keeps_links_and_properties() -> None:
     )
     record = parse_udev_record(text).as_json()
     assert record == {
-        "links": ["disk/by-uuid/0000aaaa-1111-2222-3333-444455556666", "disk/by-partuuid/0000bbbb-01"],
+        "links": ["disk/by-partuuid/0000bbbb-01", "disk/by-uuid/0000aaaa-1111-2222-3333-444455556666"],
         "properties": {
             "ID_FS_UUID": "0000aaaa-1111-2222-3333-444455556666",
             "ID_FS_LABEL": "root=fs",
             "ID_PART_ENTRY_UUID": "0000bbbb-01",
         },
     }
+
+
+@pytest.mark.os_agnostic
+def test_the_udev_links_come_back_in_one_order_without_the_per_boot_disk_sequence() -> None:
+    """udev writes a device's ``S:`` lines in no fixed order, and ``by-diskseq`` is per boot."""
+    first = "S:disk/by-id/ata-DISK_0001\nS:disk/by-diskseq/19\nS:disk/by-path/pci-0000:00:1f.2-ata-1\n"
+    second = "S:disk/by-path/pci-0000:00:1f.2-ata-1\nS:disk/by-diskseq/13\nS:disk/by-id/ata-DISK_0001\n"
+    links = ["disk/by-id/ata-DISK_0001", "disk/by-path/pci-0000:00:1f.2-ata-1"]
+    assert parse_udev_record(first).as_json()["links"] == links
+    assert parse_udev_record(second).as_json()["links"] == links
 
 
 @pytest.mark.os_agnostic

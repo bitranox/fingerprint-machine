@@ -21,6 +21,10 @@ if TYPE_CHECKING:
 
 # A PCI address as sysfs writes it: domain (4 hex digits, more behind a VMD), bus, device, function.
 _PCI_ADDRESS = re.compile(r"[0-9a-f]{4,8}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
+# The kernel numbers every disk in the order it attaches (Documentation/ABI/stable/sysfs-block,
+# diskseq), so a ``by-diskseq`` link names the boot, not the disk. Kept in a device's link list it
+# would turn the whole list into a difference on every reboot; ``disk_links`` still records it.
+_PER_BOOT_LINK = "disk/by-diskseq/"
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,8 +68,9 @@ def parse_scheduler(text: str) -> SchedulerChoice:
 def parse_udev_record(text: str) -> UdevRecord:
     """Return the links (``S:``) and properties (``E:``) of one udev database file.
 
-    Other line kinds (``I:`` init time, ``G:`` tags, ``Q:``, ``V:``) describe udev's own
-    bookkeeping, not the device, and are left out.
+    The links come back sorted, since udev writes them in no fixed order, and without the
+    per-boot ``disk/by-diskseq/`` names. Other line kinds (``I:`` init time, ``G:`` tags, ``Q:``,
+    ``V:``) describe udev's own bookkeeping, not the device, and are left out.
 
     Example:
         >>> parse_udev_record("S:disk/by-label/root\\nE:ID_FS_TYPE=ext4\\n").properties["ID_FS_TYPE"]
@@ -75,12 +80,12 @@ def parse_udev_record(text: str) -> UdevRecord:
     properties: dict[str, str] = {}
     for line in text.splitlines():
         kind, _, rest = line.partition(":")
-        if kind == "S":
+        if kind == "S" and not rest.startswith(_PER_BOOT_LINK):
             links.append(rest)
         elif kind == "E" and "=" in rest:
             name, _, value = rest.partition("=")
             properties[name] = value
-    return UdevRecord(links=tuple(links), properties=properties)
+    return UdevRecord(links=tuple(sorted(links)), properties=properties)
 
 
 def pci_addresses(device_path: str) -> list[str]:
