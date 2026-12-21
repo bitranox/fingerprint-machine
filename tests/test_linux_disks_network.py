@@ -135,6 +135,35 @@ def test_a_kvm_nic_and_the_resolver_behind_the_stub(tmp_path: Path) -> None:
     assert _obj(network["tables"])["routes"] == {"rows": 2, "truncated": False}
 
 
+@COLON_FILE_NAMES
+def test_each_nic_carries_the_names_udev_gave_it(tmp_path: Path) -> None:
+    network, _ = _section("network", _guest(tmp_path, Flavour.VMWARE))
+    assert _by_name(network["adapters"], "ens192")["udev"] == {
+        "ID_NET_NAME_SLOT": "ens192",
+        "ID_NET_NAME_PATH": "enp11s0",
+        "ID_NET_NAME_MAC": "enx005056000001",
+        "ID_NET_LABEL_ONBOARD": " Port 1",
+        "ID_NET_DRIVER": "vmxnet3",
+        "ID_PATH": "pci-0000:0b:00.0",
+    }
+    assert _by_name(network["adapters"], "lo")["udev"] is None  # ifindex 1 has no record here
+
+
+@COLON_FILE_NAMES
+def test_a_nic_without_a_udev_record_carries_none(tmp_path: Path) -> None:
+    network, _ = _section("network", _guest(tmp_path, Flavour.KVM))
+    assert _by_name(network["adapters"], "eth0")["udev"] is None
+
+
+@COLON_FILE_NAMES
+def test_udev_bookkeeping_lines_are_not_recorded(tmp_path: Path) -> None:
+    network, _ = _section("network", _guest(tmp_path, Flavour.VMWARE))
+    row = json.dumps(_by_name(network["adapters"], "ens192")["udev"])
+    assert "1234567890" not in row
+    assert "systemd" not in row
+    assert "ID_VENDOR_FROM_DATABASE" not in row
+
+
 def _not_wholly_an_error(section: JsonObject) -> None:
     assert set(section) != {"error"}, section
 

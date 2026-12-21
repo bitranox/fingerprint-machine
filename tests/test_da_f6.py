@@ -238,7 +238,7 @@ def test_a_udev_database_that_cannot_be_listed_is_recorded_and_names_no_entry(tm
     answers = storage_net_answers(StorageFlavour.VMWARE)
     root = write_storage_net_tree(tmp_path, StorageFlavour.VMWARE)
     answered = _obj(read_linux_disks(_linux(root, answers)))
-    assert answered["udev_database"] == {"entries": 2}
+    assert answered["udev_database"] == {"entries": 3}  # b8:0, b8:1 and the NIC record n2
     for entry in (root / "run/udev/data").iterdir():
         entry.unlink()
     (root / "run/udev/data").rmdir()

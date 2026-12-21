@@ -133,6 +133,19 @@ def _vmware_files() -> dict[str, bytes]:
         queues=2,
     )  # fmt: skip
     files |= _interface("lo", _LOOPBACK, queues=1)
+    # udev's record for ifindex 2, shaped like a real one: the I: and G: lines are udev's own
+    # bookkeeping, ID_VENDOR_FROM_DATABASE a property that is not one of the NIC names.
+    files["run/udev/data/n2"] = (
+        b"I:1234567890\n"
+        b"E:ID_NET_NAME_SLOT=ens192\n"
+        b"E:ID_NET_NAME_PATH=enp11s0\n"
+        b"E:ID_NET_NAME_MAC=enx005056000001\n"
+        b"E:ID_NET_LABEL_ONBOARD= Port 1\n"
+        b"E:ID_NET_DRIVER=vmxnet3\n"
+        b"E:ID_PATH=pci-0000:0b:00.0\n"
+        b"E:ID_VENDOR_FROM_DATABASE=VMware\n"
+        b"G:systemd\n"
+    )
     files["sys/class/net/bonding_masters"] = b"\n"
     files["etc/resolv.conf"] = b"nameserver 192.0.2.53\nsearch example.test\n"
     return files

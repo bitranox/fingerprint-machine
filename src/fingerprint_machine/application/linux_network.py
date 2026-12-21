@@ -23,7 +23,7 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple
 
-from ..domain.blockdev import pci_addresses
+from ..domain.blockdev import parse_udev_record, pci_addresses
 from ..domain.ethtool import (
     CHANNELS,
     COALESCE,
@@ -60,7 +60,7 @@ from ..domain.netlink import (
 )
 from ..domain.resolv import parse_resolv_conf
 from .guard import ANSWER_ERRORS, Answer, ask, guarded
-from .linux_files import optional_dir
+from .linux_files import optional_dir, optional_text
 from .linux_leaves import Leaf, flag, integer, pci_function, read_leaves
 
 if TYPE_CHECKING:
@@ -243,6 +243,28 @@ def _place(src: LinuxSource, directory: str) -> JsonObject:
     }
 
 
+#: Where udev keeps its database; a network interface's record is ``n<ifindex>``.
+_UDEV_DATA = "/run/udev/data"
+
+
+def _is_nic_name(prop: str) -> bool:
+    # ID_NET_* are the names udev derived (slot, path, onboard index, mac) plus the naming scheme
+    # and link file that chose among them; ID_PATH is the bus path they were derived from.
+    return prop.startswith("ID_NET_") or prop == "ID_PATH"
+
+
+def _udev(src: LinuxSource, index: JsonValue) -> JsonValue:
+    """The names udev gave an interface; None without a record (a container has no udev database)."""
+    if not isinstance(index, int):
+        return None
+    record = optional_text(src, f"{_UDEV_DATA}/n{index}")
+    if record is None:
+        return None
+    properties = parse_udev_record(record).properties
+    names: JsonObject = {prop: value for prop, value in properties.items() if _is_nic_name(prop)}
+    return names
+
+
 def _interface(src: LinuxSource, name: str, tables: Mapping[NetTable, _Table]) -> JsonObject:
     directory = f"{_NET}/{name}"
     sysfs = read_leaves(src, directory, _INTERFACE_LEAVES)
@@ -255,6 +277,7 @@ def _interface(src: LinuxSource, name: str, tables: Mapping[NetTable, _Table]) -
         "sysfs": sysfs,
         "queues": guarded(lambda: _queues(src.list_dir(f"{directory}/queues"))),
         "netlink": links[0] if links else None,
+        "udev": guarded(lambda: _udev(src, index)),
     }
     for question, answer in _ETHTOOL.items():
         record[question] = guarded(lambda answer=answer: answer(src, name))
