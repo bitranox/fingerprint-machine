@@ -90,7 +90,7 @@ _MEMORY_TOTALS = (
 
 def read_smbios(src: WindowsSources) -> JsonValue:
     """Decode the firmware's SMBIOS table."""
-    raw = src.platform.smbios_table()
+    raw = src.firmware.smbios_table()
     return decode_smbios(raw.table, raw.version)
 
 
@@ -121,7 +121,7 @@ def _acpi_tables(src: WindowsSources) -> tuple[list[AcpiTable], list[JsonValue]]
 
     A registry copy answers for a table the firmware call refused, too.
     """
-    firmware = src.platform.acpi_tables()
+    firmware = src.firmware.acpi_tables()
     blocks = ask(lambda: _registry_blocks(src))
     if not isinstance(blocks, Answer):
         return firmware, [blocks.as_json()]
@@ -158,7 +158,7 @@ def _firmware_table(src: WindowsSources, signature: bytes) -> bytes | None:
     Raises:
         SourceError: the firmware has it and the read of it was refused.
     """
-    table = next((t for t in src.platform.acpi_tables() if table_signature(t) == signature), None)
+    table = next((t for t in src.firmware.acpi_tables() if table_signature(t) == signature), None)
     if isinstance(table, RefusedTable):
         raise table.as_error()
     return table
@@ -298,7 +298,7 @@ def _cloud_join(src: WindowsSources) -> JsonValue:
 
 
 def _vm_generation_id(src: WindowsSources) -> JsonValue:
-    raw = src.platform.vm_generation_id()
+    raw = src.firmware.vm_generation_id()
     if raw is None:
         return {"present": False}
     return {"present": True, "value": generation_id_text(raw)}

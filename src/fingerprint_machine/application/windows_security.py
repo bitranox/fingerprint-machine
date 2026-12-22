@@ -134,7 +134,7 @@ def _kernel_dma_protection(src: WindowsSources) -> JsonValue:
 
 #: The security section's items, each asked and guarded on its own.
 SECURITY_READERS: Mapping[str, Reader] = {
-    "firmware_type": lambda src: src.platform.firmware_type(),
+    "firmware_type": lambda src: src.firmware.firmware_type(),
     "secure_boot": reg(rf"{_SECURE_BOOT}\State"),
     "secure_boot_config": optional_reg(_SECURE_BOOT),
     "secure_boot_servicing": optional_reg(rf"{_SECURE_BOOT}\Servicing"),

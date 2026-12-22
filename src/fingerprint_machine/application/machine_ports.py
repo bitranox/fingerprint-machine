@@ -1,8 +1,8 @@
 """The ports a machine reading is collected through.
 
 A Windows reading asks two sources: :class:`PlatformSource` answers through CIM (WMI), the
-firmware table interfaces, the UEFI variable call, the configuration manager (device properties
-no WMI class carries) and a few kernel queries; :class:`RegistrySource` reads the registry. A
+configuration manager (device properties no WMI class carries), a few kernel queries and, as a
+:class:`FirmwareSource`, the firmware interfaces; :class:`RegistrySource` reads the registry. A
 Linux reading asks one, :class:`LinuxSource`: files under ``/sys``, ``/proc``, ``/etc`` and
 ``/run``, plus the few kernel interfaces that are not files (ethtool and netlink sockets, the TPM
 device). Both OSes also ask :class:`CpuidSource`, the CPU itself. Production wires the real
@@ -15,8 +15,10 @@ question never costs the whole reading.
 
 Contents:
     * :data:`RegistryData` - one registry value's data.
-    * :class:`PlatformSource` - CIM classes and methods, firmware tables and UEFI variables,
-      device properties, NUMA and DMA guard, the VM Generation ID (Windows).
+    * :class:`FirmwareSource` - SMBIOS and ACPI tables, firmware type, UEFI variables, the VM
+      Generation ID (Windows).
+    * :class:`PlatformSource` - a firmware source that also answers CIM classes and methods, TPM
+      device info, device properties, NUMA and DMA guard (Windows).
     * :class:`RegistrySource` - the registry (Windows).
     * :class:`LinuxSource` - files and kernel interfaces (Linux).
     * :class:`CpuidSource` - the CPUID instruction (both).
@@ -46,8 +48,59 @@ if TYPE_CHECKING:
 type RegistryData = bytes | int | str | list[str] | None
 
 
-class PlatformSource(Protocol):
-    """CIM classes and the firmware tables of the machine being read."""
+class FirmwareSource(Protocol):
+    """What the firmware handed Windows: its tables, its type, its variables, its generation counter."""
+
+    def smbios_table(self) -> RawSmbios:
+        """Return the raw SMBIOS structure table and the SMBIOS version, e.g. ``"3.1"``.
+
+        Raises:
+            SourceError: the firmware table cannot be read.
+        """
+        ...
+
+    def acpi_tables(self) -> list[AcpiTable]:
+        """Return the ACPI tables the firmware exposes, one per signature, the DSDT included.
+
+        Several tables can share a signature (SSDT); only the first of them is answered here, and
+        the registry holds the others. A table that cannot be read is a :class:`RefusedTable` in
+        its place.
+
+        Raises:
+            SourceError: the firmware tables cannot be listed.
+        """
+        ...
+
+    def firmware_type(self) -> str:
+        """Return ``"UEFI"``, ``"BIOS"`` or ``"unknown(<n>)"``.
+
+        Raises:
+            SourceError: the firmware type cannot be asked.
+        """
+        ...
+
+    def firmware_variable(self, variable: VariableId) -> FirmwareVariable | None:
+        """Return one UEFI variable, or None when the firmware does not define it.
+
+        Windows has no documented call that lists the variables, so each is asked by name.
+
+        Raises:
+            SourceError: the variable cannot be asked here (not elevated, BIOS firmware, not
+                Windows).
+        """
+        ...
+
+    def vm_generation_id(self) -> bytes | None:
+        """Return the 16 bytes of the VM Generation ID, or None when there is no generation counter.
+
+        Raises:
+            SourceError: the device refused (the read needs an elevated token), or not Windows.
+        """
+        ...
+
+
+class PlatformSource(FirmwareSource, Protocol):
+    """The firmware, the CIM classes and the kernel of the machine being read."""
 
     def cim(self, class_name: str, *, namespace: str = "root/cimv2", where: str | None = None) -> list[JsonObject]:
         """Return every instance of a CIM class, each as its properties in JSON.
@@ -73,39 +126,11 @@ class PlatformSource(Protocol):
         """
         ...
 
-    def smbios_table(self) -> RawSmbios:
-        """Return the raw SMBIOS structure table and the SMBIOS version, e.g. ``"3.1"``.
-
-        Raises:
-            SourceError: the firmware table cannot be read.
-        """
-        ...
-
-    def acpi_tables(self) -> list[AcpiTable]:
-        """Return the ACPI tables the firmware exposes, one per signature, the DSDT included.
-
-        Several tables can share a signature (SSDT); only the first of them is answered here, and
-        the registry holds the others. A table that cannot be read is a :class:`RefusedTable` in
-        its place.
-
-        Raises:
-            SourceError: the firmware tables cannot be listed.
-        """
-        ...
-
     def tbs_device_info(self) -> bytes:
         """Return the TPM_DEVICE_INFO structure the TPM Base Services fill.
 
         Raises:
             SourceError: there is no TPM, or TBS refused.
-        """
-        ...
-
-    def firmware_type(self) -> str:
-        """Return ``"UEFI"``, ``"BIOS"`` or ``"unknown(<n>)"``.
-
-        Raises:
-            SourceError: the firmware type cannot be asked.
         """
         ...
 
@@ -134,25 +159,6 @@ class PlatformSource(Protocol):
 
         Raises:
             SourceError: the kernel refused the question.
-        """
-        ...
-
-    def firmware_variable(self, variable: VariableId) -> FirmwareVariable | None:
-        """Return one UEFI variable, or None when the firmware does not define it.
-
-        Windows has no documented call that lists the variables, so each is asked by name.
-
-        Raises:
-            SourceError: the variable cannot be asked here (not elevated, BIOS firmware, not
-                Windows).
-        """
-        ...
-
-    def vm_generation_id(self) -> bytes | None:
-        """Return the 16 bytes of the VM Generation ID, or None when there is no generation counter.
-
-        Raises:
-            SourceError: the device refused (the read needs an elevated token), or not Windows.
         """
         ...
 
@@ -278,6 +284,11 @@ class WindowsSources:
     registry: RegistrySource
     cpuid: CpuidSource
 
+    @property
+    def firmware(self) -> FirmwareSource:
+        """The platform source, seen as the firmware questions alone."""
+        return self.platform
+
 
 @dataclass(frozen=True)
 class LinuxSources:
@@ -294,6 +305,7 @@ type MachineSources = WindowsSources | LinuxSources
 __all__ = [
     "DEFAULT_MAX_BYTES",
     "CpuidSource",
+    "FirmwareSource",
     "LinuxSource",
     "LinuxSources",
     "MachineSources",
