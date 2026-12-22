@@ -339,6 +339,7 @@ _OPTIONS_WITH_A_PASSWORD = (
     ("user=bob%Zq9xpwsecret=xyz,ro", "user=bob%<redacted>,ro"),
     ("user=x,,password=Zq9xpw:Kp7wpw,ro", "user=x,,password=<redacted>,ro"),
     ("proxy=bob:a://b:Zq9xpw@p.example.test,ro", "proxy=bob:<redacted>@p.example.test,ro"),
+    ("/a:b=bob:Zq9xpw@p.example.test,ro", "/a:b=bob:<redacted>@p.example.test,ro"),
     ("ftp://bob:Zq9xpw=x@p.example.test,ro", "ftp://bob:<redacted>@p.example.test,ro"),
     ("noauto,,password=Zq9xpw,uid=0", "noauto,,password=<redacted>,uid=0"),
     ("smbpwd=Zq9xpw,ro", "smbpwd=<redacted>,ro"),

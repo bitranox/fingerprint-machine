@@ -128,8 +128,8 @@ def _redact_option(option: str) -> str:
     # The login first: it needs the "@" behind the password, which the name's cut removes.
     name, equals, value = option.partition("=")
     # A ":" in front of the "=" means the "=" may stand inside a login's password.
-    named = equals and ":" not in name
-    return _redact_named(f"{name}{equals}{_redact_login(value)}" if named else _redact_login(option))
+    whole = _redact_login(option) if ":" in name else option
+    return _redact_named(f"{name}{equals}{_redact_login(value)}" if whole == option else whole)
 
 
 def redact_options(options: str) -> str:
