@@ -11,6 +11,7 @@ package installs and its other commands run everywhere.
 Contents:
     * :func:`firmware_table` - one firmware table.
     * :func:`firmware_table_ids` - the ids of every table a provider exposes.
+    * :func:`acpi_tables_from` - every listed ACPI table, a refused one in its place.
     * :func:`firmware_type` - UEFI or BIOS.
     * :func:`decode_firmware_type` - the word for one ``FIRMWARE_TYPE`` value.
     * :func:`tbs_device_info` - the raw TPM_DEVICE_INFO structure.
@@ -24,10 +25,13 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
 from ...domain.efivars import FirmwareType
+from ...domain.firmware_tables import RefusedTable
 from ...domain.machine_errors import SourceError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
+
+    from ...domain.firmware_tables import AcpiTable
 
 #: Provider signatures as GetSystemFirmwareTable takes them (the four characters, big-endian).
 RSMB = int.from_bytes(b"RSMB", "big")
@@ -40,6 +44,8 @@ _FIRMWARE_TYPES: Final[Mapping[int, FirmwareType]] = MappingProxyType({1: Firmwa
 _TBS_DEVICE_INFO_SIZE = 16
 _TBS_SUCCESS = 0
 _ID_BYTES = 4
+#: An ACPI signature as the table id GetSystemFirmwareTable takes: its bytes read little-endian.
+_DSDT = int.from_bytes(b"DSDT", "little")
 
 
 def _not_windows() -> SourceError:
@@ -91,6 +97,25 @@ def firmware_table_ids(provider: int) -> list[int]:
     return list(dict.fromkeys(ids))
 
 
+def acpi_tables_from(listed: Iterable[int], *, read: Callable[[int], bytes]) -> list[AcpiTable]:
+    """Return the DSDT and every table ``listed`` names, one per signature, each asked of ``read``.
+
+    Windows leaves the DSDT out of the list but answers a request for it. The ids name the tables,
+    so one ``read`` refuses keeps its place as a :class:`RefusedTable` and costs no other table.
+
+    Example:
+        >>> acpi_tables_from([int.from_bytes(b"FACP", "little")], read=lambda tid: tid.to_bytes(4, "little"))
+        [b'DSDT', b'FACP']
+    """
+    tables: list[AcpiTable] = []
+    for table_id in (_DSDT, *(tid for tid in listed if tid != _DSDT)):
+        try:
+            tables.append(read(table_id))
+        except SourceError as exc:
+            tables.append(RefusedTable(table_id.to_bytes(_ID_BYTES, "little"), str(exc)))
+    return tables
+
+
 def decode_firmware_type(value: int) -> str:
     """Return the word for one ``FIRMWARE_TYPE`` value: ``"UEFI"``, ``"BIOS"`` or ``"unknown(<n>)"``.
 
@@ -139,6 +164,7 @@ def tbs_device_info() -> bytes:
 __all__ = [
     "ACPI",
     "RSMB",
+    "acpi_tables_from",
     "decode_firmware_type",
     "firmware_table",
     "firmware_table_ids",

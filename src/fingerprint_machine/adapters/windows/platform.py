@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib
 from contextlib import suppress
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from pwshpy import PwshPyError, ps
@@ -28,12 +29,10 @@ if TYPE_CHECKING:
 
     from ...domain.cim_method import CimArgument
     from ...domain.devprops import DeviceProperty
+    from ...domain.firmware_tables import AcpiTable
     from ...domain.json_types import JsonObject, JsonValue
     from ...domain.numa import NumaNode
     from ...domain.uefi_variables import FirmwareVariable, VariableId
-
-#: An ACPI signature as the table id GetSystemFirmwareTable takes: its bytes read little-endian.
-_DSDT = int.from_bytes(b"DSDT", "little")
 
 
 def to_json(value: object) -> JsonValue:
@@ -145,13 +144,10 @@ class PwshpyPlatformSource:
         except ValueError as exc:
             raise SourceError(f"RSMB: {exc}") from exc
 
-    def acpi_tables(self) -> list[bytes]:
-        """Return the DSDT and every ACPI table the firmware lists, one per signature.
-
-        Windows leaves the DSDT out of the list but answers a request for it.
-        """
-        ids = [_DSDT, *(tid for tid in firmware.firmware_table_ids(firmware.ACPI) if tid != _DSDT)]
-        return [firmware.firmware_table(firmware.ACPI, tid) for tid in ids]
+    def acpi_tables(self) -> list[AcpiTable]:
+        """Return the DSDT and every ACPI table the firmware lists, one per signature."""
+        listed = firmware.firmware_table_ids(firmware.ACPI)
+        return firmware.acpi_tables_from(listed, read=partial(firmware.firmware_table, firmware.ACPI))
 
     def tbs_device_info(self) -> bytes:
         """Return TBS's TPM_DEVICE_INFO."""

@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 
 from ..domain.acpi_tables import decode_waet, definition_block_names, is_definition_block
 from ..domain.enums import MachineOs
+from ..domain.firmware_tables import AcpiTable, RefusedTable, table_signature
 from ..domain.identity import (
     decode_acpi_header,
     machine_sid,
@@ -38,7 +39,7 @@ from ..domain.summary import summarize
 from ..domain.vm_generation import generation_id_text
 from .collect_cpuid import read_cpuid
 from .collect_linux import LINUX_SECTIONS, read_linux_section
-from .guard import Answer, ask, guarded
+from .guard import Answer, Refusal, ask, guarded
 from .machine_ports import WindowsSources
 from .sections import Section
 from .uefi import read_windows_uefi
@@ -49,7 +50,7 @@ from .windows_security import SECURITY_READERS
 from .windows_values import CIMV2, Reader, cim, optional_reg, optional_subkeys, reg, reg_value, registry_json, values
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from ..domain.json_types import JsonObject, JsonValue
     from .machine_ports import MachineSources
@@ -115,32 +116,52 @@ def _registry_blocks(src: WindowsSources) -> list[bytes]:
     return blocks
 
 
-def _acpi_tables(src: WindowsSources) -> tuple[list[bytes], list[JsonValue]]:
-    """Return every ACPI table, and the refusal when the registry's SSDT copies cannot be read."""
+def _acpi_tables(src: WindowsSources) -> tuple[list[AcpiTable], list[JsonValue]]:
+    """Return every ACPI table, and the refusal when the registry's copies cannot be read.
+
+    A registry copy answers for a table the firmware call refused, too.
+    """
     firmware = src.platform.acpi_tables()
     blocks = ask(lambda: _registry_blocks(src))
     if not isinstance(blocks, Answer):
         return firmware, [blocks.as_json()]
     # The registry's copies stand in only for a signature it holds: a key without any loses no table.
     held = {t[:4] for t in blocks.value}
-    return [t for t in firmware if t[:4] not in held] + blocks.value, []
+    return [t for t in firmware if table_signature(t) not in held] + list[AcpiTable](blocks.value), []
+
+
+def _table_rows(tables: Iterable[AcpiTable], decode: Callable[[bytes], JsonObject]) -> list[JsonValue]:
+    """Return ``decode`` of every table read, then one row per refused table, named by its signature."""
+    found = list(tables)
+    rows: list[JsonValue] = [decode(t) for t in found if isinstance(t, bytes)]
+    for table in found:
+        if isinstance(table, RefusedTable):
+            signature = table.signature.decode("ascii", errors="replace")
+            rows.append({"signature": signature, **Refusal.of(table.as_error()).as_json()})
+    return rows
 
 
 def _acpi_headers(src: WindowsSources) -> JsonValue:
     tables, refused = _acpi_tables(src)
-    headers: list[JsonValue] = [decode_acpi_header(t) for t in tables]
-    return headers + refused
+    return _table_rows(tables, decode_acpi_header) + refused
 
 
 def _acpi_names(src: WindowsSources) -> JsonValue:
     tables, refused = _acpi_tables(src)
-    names: list[JsonValue] = [definition_block_names(t) for t in tables if is_definition_block(t)]
-    return names + refused
+    blocks = [t for t in tables if is_definition_block(table_signature(t))]
+    return _table_rows(blocks, definition_block_names) + refused
 
 
 def _firmware_table(src: WindowsSources, signature: bytes) -> bytes | None:
-    """The firmware's first table with this signature, or None when it has none."""
-    return next((table for table in src.platform.acpi_tables() if table[:4] == signature), None)
+    """The firmware's first table with this signature, or None when it has none.
+
+    Raises:
+        SourceError: the firmware has it and the read of it was refused.
+    """
+    table = next((t for t in src.platform.acpi_tables() if table_signature(t) == signature), None)
+    if isinstance(table, RefusedTable):
+        raise table.as_error()
+    return table
 
 
 def _waet(src: WindowsSources) -> JsonValue:

@@ -21,6 +21,7 @@ from fingerprint_machine.adapters.windows import devnode, kernel
 from fingerprint_machine.adapters.windows.platform import PwshpyPlatformSource
 from fingerprint_machine.composition import build_production
 from fingerprint_machine.domain.devprops import DeviceProperty
+from fingerprint_machine.domain.firmware_tables import table_signature
 
 if TYPE_CHECKING:
     from fingerprint_machine.domain.json_types import JsonObject, JsonValue
@@ -115,7 +116,7 @@ def test_the_platform_source_runs_a_read_only_cim_method() -> None:
 
 @pytest.mark.os_windows
 def test_the_acpi_tables_hold_the_dsdt_the_firmware_list_leaves_out() -> None:
-    signatures = [table[:4] for table in PwshpyPlatformSource().acpi_tables()]
+    signatures = [table_signature(table) for table in PwshpyPlatformSource().acpi_tables()]
     assert signatures.count(b"DSDT") == 1
     assert b"FACP" in signatures
 

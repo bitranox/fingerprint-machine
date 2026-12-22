@@ -10,7 +10,8 @@ answers were saved. A recorded Windows machine is one document::
                      "instance_path": "...", "return_value": 0, "out": {name: value}}, ...]},
       "registry": {"<KEY PATH>": {"values": {name: data}, "subkeys": [name, ...]}},
       "firmware": {"smbios_hex": "...", "smbios_version": "3.1",
-                   "acpi_hex": ["...", ...], "tbs_hex": "...", "firmware_type": "UEFI"},
+                   "acpi_hex": ["..." or {"signature": "DSDT", "error": "..."}, ...],
+                   "tbs_hex": "...", "firmware_type": "UEFI"},
       "cpuid":    {"0x<leaf>:<subleaf>": {"eax": "0x...", "ebx": ..., "ecx": ..., "edx": ...}},
       "device_properties": {"<instance id>": {"<DeviceProperty value>": <decoded value>}},
       "system":   {"numa_nodes": [{"node": 0, "group": 0, "mask": "0xf"}],
@@ -28,6 +29,9 @@ filter is not evaluated: a recording holds the rows the query returned. A method
 ``cim_methods`` entries recorded with the same ``where`` and ``arguments`` (a missing field means
 none), so one recording can hold a different answer per volume and per argument; a method the
 document lacks answers :class:`SourceError`.
+
+An ``acpi_hex`` entry written as ``{"signature": "...", "error": "..."}`` is a table the firmware
+lists and the read of which was refused: it answers a :class:`RefusedTable` in its place.
 
 A ``vm_generation_id`` of ``null`` is a machine with no generation counter device; one recorded
 as ``{"error": "..."}`` raises :class:`SourceError` with that text, as an unelevated read does; a
@@ -86,6 +90,7 @@ from pydantic import BaseModel, Field, PlainValidator, StrictInt, StrictStr, Val
 
 from ..domain.cim_method import CimMethodAnswer
 from ..domain.cpuid import CpuidQuery, CpuidRegs
+from ..domain.firmware_tables import RefusedTable
 from ..domain.json_types import JsonObject, JsonValue
 from ..domain.machine_errors import MissingKeyError, NotAReadingError, SourceError
 from ..domain.numa import NumaNode
@@ -101,6 +106,7 @@ if TYPE_CHECKING:
     from ..application.machine_ports import RegistryData
     from ..domain.cim_method import CimArgument
     from ..domain.devprops import DeviceProperty
+    from ..domain.firmware_tables import AcpiTable
     from ..domain.netlink import DumpKind
     from ..domain.uefi_variables import VariableId
 
@@ -139,10 +145,20 @@ def _text_or_none(value: JsonValue) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _texts_or_none(value: JsonValue) -> tuple[str, ...] | None:
+def _recorded_table(item: JsonValue) -> str | RefusedTable | None:
+    # Table hex stays text until the tables are asked for; None is an entry of neither form.
+    if isinstance(item, dict):
+        signature, error = item.get("signature"), item.get("error")
+        if isinstance(signature, str) and isinstance(error, str):
+            return RefusedTable(signature.encode("ascii", "replace"), error)
+        return None
+    return item if isinstance(item, str) else None
+
+
+def _tables_or_none(value: JsonValue) -> tuple[str | RefusedTable, ...] | None:
     if not isinstance(value, list):
         return None
-    return tuple(item for item in value if isinstance(item, str))
+    return tuple(table for table in map(_recorded_table, value) if table is not None)
 
 
 def _flag_or_none(value: JsonValue) -> bool | None:
@@ -224,7 +240,7 @@ class _RecordedFirmware(BaseModel, frozen=True, extra="ignore"):
 
     smbios_hex: _RecordedText = None
     smbios_version: Annotated[str, PlainValidator(_as_text)] = "0.0"
-    acpi_hex: Annotated[tuple[str, ...] | None, PlainValidator(_texts_or_none)] = None
+    acpi_hex: Annotated[tuple[str | RefusedTable, ...] | None, PlainValidator(_tables_or_none)] = None
     tbs_hex: _RecordedText = None
     firmware_type: _RecordedText = None
 
@@ -475,12 +491,12 @@ class FixtureSources:
         table = _firmware_hex("smbios_hex", self._firmware.smbios_hex)
         return RawSmbios(table=table, version=self._firmware.smbios_version)
 
-    def acpi_tables(self) -> list[bytes]:
-        """Return the recorded ACPI tables."""
+    def acpi_tables(self) -> list[AcpiTable]:
+        """Return the recorded ACPI tables, a recorded refusal in its place."""
         tables = self._firmware.acpi_hex
         if tables is None:
             raise SourceError("firmware.acpi_hex: not recorded")
-        return [bytes.fromhex(t) for t in tables]
+        return [t if isinstance(t, RefusedTable) else bytes.fromhex(t) for t in tables]
 
     def tbs_device_info(self) -> bytes:
         """Return the recorded TPM_DEVICE_INFO."""

@@ -10,13 +10,16 @@ from json_shapes import json_list, json_object
 from linux_builder import linux_answers, write_linux_tree
 
 from fingerprint_machine.adapters.fixture import FixtureLinuxSource, FixtureSources
+from fingerprint_machine.adapters.windows.firmware import acpi_tables_from
 from fingerprint_machine.application.collect import ITEM_SECTIONS, WindowsSources
 from fingerprint_machine.application.linux_firmware_tables import read_linux_acpi
 from fingerprint_machine.application.machine_ports import LinuxSources
 from fingerprint_machine.application.sections import Section
 from fingerprint_machine.domain.acpi_tables import decode_waet
 from fingerprint_machine.domain.compare import FieldStatus, compare_readings, score
+from fingerprint_machine.domain.firmware_tables import RefusedTable, table_signature
 from fingerprint_machine.domain.json_types import JsonValue
+from fingerprint_machine.domain.machine_errors import SourceError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -161,6 +164,63 @@ def test_windows_keeps_a_firmware_block_the_registry_does_not_hold(held: dict[st
     document: JsonObject = {"firmware": _FIRMWARE, "registry": _registry(held)}
     names = [json_object(n) for n in json_list(_windows_item(document, "names"))]
     assert [n["oem_table_id"] for n in names] == expected
+
+
+def _refused(signature: str) -> JsonObject:
+    return {"signature": signature, "error": "Windows error 5"}
+
+
+def _refused_row(signature: str) -> JsonObject:
+    return {"signature": signature, "error": "SourceError: Windows error 5"}
+
+
+@pytest.mark.os_agnostic
+def test_a_table_windows_refuses_keeps_its_place_and_costs_no_other() -> None:
+    def read(table_id: int) -> bytes:
+        signature = table_id.to_bytes(4, "little")
+        if signature == b"DSDT":
+            raise SourceError("Windows error 5")
+        return signature
+
+    listed = [int.from_bytes(s, "little") for s in (b"FACP", b"DSDT", b"WAET")]
+    tables = acpi_tables_from(listed, read=read)
+    assert [table_signature(t) for t in tables] == [b"DSDT", b"FACP", b"WAET"]
+    assert isinstance(tables[0], RefusedTable)
+    assert tables[0].message == "Windows error 5"
+    assert tables[1:] == [b"FACP", b"WAET"]
+
+
+@pytest.mark.os_agnostic
+def test_a_refused_firmware_table_costs_only_its_own_row() -> None:
+    firmware: JsonObject = {"acpi_hex": [_refused("FACP"), _refused("DSDT"), _SSDT_CPU.hex(), _WAET.hex()]}
+    document: JsonObject = {"firmware": firmware, "registry": _registry({})}
+    tables = [json_object(t) for t in json_list(_windows_item(document, "tables"))]
+    assert [t["signature"] for t in tables[:2]] == ["SSDT", "WAET"]
+    assert tables[2:] == [_refused_row("FACP"), _refused_row("DSDT")]
+    names = [json_object(n) for n in json_list(_windows_item(document, "names"))]
+    assert names[0]["oem_table_id"] == "CpuSsdt"
+    assert names[1:] == [_refused_row("DSDT")]
+    assert json_object(_windows_item(document, "waet"))["flags"] == 2
+
+
+@pytest.mark.os_agnostic
+def test_the_registry_copy_answers_for_a_dsdt_the_firmware_call_refused() -> None:
+    document: JsonObject = {
+        "firmware": {"acpi_hex": [_refused("DSDT"), _WAET.hex()]},
+        "registry": _registry({"DSDT": _DSDT}),
+    }
+    for item, expected in (("tables", ["WAET", "DSDT"]), ("names", ["DSDT"])):
+        rows = [json_object(r) for r in json_list(_windows_item(document, item))]
+        assert [r["signature"] for r in rows] == expected
+        assert not [r for r in rows if "error" in r]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(("item", "signature"), [("waet", "WAET"), ("msdm", "MSDM")])
+def test_a_refused_waet_or_msdm_is_an_error_not_an_absent_table(item: str, signature: str) -> None:
+    document: JsonObject = {"firmware": {"acpi_hex": [_DSDT.hex(), _refused(signature)]}, "registry": _registry({})}
+    with pytest.raises(SourceError, match="Windows error 5"):
+        _windows_item(document, item)
 
 
 def _names_reading(dsdt_body: bytes) -> JsonObject:

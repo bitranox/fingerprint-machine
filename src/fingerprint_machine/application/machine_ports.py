@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from ..domain.cim_method import CimArgument, CimMethodAnswer
     from ..domain.cpuid import CpuidRegs
     from ..domain.devprops import DeviceProperty
+    from ..domain.firmware_tables import AcpiTable
     from ..domain.json_types import JsonObject, JsonValue
     from ..domain.netlink import DumpKind
     from ..domain.numa import NumaNode
@@ -80,8 +81,12 @@ class PlatformSource(Protocol):
         """
         ...
 
-    def acpi_tables(self) -> list[bytes]:
-        """Return every ACPI table the firmware exposes, each as raw bytes.
+    def acpi_tables(self) -> list[AcpiTable]:
+        """Return the ACPI tables the firmware exposes, one per signature, the DSDT included.
+
+        Several tables can share a signature (SSDT); only the first of them is answered here, and
+        the registry holds the others. A table that cannot be read is a :class:`RefusedTable` in
+        its place.
 
         Raises:
             SourceError: the firmware tables cannot be listed.
