@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from cryptography import x509
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -83,9 +84,15 @@ def ek_public_key_from_certificate(der: bytes) -> EkPublicKey:
     """Return the RSA key a DER EK certificate certifies.
 
     Raises:
-        ValueError: the certificate does not parse, or certifies a key that is not RSA.
+        ValueError: the certificate does not parse, or certifies a key that is not RSA or that the
+            cryptography library does not know (the TCG lets an EK certificate name RSAES-OAEP).
     """
-    key = x509.load_der_x509_certificate(der).public_key()
+    certificate = x509.load_der_x509_certificate(der)
+    try:
+        key = certificate.public_key()
+    except UnsupportedAlgorithm as exc:
+        # Not a ValueError: past this module it would end the whole reading instead of one answer.
+        raise ValueError(f"EK certificate key cannot be read: {exc}") from exc
     if not isinstance(key, rsa.RSAPublicKey):
         raise ValueError(f"EK certificate key is {type(key).__name__}, not RSA")
     return _from_numbers(key.public_numbers())

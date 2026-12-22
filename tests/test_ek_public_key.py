@@ -122,3 +122,41 @@ def test_an_ecc_certificate_is_refused_not_hashed() -> None:
 def test_without_a_tpm_in_sysfs_no_nv_index_is_read(tmp_path: Path) -> None:
     """No TPM device: the reader must not ask one, even if an answer were there to be had."""
     assert _linux_row(tmp_path, Guest.KVM, {EK_INDEX: ek_rsa_certificate_der().hex()}) == {"present": False}
+
+
+#: The SubjectPublicKeyInfo algorithm of an RSA key, and RSAES-OAEP in its place: the algorithm the TCG
+#: allows for an EK certificate and the one the cryptography library does not know.
+_RSA_ENCRYPTION = bytes.fromhex("300d06092a864886f70d0101010500")
+_RSAES_OAEP = bytes.fromhex("300d06092a864886f70d0101070500")
+
+
+def _oaep_ek_certificate_der() -> bytes:
+    der = ek_rsa_certificate_der()
+    assert der.count(_RSA_ENCRYPTION) == 1
+    return der.replace(_RSA_ENCRYPTION, _RSAES_OAEP)
+
+
+@pytest.mark.os_agnostic
+def test_an_ek_key_the_library_does_not_know_costs_only_its_own_row(tmp_path: Path) -> None:
+    root = write_system_tree(write_linux_tree(tmp_path), Guest.VMWARE)
+    answers: JsonObject = {**system_answers(Guest.VMWARE), "tpm_nv": {EK_INDEX: _oaep_ek_certificate_der().hex()}}
+    source = FixtureLinuxSource(root, answers)
+    sources = LinuxSources(system=source, cpuid=source)
+    result = CliRunner().invoke(cli, ["collect", "--json"], obj=lambda: build_testing(sources=sources))
+    assert result.exit_code == 0, repr(result.exception)
+    data = _obj(_obj(json.loads(result.stdout))["data"])
+    security = _obj(data["security"])
+    row = _obj(security["ek_public_key"])
+    assert "1.2.840.113549.1.1.7" in str(row["error"])
+    # The certificate is recorded in its own row, and the rest of the section and the reading stays.
+    certificates = security["ek_certificates"]
+    assert isinstance(certificates, list)
+    assert "sha256" in _obj(certificates[0])
+    assert "error" not in security
+    assert "error" not in _obj(data["disks"])
+
+
+@pytest.mark.os_agnostic
+def test_a_certificate_with_an_unknown_key_is_refused_as_a_value_error() -> None:
+    with pytest.raises(ValueError, match="key cannot be read"):
+        ek_public_key_from_certificate(_oaep_ek_certificate_der())

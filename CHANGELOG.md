@@ -33,7 +33,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 - `security.ek_public_key` (both): the SHA-256 of the TPM endorsement key's RSA public key, upper
   case, the value Windows shows as `PublicKeyHash`, so a Windows and a Linux reading of one TPM
   agree. Windows reads the copy it keeps in the registry; Linux takes the key from the RSA EK
-  certificate stored in the TPM. `{"present": false}` without a TPM or without that copy. The
+  certificate stored in the TPM; a key of a kind that cannot be read there is an error on this row
+  alone. `{"present": false}` without a TPM or without that copy. The
   endorsement authorization beside it in the registry is never recorded.
 - `platform.hostid` (Linux): `/etc/hostid` as `hostid` prints it; None without the file.
 - `security.ssh_host_keys` (Linux): the key type and SHA-256 fingerprint of each ssh host public
