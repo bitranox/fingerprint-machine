@@ -45,7 +45,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/domain/summary_values.py`  -  Tree walking and the canonical forms of MAC, UUID, PCI serial and address, VMBus channel instance id, disk identifier, DIMM size and ProcessorId; the device order (PCI, then VMBus) of the summary's lists
 - `src/fingerprint_machine/domain/sources.py`  -  Where each compared field comes from (the `source` of a comparison row), by path prefix
 - `src/fingerprint_machine/domain/compare.py`  -  Flatten, compare and score two readings; volatile and `newer-probe-only` rules; a `source` per row
-- `src/fingerprint_machine/domain/list_keys.py`  -  Which lists `compare` pairs by key, the key components per list, and the labels it gives their entries
+- `src/fingerprint_machine/domain/list_keys.py`  -  Which lists `compare` pairs by key, the key components per list (an SSDT's OEM table id is one, any other ACPI table's is not), and the labels it gives their entries
 - `src/fingerprint_machine/domain/pci_config.py`  -  PCI configuration space: the 64-byte header, the standard and extended capability walk, Device Serial Number, PCI Express port type and slot, MSI, MSI-X, AER, SR-IOV
 - `src/fingerprint_machine/domain/pci_sysfs.py`  -  A PCI device's place in the sysfs tree (root bus and parent bridges) and its `resource` ranges
 - `src/fingerprint_machine/domain/interrupts.py`  -  `/proc/interrupts`: CPUs, numbered rows (chip, hwirq, trigger, actions, per-CPU counts) and named counters
@@ -163,7 +163,7 @@ moves or removes a module, a CLI option or a public name.
 - `tests/test_enums.py`  -  Domain enum tests
 - `tests/test_errors.py`  -  Domain error types
 - `tests/test_identity_values.py`  -  SAS WWID, key masking, MSDM, TBS, machine SID, EK certificates
-- `tests/test_acpi_sections.py`  -  The `acpi` section's WAET, name scan and complete Windows table list, on recorded machines of both OSes
+- `tests/test_acpi_sections.py`  -  The `acpi` section's WAET, name scan and complete Windows table list, on recorded machines of both OSes; how `compare` pairs ACPI tables and which BGRT field it does not score
 - `tests/test_aml_names.py`  -  The AML name scan on hand-built tables, and a property test that arbitrary bytes never raise
 - `tests/test_smbios_caches.py`  -  SMBIOS type 7 and the cache handles of a processor
 - `tests/test_smbios_ports_boot_tpm.py`  -  SMBIOS types 8, 32 and 43

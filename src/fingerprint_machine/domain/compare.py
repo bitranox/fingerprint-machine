@@ -33,6 +33,7 @@ Contents:
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -47,7 +48,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
     from .json_types import JsonObject, JsonValue
-    from .list_keys import KeyPart
+    from .list_keys import KeyComponent
 
 # /proc/meminfo counters; the sizes beside them (MemTotal, SwapTotal, Hugepagesize, ...) stay scored.
 _MEMINFO_COUNTERS = (
@@ -194,8 +195,9 @@ _VOLATILE_ENTRY_PREFIXES: tuple[str, ...] = tuple(
 
 
 #: The boot logo's table (BGRT) holds the memory address the firmware put the image at on this boot,
-#: so its checksum moves on a reboot of an unchanged machine. Any OEM table id, that one field.
-_BOOT_LOGO_ENTRY = "acpi.tables[=BGRT/"
+#: so its checksum moves on a reboot of an unchanged machine. That one field, of every BGRT entry
+#: (a second one is numbered ``#2``); the closing bracket keeps a longer signature out.
+_BOOT_LOGO_CHECKSUM = re.compile(r"acpi\.tables\[=BGRT(?:#[0-9]+)?\]\.checksum")
 
 
 class FieldStatus(StrEnum):
@@ -245,7 +247,7 @@ def flatten(
     data: JsonValue,
     prefix: str = "",
     *,
-    keys: Mapping[str, tuple[KeyPart, ...]] = NO_KEYS,
+    keys: Mapping[str, tuple[KeyComponent, ...]] = NO_KEYS,
 ) -> Iterator[tuple[str, JsonValue]]:
     """Yield ``(dotted.path, value)`` pairs; a list of scalars stays one value.
 
@@ -286,7 +288,7 @@ def is_volatile(path: str) -> bool:
     """
     if path_shape(path).startswith(VOLATILE_PREFIXES) or path.startswith(_VOLATILE_ENTRY_PREFIXES):
         return True
-    if path.startswith(_BOOT_LOGO_ENTRY) and path.endswith("].checksum"):
+    if _BOOT_LOGO_CHECKSUM.fullmatch(path):
         return True
     leaf = path.rsplit(".", 1)[-1].split("[", 1)[0]
     return leaf in VOLATILE_KEYS

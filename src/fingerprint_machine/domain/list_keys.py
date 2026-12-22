@@ -8,6 +8,10 @@ the entry instead: what identifies the thing it describes (a PCI device's vendor
 subsystem and class ids, an ACPI table's signature), never a value a comparison exists to check
 (an address, a serial number, a MAC address).
 
+An ACPI table's OEM table id is such a value: a machine has one DSDT, one FADT, one BGRT, and another
+id in it is a changed field of that table. Only the SSDTs, which all share one signature, need the id
+to be told apart, so it is part of their key alone (:class:`OnlyWhen`).
+
 A keyed label starts with :data:`KEY_MARK`, so ``pci.devices[=0x15ad/...]`` never reads as an
 index. Entries sharing a key are numbered in list order (the second is ``<key>#2``). If labels
 still collide (a key that itself ends in ``#2``), the whole list falls back to indexes: two
@@ -19,6 +23,8 @@ and their driver names differ by OS.
 
 Contents:
     * :data:`KeyPart` - the field paths one key component may be read from.
+    * :class:`OnlyWhen` - a key component that only some entries of a list have.
+    * :data:`KeyComponent` - one component of a list's key: either of the two.
     * :data:`LIST_KEYS` - the keyed lists, by path shape, and their key components.
     * :data:`NO_KEYS` - no keyed list: every list paired by position.
     * :data:`KEY_MARK` - the first character of a keyed label.
@@ -28,17 +34,34 @@ Contents:
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
 
     from .json_types import JsonValue
 
 #: Dotted field paths inside an entry that may hold one key component; the first present wins,
 #: because Windows and Linux name some fields differently.
 type KeyPart = tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class OnlyWhen:
+    """A key component only the entries whose ``field`` holds ``value`` have.
+
+    Every other entry's key leaves the component out, so what it would hold is compared as a field.
+    """
+
+    field: str
+    value: str
+    part: KeyPart
+
+
+#: One component of a list's key.
+type KeyComponent = KeyPart | OnlyWhen
 
 #: The first character of a keyed label, so a key never reads as a list index.
 KEY_MARK: Final = "="
@@ -48,8 +71,15 @@ _JOIN: Final = "/"
 # A label sits inside the path's brackets; a bracket in a value would end it early.
 _BRACKETS: Final = str.maketrans("[]", "()")
 
+# One rule for both lists of ACPI tables: every SSDT has the same signature, and the OEM table id tells
+# one from another; any other table is the same table whatever its id says.
+_ACPI_TABLE: Final[tuple[KeyComponent, ...]] = (
+    ("signature",),
+    OnlyWhen(field="signature", value="SSDT", part=("oem_table_id",)),
+)
+
 #: The keyed lists, by path shape (list indexes stripped), and the components of their key.
-LIST_KEYS: Final[Mapping[str, tuple[KeyPart, ...]]] = MappingProxyType(
+LIST_KEYS: Final[Mapping[str, tuple[KeyComponent, ...]]] = MappingProxyType(
     {
         # The ids, never the address: a moved guest's device keeps its ids and changes its slot.
         "pci.devices": (
@@ -65,9 +95,8 @@ LIST_KEYS: Final[Mapping[str, tuple[KeyPart, ...]]] = MappingProxyType(
         # A port by its two designators: the board names each connector, the handle is the firmware's.
         "smbios.port_connectors": (("internal_reference",), ("external_reference",)),
         "smbios.tpm_devices": (("vendor_id_hex",),),
-        # Every SSDT has the same signature; the OEM table id tells one from another.
-        "acpi.tables": (("signature",), ("oem_table_id",)),
-        "acpi.names": (("signature",), ("oem_table_id",)),
+        "acpi.tables": _ACPI_TABLE,
+        "acpi.names": _ACPI_TABLE,
         "acpi.names[].objects": (("path",),),
         "acpi.names[].conditional_objects": (("path",),),
         # Linux names a device by its sysfs name, which moves with the address; its modalias does not.
@@ -105,7 +134,7 @@ LIST_KEYS: Final[Mapping[str, tuple[KeyPart, ...]]] = MappingProxyType(
 )
 
 #: No keyed list: every list paired by position.
-NO_KEYS: Final[Mapping[str, tuple[KeyPart, ...]]] = MappingProxyType({})
+NO_KEYS: Final[Mapping[str, tuple[KeyComponent, ...]]] = MappingProxyType({})
 
 
 def _field(entry: JsonValue, dotted: str) -> JsonValue:
@@ -127,15 +156,23 @@ def _component(entry: JsonValue, part: KeyPart) -> str:
     return _MISSING
 
 
-def _key(entry: JsonValue, parts: Sequence[KeyPart]) -> str:
-    return _JOIN.join(_component(entry, part) for part in parts).translate(_BRACKETS)
+def _parts_of(entry: JsonValue, parts: Sequence[KeyComponent]) -> Iterator[KeyPart]:
+    for part in parts:
+        if not isinstance(part, OnlyWhen):
+            yield part
+        elif _field(entry, part.field) == part.value:
+            yield part.part
+
+
+def _key(entry: JsonValue, parts: Sequence[KeyComponent]) -> str:
+    return _JOIN.join(_component(entry, part) for part in _parts_of(entry, parts)).translate(_BRACKETS)
 
 
 def _indexes(count: int) -> list[str]:
     return [str(i) for i in range(count)]
 
 
-def entry_labels(items: Sequence[JsonValue], parts: Sequence[KeyPart] | None) -> list[str]:
+def entry_labels(items: Sequence[JsonValue], parts: Sequence[KeyComponent] | None) -> list[str]:
     """Return the label of each entry of one list: its key, or its index when the list has none.
 
     Args:
@@ -151,6 +188,9 @@ def entry_labels(items: Sequence[JsonValue], parts: Sequence[KeyPart] | None) ->
         ['=17', '=0', '=17#2']
         >>> entry_labels([{"type": 17}], None)
         ['0']
+        >>> tables = [{"signature": "DSDT", "oem_table_id": "A"}, {"signature": "SSDT", "oem_table_id": "B"}]
+        >>> entry_labels(tables, LIST_KEYS["acpi.tables"])
+        ['=DSDT', '=SSDT/B']
     """
     if parts is None:
         return _indexes(len(items))
@@ -165,4 +205,4 @@ def entry_labels(items: Sequence[JsonValue], parts: Sequence[KeyPart] | None) ->
     return labels
 
 
-__all__ = ["KEY_MARK", "LIST_KEYS", "NO_KEYS", "KeyPart", "entry_labels"]
+__all__ = ["KEY_MARK", "LIST_KEYS", "NO_KEYS", "KeyComponent", "KeyPart", "OnlyWhen", "entry_labels"]

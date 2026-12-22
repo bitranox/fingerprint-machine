@@ -98,8 +98,10 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 - Windows `acpi.tables` lists the DSDT and every SSDT. It listed no DSDT and only the first SSDT,
   because that is all Windows' firmware table functions return; the others are read from the copies
   Windows keeps in `HKLM\HARDWARE\ACPI`.
-- `compare` and `check` match `acpi.tables` entries by signature and OEM table id, so the SSDTs of
-  two readings, which all share one signature, are compared with their own counterparts.
+- `compare` and `check` match the SSDTs in `acpi.tables` by signature and OEM table id, so the SSDTs
+  of two readings, which all share one signature, are compared with their own counterparts. Every
+  other table is still matched by its signature alone, so another OEM table id in it is one changed
+  field. The entries of `acpi.names` are matched the same way.
 - `compare` no longer counts the checksum of the `BGRT` table (the boot logo) as a changed machine:
   the table holds the memory address of the image, which the firmware can move on every boot.
 - The tables `collect`, `compare` and `check` print for people show text that looks like

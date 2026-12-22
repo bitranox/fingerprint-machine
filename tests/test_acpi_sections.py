@@ -221,9 +221,9 @@ def _header_reading(**changed: JsonValue) -> JsonObject:
 def test_the_boot_logo_table_s_checksum_is_not_scored_and_the_rest_of_it_is() -> None:
     comparison = compare_readings(_header_reading(), _header_reading(checksum=2, oem_revision=2))
     status = {r.path: r.status for r in comparison.rows if r.path.startswith("acpi.")}
-    assert status["acpi.tables[=BGRT/A M I].checksum"] == FieldStatus.VOLATILE
-    assert status["acpi.tables[=BGRT/A M I].oem_revision"] == FieldStatus.DIFF
-    assert status["acpi.tables[=APIC/A M I].checksum"] == FieldStatus.SAME
+    assert status["acpi.tables[=BGRT].checksum"] == FieldStatus.VOLATILE
+    assert status["acpi.tables[=BGRT].oem_revision"] == FieldStatus.DIFF
+    assert status["acpi.tables[=APIC].checksum"] == FieldStatus.SAME
 
 
 @pytest.mark.os_agnostic
@@ -241,3 +241,88 @@ def test_compare_pairs_ssdts_by_table_id_and_objects_by_path() -> None:
     scored = [r for r in rows if r.path.startswith("acpi.") and "conditional_objects" not in r.path]
     assert scored
     assert {r.status for r in scored} == {FieldStatus.SAME}
+
+
+def _entry(signature: str, table_id: str, **fields: JsonValue) -> JsonObject:
+    return {"signature": signature, "oem_table_id": table_id, "checksum": 1, **fields}
+
+
+def _acpi_reading(item: str, *entries: JsonObject, schema: int = 5) -> JsonObject:
+    listed: list[JsonValue] = list(entries)
+    return {"meta": {"schema_version": schema}, "acpi": {item: listed}}
+
+
+def _acpi_statuses(original: JsonObject, actual: JsonObject) -> dict[str, FieldStatus]:
+    rows = compare_readings(original, actual).rows
+    return {r.path: r.status for r in rows if r.path.startswith("acpi.")}
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("item", ["tables", "names"])
+@pytest.mark.parametrize("original_schema", [4, 5])
+def test_a_table_that_is_no_ssdt_pairs_whatever_its_table_id(item: str, original_schema: int) -> None:
+    original = _acpi_reading(item, _entry("DSDT", "OLDBOARD"), schema=original_schema)
+    actual = _acpi_reading(item, _entry("DSDT", "NEWBOARD"))
+    assert _acpi_statuses(original, actual) == {
+        f"acpi.{item}[=DSDT].checksum": FieldStatus.SAME,
+        f"acpi.{item}[=DSDT].oem_table_id": FieldStatus.DIFF,
+        f"acpi.{item}[=DSDT].signature": FieldStatus.SAME,
+    }
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("item", ["tables", "names"])
+def test_an_extra_ssdt_listed_first_differs_in_its_own_rows_only(item: str) -> None:
+    cpu, usb = _entry("SSDT", "CpuSsdt", checksum=2), _entry("SSDT", "UsbSsdt", checksum=3)
+    statuses = _acpi_statuses(_acpi_reading(item, cpu), _acpi_reading(item, usb, cpu))
+    assert {p: s for p, s in statuses.items() if "CpuSsdt" in p} == {
+        f"acpi.{item}[=SSDT/CpuSsdt].{name}": FieldStatus.SAME for name in ("checksum", "oem_table_id", "signature")
+    }
+    assert {s for p, s in statuses.items() if "UsbSsdt" in p} == {FieldStatus.ONLY_ACTUAL}
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("item", ["tables", "names"])
+def test_tables_sharing_a_key_are_numbered_and_never_merged(item: str) -> None:
+    reading = _acpi_reading(
+        item, _entry("UEFI", "FIRST"), _entry("UEFI", "SECOND"), _entry("SSDT", "Same"), _entry("SSDT", "Same")
+    )
+    entries = {path.rsplit(".", 1)[0] for path in _acpi_statuses(reading, reading)}
+    assert entries == {f"acpi.{item}[{label}]" for label in ("=UEFI", "=UEFI#2", "=SSDT/Same", "=SSDT/Same#2")}
+
+
+@pytest.mark.os_agnostic
+def test_the_objects_of_a_dsdt_with_another_table_id_are_compared_path_by_path() -> None:
+    def reading(table_id: bytes, second: bytes) -> JsonObject:
+        table = _table(b"DSDT", table_id, _device(b"PWRB", 0x0C0CD041) + second)
+        document: JsonObject = {"firmware": {"acpi_hex": [table.hex()]}, "registry": _registry({})}
+        return {"meta": {"schema_version": 5}, "acpi": {"names": _windows_item(document, "names")}}
+
+    statuses = _acpi_statuses(
+        reading(b"OLDBOARD", _device(b"SLPB", 0x0E0CD041)), reading(b"NEWBOARD", _device(b"SLPB", 0x030AD041))
+    )
+    assert statuses["acpi.names[=DSDT].objects[=\\PWRB].hid"] == FieldStatus.SAME
+    assert statuses["acpi.names[=DSDT].objects[=\\SLPB].hid"] == FieldStatus.DIFF
+    assert statuses["acpi.names[=DSDT].oem_table_id"] == FieldStatus.DIFF
+
+
+@pytest.mark.os_agnostic
+def test_every_boot_logo_table_s_checksum_is_volatile_and_no_other_field_is() -> None:
+    def reading(checksum: int) -> JsonObject:
+        changed: JsonObject = {"checksum": checksum, "oem_revision": checksum}
+        signatures = ("BGRT", "BGRT", "BGRTX", "SSDT")
+        return _acpi_reading("tables", *(_entry(s, "BGRT", **changed) for s in signatures))
+
+    statuses = _acpi_statuses(reading(1), reading(2))
+    assert {p for p, s in statuses.items() if s == FieldStatus.VOLATILE} == {
+        "acpi.tables[=BGRT].checksum",
+        "acpi.tables[=BGRT#2].checksum",
+    }
+    assert {p for p, s in statuses.items() if s == FieldStatus.DIFF} == {
+        "acpi.tables[=BGRT].oem_revision",
+        "acpi.tables[=BGRT#2].oem_revision",
+        "acpi.tables[=BGRTX].checksum",
+        "acpi.tables[=BGRTX].oem_revision",
+        "acpi.tables[=SSDT/BGRT].checksum",
+        "acpi.tables[=SSDT/BGRT].oem_revision",
+    }
