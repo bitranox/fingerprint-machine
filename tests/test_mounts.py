@@ -395,6 +395,13 @@ def test_no_part_of_a_password_behind_a_user_name_is_shown_whatever_it_holds(
 
 
 @pytest.mark.os_agnostic
+def test_a_machine_without_an_fstab_records_none_and_an_empty_one_no_mounts(tmp_path: Path) -> None:
+    """No file and a file that mounts nothing are two different machines."""
+    assert _disks(tmp_path / "without", {})["fstab"] is None
+    assert _disks(tmp_path / "empty", {"etc/fstab": "# nothing mounted here\n"})["fstab"] == []
+
+
+@pytest.mark.os_agnostic
 def test_a_login_in_a_crypttab_device_is_redacted(tmp_path: Path) -> None:
     crypttab = _disks(tmp_path, {"etc/crypttab": "cryptdata bob:Zq9xpw@disk.example.test none luks\n"})["crypttab"]
     assert isinstance(crypttab, list)

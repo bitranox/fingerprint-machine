@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import TYPE_CHECKING
 
 import pytest
 
+from fingerprint_machine.domain.compare import FieldStatus, compare_readings
 from fingerprint_machine.domain.list_keys import KEY_MARK, LIST_KEYS, entry_labels
 
 if TYPE_CHECKING:
@@ -80,3 +82,44 @@ def test_labels_that_still_collide_fall_back_to_indexes() -> None:
 @pytest.mark.os_agnostic
 def test_every_keyed_label_starts_with_the_mark() -> None:
     assert all(label.startswith(KEY_MARK) for label in entry_labels([{"type": 0}], (("type",),)))
+
+
+def _reading(path: str, entries: list[JsonValue]) -> JsonObject:
+    """Return a reading that holds one list, at the dotted path."""
+    value: JsonValue = entries
+    for name in reversed(path.split(".")):
+        value = {name: value}
+    assert isinstance(value, dict)
+    return {"meta": {"schema_version": 1}, **value}
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    ("path", "added", "kept"),
+    [
+        ("smbios.tpm_devices", {"vendor_id_hex": "0x03"}, [{"vendor_id_hex": "0x01"}, {"vendor_id_hex": "0x02"}]),
+        # The added entry shares one half of its key with an entry already there, so both count.
+        (
+            "network.naming_rules",
+            {"file": "70.rules", "name": "lan9"},
+            [{"file": "70.rules", "name": "lan0"}, {"file": "80.rules", "name": "lan9"}],
+        ),
+        ("network.config_files", {"path": "/etc/c"}, [{"path": "/etc/a"}, {"path": "/etc/b"}]),
+        (
+            "windows.network_list.signatures",
+            {"kind": "managed", "key": "0A"},
+            [{"kind": "managed", "key": "0B"}, {"kind": "unmanaged", "key": "0A"}],
+        ),
+        ("security.ssh_host_keys", {"type": "ecdsa"}, [{"type": "ed25519"}, {"type": "rsa"}]),
+        ("disks.crypttab", {"name": "swap"}, [{"name": "data"}, {"name": "home"}]),
+    ],
+)
+def test_an_entry_added_in_front_differs_in_its_own_rows_only(
+    path: str, added: JsonObject, kept: list[JsonObject]
+) -> None:
+    before: list[JsonValue] = [{**entry, "detail": n} for n, entry in enumerate(kept)]
+    new: JsonObject = {**added, "detail": "new"}
+    rows = compare_readings(_reading(path, before), _reading(path, [new, *before])).rows
+    counts = Counter(row.status for row in rows if row.path.startswith(path))
+    fields = len(new)
+    assert counts == {FieldStatus.ONLY_ACTUAL: fields, FieldStatus.SAME: fields * len(kept)}
