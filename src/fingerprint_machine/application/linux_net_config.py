@@ -53,6 +53,9 @@ def read_naming_rules(src: LinuxSource) -> JsonValue:
 #: /usr/lib/systemd/network is left out: its vendor files hold policies and property globs.
 _NETWORKD_DIRS: Final = ("/etc/systemd/network", "/run/systemd/network")
 _NETWORKD_SUFFIXES: Final = (".network", ".link", ".netdev")
+#: Directories of drop-ins (systemd.network(5)): networkd merges every ``*.conf`` in one into the
+#: file it is named after, so a MAC address may stand only there.
+_NETWORKD_DROP_INS: Final = tuple(f"{suffix}.d" for suffix in _NETWORKD_SUFFIXES)
 _NM_DIRS: Final = ("/etc/NetworkManager/system-connections", "/run/NetworkManager/system-connections")
 _NETPLAN_DIR: Final = "/etc/netplan"
 #: ifupdown's file and the directory Debian's default file sources (``source interfaces.d/*``).
@@ -77,12 +80,20 @@ def _netplan_row(src: LinuxSource, path: str) -> JsonValue:
     return {"path": path, "kind": "netplan", "sha256": found}
 
 
+def _networkd_files(src: LinuxSource, directory: str) -> Iterator[str]:
+    for name in optional_dir(src, directory):
+        path = f"{directory}/{name}"
+        if name.endswith(_NETWORKD_SUFFIXES):
+            yield path
+        elif name.endswith(_NETWORKD_DROP_INS):
+            # Read whether or not its main file is here: that may be a vendor file in /usr/lib.
+            yield from (f"{path}/{part}" for part in optional_dir(src, path) if part.endswith(".conf"))
+
+
 def _rows(src: LinuxSource) -> Iterator[JsonValue | None]:
     for directory in _NETWORKD_DIRS:
-        for name in optional_dir(src, directory):
-            if name.endswith(_NETWORKD_SUFFIXES):
-                path = f"{directory}/{name}"
-                yield _file_row(path, "networkd", lambda path=path: networkd_keys(src.read_text(path)))
+        for path in _networkd_files(src, directory):
+            yield _file_row(path, "networkd", lambda path=path: networkd_keys(src.read_text(path)))
     for directory in _NM_DIRS:
         for name in optional_dir(src, directory):
             path = f"{directory}/{name}"
@@ -99,7 +110,8 @@ def _rows(src: LinuxSource) -> Iterator[JsonValue | None]:
 def read_config_files(src: LinuxSource) -> JsonValue:
     """Return each network configuration file that binds a NIC by MAC address or name.
 
-    networkd and NetworkManager files are recorded with their allowlisted keys, ifupdown's
+    networkd files, their drop-ins (each a row of its own) and NetworkManager files are recorded
+    with their allowlisted keys, ifupdown's
     ``interfaces`` with its iface names and ``hwaddress`` options, and each netplan YAML file by
     its SHA-256 only: what netplan renders lands in /run/systemd/network or /run/NetworkManager,
     which are read above. A file only root may read is recorded with its error.

@@ -184,6 +184,39 @@ def test_a_networkd_file_records_the_macs_it_matches_and_the_name_it_sets(tmp_pa
 
 
 @pytest.mark.os_agnostic
+@pytest.mark.parametrize("directory", ["etc/systemd/network", "run/systemd/network"])
+def test_each_networkd_drop_in_is_a_row_with_its_own_path(tmp_path: Path, directory: str) -> None:
+    mac = "[Match]\nPermanentMACAddress=02:00:00:00:00:0{}\n"
+    files = {
+        f"{directory}/10-lan.network": "[Match]\nName=lan0\n",
+        f"{directory}/10-lan.network.d/20-mac.conf": mac.format(1),
+        f"{directory}/10-lan.network.d/10-mac.conf": mac.format(2),
+        f"{directory}/10-lan.network.d/notes.txt": mac.format(3),
+        f"{directory}/10-lan.network.d/dhcp.conf": "[Network]\nDHCP=yes\n",
+        # The main file of a drop-in may be a vendor file in another directory.
+        f"{directory}/80-vendor.link.d/name.conf": "[Link]\nName=wan0\n",
+        f"{directory}/br0.netdev.d/mac.conf": "[NetDev]\nMACAddress=02:00:00:00:00:04\n",
+        f"{directory}/other.d/mac.conf": mac.format(5),
+    }
+    rows = [(r["path"], r["kind"], r["keys"]) for r in _config(tmp_path, files) if isinstance(r, dict)]
+    assert rows == [
+        (f"/{directory}/10-lan.network", "networkd", {"Match.Name": ["lan0"]}),
+        (
+            f"/{directory}/10-lan.network.d/10-mac.conf",
+            "networkd",
+            {"Match.PermanentMACAddress": ["02:00:00:00:00:02"]},
+        ),
+        (
+            f"/{directory}/10-lan.network.d/20-mac.conf",
+            "networkd",
+            {"Match.PermanentMACAddress": ["02:00:00:00:00:01"]},
+        ),
+        (f"/{directory}/80-vendor.link.d/name.conf", "networkd", {"Link.Name": ["wan0"]}),
+        (f"/{directory}/br0.netdev.d/mac.conf", "networkd", {"NetDev.MACAddress": ["02:00:00:00:00:04"]}),
+    ]
+
+
+@pytest.mark.os_agnostic
 def test_repeated_keys_accumulate(tmp_path: Path) -> None:
     text = "[Match]\nMACAddress=02:00:00:00:00:01\nMACAddress=02:00:00:00:00:03\nName=en*\n"
     rows = _config(tmp_path, {"run/systemd/network/10-netplan-eth0.network": text})
