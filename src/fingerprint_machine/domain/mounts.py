@@ -27,13 +27,16 @@ from typing import TYPE_CHECKING, Final
 from .mount_credentials import redact_options, redact_spec
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from .json_types import JsonObject
 
 #: The tags fstab(5) and crypttab(5) document, upper case exactly as they write them.
 _TAGS: Final = {"UUID": "uuid", "LABEL": "label", "PARTUUID": "partuuid", "PARTLABEL": "partlabel"}
 _OCTAL_ESCAPE: Final = re.compile(r"\\([0-7]{3})")
-_FSTAB_MIN_FIELDS: Final = 2
-_CRYPTTAB_MIN_FIELDS: Final = 2
+#: The fields without which a line of either file names no entry: fstab's source and target,
+#: crypttab's name and device.
+_MIN_FIELDS: Final = 2
 
 
 def _unescape(field: str) -> str:
@@ -141,7 +144,23 @@ class Malformed:
 
     def as_json(self) -> JsonObject:
         """Return the line as an error row."""
-        return {"error": f"line {self.line}: {self.fields} field(s), an entry needs at least 2"}
+        return {"error": f"line {self.line}: {self.fields} field(s), an entry needs at least {_MIN_FIELDS}"}
+
+
+def _entries[E](text: str, build: Callable[[list[str]], E]) -> list[E | Malformed]:
+    """Return ``build(fields)`` for each line, or :class:`Malformed` for one with too few fields."""
+    return [
+        build(fields) if len(fields) >= _MIN_FIELDS else Malformed(number, len(fields))
+        for number, fields in _records(text)
+    ]
+
+
+def _fstab_entry(fields: list[str]) -> FstabEntry:
+    return FstabEntry(redact_spec(fields[0]), fields[1], _field(fields, 2), _options(fields, 3))
+
+
+def _crypttab_entry(fields: list[str]) -> CrypttabEntry:
+    return CrypttabEntry(fields[0], redact_spec(fields[1]), _field(fields, 2), _options(fields, 3))
 
 
 def parse_fstab(text: str) -> list[FstabEntry | Malformed]:
@@ -151,13 +170,7 @@ def parse_fstab(text: str) -> list[FstabEntry | Malformed]:
         >>> parse_fstab("# c\\nLABEL=a\\\\040b /mnt/x ext4 defaults 0 2\\n")[0].spec
         'LABEL=a b'
     """
-    entries: list[FstabEntry | Malformed] = []
-    for number, fields in _records(text):
-        if len(fields) < _FSTAB_MIN_FIELDS:
-            entries.append(Malformed(number, len(fields)))
-            continue
-        entries.append(FstabEntry(redact_spec(fields[0]), fields[1], _field(fields, 2), _options(fields, 3)))
-    return entries
+    return _entries(text, _fstab_entry)
 
 
 def parse_crypttab(text: str) -> list[CrypttabEntry | Malformed]:
@@ -167,13 +180,7 @@ def parse_crypttab(text: str) -> list[CrypttabEntry | Malformed]:
         >>> parse_crypttab("cdisk0 UUID=1234 none luks,discard\\n")[0].key_file
         'none'
     """
-    entries: list[CrypttabEntry | Malformed] = []
-    for number, fields in _records(text):
-        if len(fields) < _CRYPTTAB_MIN_FIELDS:
-            entries.append(Malformed(number, len(fields)))
-            continue
-        entries.append(CrypttabEntry(fields[0], redact_spec(fields[1]), _field(fields, 2), _options(fields, 3)))
-    return entries
+    return _entries(text, _crypttab_entry)
 
 
 __all__ = ["CrypttabEntry", "FstabEntry", "Malformed", "parse_crypttab", "parse_fstab", "reference"]
