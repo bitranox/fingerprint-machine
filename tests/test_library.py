@@ -85,8 +85,9 @@ def test_the_examples_of_the_library_page_run(tmp_path: Path, monkeypatch: pytes
         exec(compile(block, str(_PAGE), "exec"), space)  # noqa: S102 - our own documentation page, run to prove it works
     matches = space["matches"]
     assert callable(matches)
-    issued = {"a": "1", "b": "2", "c": "3"}
-    assert matches(issued, issued, needed=2)
-    assert matches(issued, {"a": "1", "b": "2", "c": "changed"}, needed=2)
-    assert not matches(issued, {"a": "1", "b": "changed"}, needed=2)
-    assert not matches({}, {}, needed=2)
+    issued = {"os": ["o1"], "board": ["u1", "s1", "b1"], "disks": ["d1"], "nics": ["m1"]}
+    assert matches(issued, issued)
+    # A new mainboard brings a new UUID, new serials and a new network card, and still passes.
+    assert matches(issued, {**issued, "board": ["u2", "s2", "b2"], "nics": ["m2"]})
+    assert not matches(issued, {"os": ["o1"], "board": ["u2"], "disks": ["d2"], "nics": ["m2"]})
+    assert not matches({}, {})

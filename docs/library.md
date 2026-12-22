@@ -42,40 +42,48 @@ difference.
 
 ## Bind a licence to a machine
 
-Take a few ids that stay the same for the life of a machine, store a keyed hash of each one in the
-licence, and accept the machine while enough of them still match. One replaced part then does not
-lock out a customer, and the licence file does not hold the serial numbers themselves.
+Take a few ids that stay the same for the life of a machine, grouped by the part they belong to,
+store a keyed hash of each one in the licence, and accept the machine while at least half of the
+parts still match. A new mainboard changes the UUID, the serials and often a network card at once,
+so ids counted one by one would lock that customer out. The licence file does not hold the serial
+numbers themselves.
 
 ```python
 import hashlib
 import hmac
 from typing import Any
 
-SECRET = b"replace with your own key"
-PLACEHOLDERS = {"", "0", "none", "default string", "not specified", "system serial number", "to be filled by o.e.m."}
+KEY = b"replace with your own key"
+SECTIONS = [Section.SMBIOS, Section.PLATFORM, Section.WINDOWS, Section.DISKS, Section.NETWORK]
+JUNK = {"", "0", "none", "default string", "not specified", "system serial number"}
+JUNK |= {"to be filled by o.e.m.", "00000000-0000-0000-0000-000000000000"}
 
 
-def machine_hashes() -> dict[str, str]:
-    summary: Any = read_machine(sections=[Section.SMBIOS, Section.PLATFORM, Section.WINDOWS], cpuid=False)["summary"]
-    ids = {
-        "machine_id": summary["os"]["machine_id"],
-        "uuid": summary["system"]["uuid"],
-        "serial": summary["system"]["serial"],
-        "board_serial": summary["system"]["board_serial"],
+def machine_hashes() -> dict[str, list[str]]:
+    summary: Any = read_machine(sections=SECTIONS, cpuid=False)["summary"]
+    system = summary["system"]
+    parts = {
+        "os": [summary["os"]["machine_id"]],  # /etc/machine-id or MachineGuid
+        "board": [system["uuid"], system["serial"], system["board_serial"]],
+        "disks": [disk["serial"] for disk in summary["disks"]],
+        "nics": [nic["mac"] for nic in summary["nics"]],
     }
-    return {
-        name: hmac.new(SECRET, f"{name}={value}".encode(), hashlib.sha256).hexdigest()
-        for name, value in ids.items()
-        if value and value.strip().lower() not in PLACEHOLDERS
-    }
+    hashed = {part: _hashes(part, values) for part, values in parts.items()}
+    return {part: digests for part, digests in hashed.items() if digests}
 
 
-def matches(issued: dict[str, str], now: dict[str, str], *, needed: int) -> bool:
-    return sum(now.get(name) == digest for name, digest in issued.items()) >= needed
+def _hashes(part: str, values: list[str | None]) -> list[str]:
+    clean = {(value or "").strip().lower() for value in values} - JUNK
+    return sorted(hmac.new(KEY, f"{part}={v}".encode(), hashlib.sha256).hexdigest() for v in clean)
+
+
+def matches(issued: dict[str, list[str]], now: dict[str, list[str]]) -> bool:
+    same = sum(bool(set(ids) & set(now.get(part, []))) for part, ids in issued.items())
+    return same >= max(1, (len(issued) + 1) // 2)
 
 
 issued = machine_hashes()  # when you issue the licence
-print(matches(issued, machine_hashes(), needed=max(1, len(issued) - 1)))  # at every start
+print(matches(issued, machine_hashes()))  # at every start
 ```
 
 `machine_id` is `/etc/machine-id` on Linux and `MachineGuid` on Windows. Before you rely on this:
@@ -86,8 +94,9 @@ print(matches(issued, machine_hashes(), needed=max(1, len(issued) - 1)))  # at e
   The binding stops a casual copy, not a determined user.
 - On Linux the UUID and the serials are readable by root only, and are `None` for an ordinary user.
   Issue and check the licence with the same rights.
-- Cloned VMs often share `machine_id`, and moving a VM to another hypervisor can change the UUID and
-  the serials. Plan a way to issue a licence again.
+- Do not issue a licence when `machine_hashes()` has fewer than two parts: one id is no real binding.
+- Cloned VMs often share `machine_id`, and moving a VM to another hypervisor can change every id
+  but that one. Plan a way to issue a licence again.
 - These values can count as personal data. Store the hashes, not the reading.
 
 ## Reference

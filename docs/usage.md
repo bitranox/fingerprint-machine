@@ -103,18 +103,23 @@ fingerprint-machine check BASELINE [--diff-only] [--save FILE] [--out FILE] [--j
 Reads this machine and compares it with a saved baseline in one step. `--save` keeps the fresh
 reading and `--out` keeps the comparison. Exits 1 when anything differs.
 
+`check` always reads every section, so a baseline taken with `--section` or `--no-cpuid` never
+matches it. For such a baseline, run `collect` with the same options again and `compare` the two
+files.
+
 ### Exit codes and JSON
 
-| Exit code | Meaning                                                                                  |
-|-----------|------------------------------------------------------------------------------------------|
-| 0         | done; for `compare` and `check`, no differences                                          |
-| 1         | `compare` or `check` found differences                                                   |
-| 2         | refused: neither Windows nor Linux (`collect`, `check`), or a file that is not a reading |
+| Exit code | Meaning                                                                                                                               |
+|-----------|---------------------------------------------------------------------------------------------------------------------------------------|
+| 0         | done; for `compare` and `check`, no differences                                                                                       |
+| 1         | `compare` or `check` found differences                                                                                                |
+| 2         | could not run: neither Windows nor Linux (`collect`, `check`), a file that is missing, unwritable or not a reading, or a wrong option |
 
 `--json` wraps the result as `{"ok": true, "command": ..., "data": ..., "skipped": [...]}`.
 `skipped` lists each question a source could not answer, with the reason, for example a WMI class
-the machine does not provide. A failure prints `{"ok": false, "command": ..., "error": {"type":
+the machine does not provide; it is always empty for `check` and `compare`. A failure prints `{"ok": false, "command": ..., "error": {"type":
 ..., "message": ...}}`. `--json-bare` prints only the data, and still prints JSON when it fails.
+A wrong option or a missing argument is the exception: that message is plain text.
 Warnings go to standard error, so standard output can go straight into `jq` or a file.
 
 ## Configuration and logging
