@@ -14,12 +14,15 @@ A mount can name its credentials inline, in these forms:
 
 A comma inside a password is written doubled (``,,``). ``/etc/fstab`` is world-readable on the
 machine, but a reading travels further (a comparison, a bug report), so the password is replaced
-before a row is built and nothing downstream ever holds it. The option name, the user name and
-everything else on the line stay, because they are what a comparison of two machines needs.
+before a row is built and nothing downstream ever holds it. The option name, the user name and the
+other options and fields of the line stay, because they are what a comparison of two machines
+needs. What follows a password inside its own option goes with it: where a password ends is not
+always certain, and a wrong guess would show the rest of it.
 
 Some lines read both ways: ``nas:/export@snap`` is a path on a host or a login whose password
-starts with ``/``. They are redacted, since showing too little is the safe way to be wrong. The
-one exception is sshfs's ``user@host:/path``, which is everyday and stays readable.
+starts with ``/``. They are redacted, since showing too little is the safe way to be wrong. Three
+forms stay readable: a tag (``LABEL=a:b@c``), a host in brackets (``[fe80::1]:/export@snap``) and
+sshfs's ``user@host:/path``, which is everyday.
 
 Contents:
     * :data:`REDACTED` - the text that stands where a password was.

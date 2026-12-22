@@ -11,10 +11,13 @@ only, instead of shifting every entry after it.
 Two kinds of path are shown but not scored, because their difference says nothing about the
 machine:
 
-* volatile paths: counters and clocks that change between two readings of the same machine
-  (free memory, uptime, lease expiry, interrupt counts). They are named twice: by path prefix for
-  a whole branch, matched on the path's shape (list indexes stripped, so one entry covers every
-  device), and by leaf name for a property that turns up in many WMI classes.
+* volatile paths: mostly counters and clocks that change between two readings of the same machine
+  (free memory, uptime, lease expiry, interrupt counts), and a few paths left out for another
+  reason, given beside each (devices the firmware declares only under a condition, the line number
+  of a udev rule). They are named in four ways: by path prefix, matched on the path's shape (list
+  indexes stripped, so one entry covers every device); by leaf name for a property that turns up
+  in many WMI classes; by name and vendor GUID for a UEFI variable the firmware rewrites on every
+  boot; and by a pattern for the checksum of the boot logo's ACPI table.
 * paths only one side has when the two readings come from different schema versions: a newer
   reader collects fields an older one never asked for, and the older baseline cannot be
   re-collected once the machine it came from is gone.
@@ -90,9 +93,10 @@ _MEMINFO_COUNTERS = (
     "Zswap",
 )
 
-#: Branches whose every value changes between readings of one machine, matched on the path's
-#: shape (list indexes stripped). Leaf 1 EBX is volatile whole: bits 31:24 are the initial APIC id
-#: of whichever CPU ran the read, and a raw register is recorded as read, never masked.
+#: Paths that are shown but not scored, each with everything below it, matched on the path's shape
+#: (list indexes stripped). Most change between readings of one machine; an entry left out for
+#: another reason says so beside it. Leaf 1 EBX is volatile whole: bits 31:24 are the initial APIC
+#: id of whichever CPU ran the read, and a raw register is recorded as read, never masked.
 VOLATILE_PREFIXES = (
     "meta.",
     "windows.last_boot",
@@ -117,13 +121,13 @@ VOLATILE_PREFIXES = (
     # idle machine, and each start gets a new process id. StartMode and the rest stay scored.
     "services.all[].ProcessId",
     "services.all[].State",
+    "services.all[].Started",
+    "services.all[].AcceptStop",
+    "services.all[].AcceptPause",
     # Windows stamps a network profile with when it was created and last connected (SYSTEMTIME);
     # both move by themselves, the profile's name and category stay scored.
     "windows.network_list.profiles[].values.DateCreated",
     "windows.network_list.profiles[].values.DateLastConnected",
-    "services.all[].Started",
-    "services.all[].AcceptStop",
-    "services.all[].AcceptPause",
     "windows.licensing_products[].TrustedTime",
     # Measured changing on every reading of one idle Windows VM; Microsoft does not document it.
     "cpu.cpus[].registry.Patch Configuration Used",

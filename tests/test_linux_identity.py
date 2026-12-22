@@ -38,7 +38,7 @@ def test_another_device_has_no_pvscsi_wwid() -> None:
     assert vmware_pvscsi_sas_wwid_from_dsn(vendor=0x1AF4, device=0x1004, dsn=0x0123ABCD50050560) is None
 
 
-# --- hostid and ssh host keys (M4 Task 21) ---------------------------------------------------
+# --- hostid and ssh host keys -----------------------------------------------------------------
 
 
 def _ed25519_line(comment: str = "root@example") -> tuple[str, str]:
