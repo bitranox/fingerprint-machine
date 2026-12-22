@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from functools import reduce
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
@@ -58,8 +58,10 @@ def _else(body: bytes) -> bytes:
     return b"\xa1" + _pkg(body)
 
 
-def _nested(level: Callable[[bytes], bytes], core: bytes, levels: int = _TOO_DEEP) -> bytes:
-    return reduce(lambda inner, _: level(inner), range(levels), core)
+def _nested(level: Callable[[bytes], bytes], core: bytes) -> bytes:
+    for _ in range(_TOO_DEEP):
+        core = level(core)
+    return core
 
 
 def _dword(value: int) -> bytes:
@@ -249,9 +251,9 @@ def test_arbitrary_bytes_never_raise_and_name_only_well_formed_paths(body: bytes
     "level",
     [
         # Named from the root, so the nesting grows and the path does not.
-        pytest.param(lambda inner: _device(b"\\DEV0", inner), id="Device"),
-        pytest.param(lambda inner: _scope(b"\\\0", inner), id="Scope"),
-        pytest.param(lambda inner: _if(b"\x01", inner), id="If"),
+        pytest.param(partial(_device, b"\\DEV0"), id="Device"),
+        pytest.param(partial(_scope, b"\\\0"), id="Scope"),
+        pytest.param(partial(_if, b"\x01"), id="If"),
         pytest.param(_else, id="Else"),
     ],
 )
@@ -263,15 +265,9 @@ def test_blocks_nested_past_the_limit_cost_one_stop_and_nothing_after_them(level
 
 
 @pytest.mark.os_agnostic
-@pytest.mark.parametrize(
-    "operand",
-    [
-        pytest.param(lambda inner: b"\x92" + inner, id="LNot"),
-        pytest.param(lambda inner: b"MTHD" + inner, id="method call"),
-    ],
-)
-def test_operands_nested_past_the_limit_stop_the_scope(operand: Callable[[bytes], bytes]) -> None:
-    store = b"\x70" + _nested(operand, b"\x01") + b"\x60"  # Store(LNot(LNot(...)), Local0)
+@pytest.mark.parametrize("operator", [pytest.param(b"\x92", id="LNot"), pytest.param(b"MTHD", id="method call")])
+def test_operands_nested_past_the_limit_stop_the_scope(operator: bytes) -> None:
+    store = b"\x70" + operator * _TOO_DEEP + b"\x01" + b"\x60"  # Store(LNot(LNot(...)), Local0)
     assert _scan(_method(b"MTHD", 1) + store)["stops"] == 1
 
 
