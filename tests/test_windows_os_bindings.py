@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from fingerprint_machine.application.machine_ports import RegistryData, RegistrySource
-    from fingerprint_machine.domain.json_types import JsonValue
+    from fingerprint_machine.domain.json_types import JsonObject, JsonValue
 
 _MOUNTED = r"HKLM\SYSTEM\MountedDevices"
 _GUID = "0A1B2C3D-0000-4000-8000-000000000001"
@@ -78,6 +78,20 @@ def test_data_of_no_known_shape_is_kept_as_hex() -> None:
 
 
 @pytest.mark.os_agnostic
+def test_a_device_path_in_the_kernel_form_is_recorded_as_a_path() -> None:
+    path = "_??_USBSTOR#Disk&Ven_Example&Prod_Stick#0a1b2c3d&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}"
+    row = json_object(_mounted({r"\DosDevices\E:": path.encode("utf-16-le")}))
+    assert row[r"\DosDevices\E:"] == {"kind": "device_path", "path": path}
+
+
+@pytest.mark.os_agnostic
+def test_a_value_that_is_not_binary_is_kept_as_stored() -> None:
+    registry: dict[str, JsonValue] = {_MOUNTED: {"values": {r"\DosDevices\Q:": "junk"}, "subkeys": []}}
+    row = json_object(_collect_item("disks", "mounted_devices", registry))
+    assert row == {r"\DosDevices\Q:": {"kind": "unknown", "value": "junk"}}
+
+
+@pytest.mark.os_agnostic
 def test_the_entries_are_ordered_by_name_without_case() -> None:
     gpt = b"DMIO:ID:" + uuid.UUID(_GUID).bytes_le
     row = json_object(_mounted({r"\DosDevices\D:": gpt, r"\DosDevices\c:": gpt, r"#{0a1b}": gpt}))
@@ -96,6 +110,7 @@ def test_a_missing_key_is_recorded_as_an_error() -> None:
 
 _OBJECTS = r"HKLM\BCD00000000\Objects"
 _OS_LOADER = "{0a1b2c3d-0000-4000-8000-0000000000aa}"
+_BOOT_MANAGER = "{0a1b2c3d-0000-4000-8000-0000000000ab}"
 _DISK_GUID = "0A1B2C3D-0000-4000-8000-000000000009"
 
 
@@ -154,6 +169,43 @@ def test_an_mbr_partition_device_is_not_guessed() -> None:
     row = json_object(_boot_configuration({"21000001": {"hex": blob.hex()}}))
     device = json_object(json_object(json_object(row[_OS_LOADER])["devices"])["21000001"])
     assert device == {"device_type": 6, "flags": 0, "options": None, "hex": blob.hex()}
+
+
+def _first_device(blob: bytes) -> JsonObject:
+    """The decoded ``21000001`` element of a store whose loader boots from ``blob``."""
+    row = json_object(_boot_configuration({"21000001": {"hex": blob.hex()}}))
+    return json_object(json_object(json_object(row[_OS_LOADER])["devices"])["21000001"])
+
+
+@pytest.mark.os_agnostic
+def test_a_gpt_partition_device_with_options_or_flags_is_kept_whole() -> None:
+    """The decoded row has no place for either, so a device that carries one keeps all its bytes."""
+    options = uuid.UUID("0A1B2C3D-0000-4000-8000-0000000000BB")
+    plain = _gpt_device()
+    with_options = options.bytes_le + plain[16:]
+    with_flags = plain[:20] + struct.pack("<I", 1) + plain[24:]
+    assert _first_device(with_options) == {
+        "device_type": 6,
+        "flags": 0,
+        "options": str(options).upper(),
+        "hex": with_options.hex(),
+    }
+    assert _first_device(with_flags) == {"device_type": 6, "flags": 1, "options": None, "hex": with_flags.hex()}
+
+
+@pytest.mark.os_agnostic
+def test_a_partition_device_decodes_only_when_the_disk_guid_is_complete() -> None:
+    blob = _gpt_device()
+    assert _first_device(blob[:72])["disk_guid"] == _DISK_GUID
+    assert _first_device(blob[:71]) == {"device_type": 6, "flags": 0, "options": None, "hex": blob[:71].hex()}
+
+
+@pytest.mark.os_agnostic
+def test_a_device_element_that_is_not_binary_is_kept_as_stored() -> None:
+    row = json_object(_boot_configuration({"11000001": "0011", "21000001": {"hex": _gpt_device().hex()}}))
+    devices = json_object(json_object(row[_OS_LOADER])["devices"])
+    assert devices["11000001"] == {"kind": "unknown", "value": "0011"}
+    assert json_object(devices["21000001"])["partition_guid"] == _GUID
 
 
 @pytest.mark.os_agnostic
@@ -286,6 +338,75 @@ def test_a_missing_managed_signature_key_is_an_empty_list_not_an_error() -> None
 def test_a_refused_network_list_is_an_error_not_an_empty_list() -> None:
     row = json_object(_collect_item("windows", "network_list", _network_registry(), refuse=_NETLIST + r"\Profiles"))
     assert row == {"error": rf"SourceError: {_NETLIST}\Profiles: access denied"}
+
+
+@pytest.mark.os_agnostic
+def test_a_refused_profile_or_signature_costs_only_its_own_values() -> None:
+    other = "{0A1B2C3D-0000-4000-8000-0000000000C2}"
+    registry = _network_registry()
+    registry[_NETLIST + r"\Profiles"] = {"values": {}, "subkeys": [_PROFILE, other]}
+    registry[rf"{_NETLIST}\Profiles\{other}"] = {"values": {"ProfileName": "Network 3"}, "subkeys": []}
+    profile_key, signature_key = rf"{_NETLIST}\Profiles\{_PROFILE}", rf"{_NETLIST}\Signatures\Unmanaged\{_SIGNATURE}"
+
+    row = json_object(_collect_item("windows", "network_list", registry, refuse=profile_key))
+    assert row["profiles"] == [
+        {"guid": _PROFILE, "values": {"error": f"SourceError: {profile_key}: access denied"}},
+        {"guid": other, "values": {"ProfileName": "Network 3"}},
+    ]
+    assert "error" not in json_object(json_object(json_list(row["signatures"])[0])["values"])
+
+    row = json_object(_collect_item("windows", "network_list", registry, refuse=signature_key))
+    assert len(json_list(row["profiles"])) == 2
+    assert row["signatures"] == [
+        {
+            "kind": "unmanaged",
+            "key": _SIGNATURE,
+            "values": {"error": f"SourceError: {signature_key}: access denied"},
+        }
+    ]
+
+
+@pytest.mark.os_agnostic
+def test_a_refused_signature_kind_leaves_the_profiles_and_the_other_kind() -> None:
+    managed_key = _NETLIST + r"\Signatures\Managed"
+    row = json_object(_collect_item("windows", "network_list", _network_registry(), refuse=managed_key))
+    assert len(json_list(row["profiles"])) == 1
+    signatures = [json_object(s) for s in json_list(row["signatures"])]
+    assert signatures[0] == {"kind": "managed", "error": f"SourceError: {managed_key}: access denied"}
+    assert [s["kind"] for s in signatures] == ["managed", "unmanaged"]
+
+
+def _two_boot_objects(refuse: str) -> JsonObject:
+    """``windows.boot_configuration`` of a boot manager and a loader, one key refused."""
+    registry: dict[str, JsonValue] = {_OBJECTS: {"values": {}, "subkeys": [_BOOT_MANAGER, _OS_LOADER]}}
+    for object_id in (_BOOT_MANAGER, _OS_LOADER):
+        key = rf"{_OBJECTS}\{object_id}"
+        registry[key + r"\Description"] = {"values": {"Type": 0x10200003}, "subkeys": []}
+        registry[key + r"\Elements"] = {"values": {}, "subkeys": ["11000001", "12000004", "21000001"]}
+        registry[key + r"\Elements\12000004"] = {"values": {"Element": "Windows Boot"}, "subkeys": []}
+        for element_id in ("11000001", "21000001"):
+            element: JsonValue = {"hex": _gpt_device().hex()}
+            registry[rf"{key}\Elements\{element_id}"] = {"values": {"Element": element}, "subkeys": []}
+    return json_object(_collect_item("windows", "boot_configuration", registry, refuse=refuse))
+
+
+@pytest.mark.os_agnostic
+def test_a_refused_boot_object_costs_only_that_object() -> None:
+    refused = rf"{_OBJECTS}\{_BOOT_MANAGER}\Elements"
+    row = _two_boot_objects(refused)
+    assert row[_BOOT_MANAGER] == {"error": f"SourceError: {refused}: access denied"}
+    assert json_object(row[_OS_LOADER])["description"] == "Windows Boot"
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("element_id", ["11000001", "12000004"])
+def test_a_refused_boot_element_costs_only_that_element(element_id: str) -> None:
+    refused = rf"{_OBJECTS}\{_OS_LOADER}\Elements\{element_id}"
+    loader = json_object(_two_boot_objects(refused)[_OS_LOADER])
+    devices = json_object(loader["devices"])
+    error = {"error": f"SourceError: {refused}: access denied"}
+    assert (loader["description"] if element_id == "12000004" else devices[element_id]) == error
+    assert json_object(devices["21000001"])["partition_guid"] == _GUID
 
 
 @pytest.mark.os_agnostic

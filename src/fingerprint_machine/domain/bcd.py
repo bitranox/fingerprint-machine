@@ -14,9 +14,10 @@ partition GUID matching the ``DMIO:ID:`` entries of ``MountedDevices``):
 * 32-47: the partition GUID, 48: u32 partition style (0 = GPT), 56-71: the disk GUID
   (both in the byte order of a Windows ``GUID`` structure).
 
-Only that shape is decoded. MBR partition devices (style 1) and the ramdisk devices the recovery
-environment uses (type 0 with an options GUID) are kept as their type, flags, options GUID and hex,
-never guessed at.
+Only that shape is decoded, and only without an options object and without flags: the decoded row
+has no place for either, so a partition device that carries one keeps all its bytes. It, MBR
+partition devices (style 1) and the ramdisk devices the recovery environment uses (type 0 with an
+options GUID) are kept as their type, flags, options GUID and hex, never guessed at.
 
 Contents:
     * :func:`is_device_element` - whether an element id names a device element.
@@ -56,8 +57,15 @@ def _guid(data: bytes, offset: int) -> str:
     return windows_guid(data[offset : offset + 16])
 
 
+def _is_plain_gpt_partition(blob: bytes, *, device_type: int, flags: int) -> bool:
+    """Whether the decoded row can hold all this blob says: a GPT partition, no options, no flags."""
+    if device_type != _PARTITION or flags or len(blob) < _GPT_PARTITION_MIN_BYTES:
+        return False
+    return blob[:16] == _NO_OPTIONS and struct.unpack_from("<I", blob, 48)[0] == _GPT_STYLE
+
+
 def decode_bcd_device(blob: bytes) -> JsonObject:
-    """Return one device element's data: a GPT partition decoded, anything else kept as hex.
+    """Return one device element's data: a plain GPT partition decoded, anything else kept as hex.
 
     Examples:
         >>> import uuid
@@ -71,8 +79,7 @@ def decode_bcd_device(blob: bytes) -> JsonObject:
     if len(blob) < _HEADER_BYTES:
         return {"device_type": None, "flags": None, "options": None, "hex": blob.hex()}
     device_type, flags = struct.unpack_from("<II", blob, 16)
-    is_partition = device_type == _PARTITION and len(blob) >= _GPT_PARTITION_MIN_BYTES
-    if is_partition and struct.unpack_from("<I", blob, 48)[0] == _GPT_STYLE:
+    if _is_plain_gpt_partition(blob, device_type=device_type, flags=flags):
         return {"device": "partition", "style": "gpt", "partition_guid": _guid(blob, 32), "disk_guid": _guid(blob, 56)}
     options = None if blob[:16] == _NO_OPTIONS else _guid(blob, 0)
     return {"device_type": device_type, "flags": flags, "options": options, "hex": blob.hex()}

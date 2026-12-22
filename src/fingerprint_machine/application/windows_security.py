@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 from ..domain.certificates import der_from_store_blob, describe_certificate
 from ..domain.ek_public_key import ek_public_key_from_bcrypt_blob
 from ..domain.identity import decode_tbs_device_info, withhold_tpm_authorization
-from ..domain.machine_errors import MissingKeyError
+from ..domain.machine_errors import MissingKeyError, SourceError
 from .guard import guarded
 from .windows_cim_methods import bitlocker_volumes, tpm_with_methods
 from .windows_values import cim, optional_reg, optional_subkeys, optional_values, reg, values
@@ -70,13 +70,18 @@ def _ek_public_key(src: WindowsSources) -> JsonValue:
 
     The same key holds ``EndorsementAuth``, the TPM's endorsement authorization: only ``EkPub`` is
     taken from the values the port returns, so nothing else of that key reaches the reading.
+
+    Raises:
+        SourceError: ``EkPub`` is there and is not binary, so what the TPM's key is stays unknown.
     """
     try:
         blob = src.registry.values(_ENDORSEMENT).get("EkPub")
     except MissingKeyError:
         return {"present": False}
-    if not isinstance(blob, bytes):
+    if blob is None:
         return {"present": False}
+    if not isinstance(blob, bytes):
+        raise SourceError(f"{_ENDORSEMENT}: EkPub is {type(blob).__name__}, not binary data")
     return {"present": True, **ek_public_key_from_bcrypt_blob(blob).as_json(), "from": "registry EkPub"}
 
 

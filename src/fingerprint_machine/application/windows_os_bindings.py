@@ -12,10 +12,12 @@ Contents:
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from ..domain.bcd import decode_bcd_device, is_device_element
 from ..domain.mounted_devices import decode_mounted_device
+from .guard import Refusal, ask, guarded
 from .windows_values import optional_subkeys, registry_json, values
 
 if TYPE_CHECKING:
@@ -30,11 +32,13 @@ _DESCRIPTION_ELEMENT: Final = "12000004"
 NETWORK_LIST: Final = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList"
 
 
-def _mounted_entry(data: RegistryData) -> JsonObject:
-    """One value decoded; data that is not binary (never written by the mount manager) kept as is."""
-    if isinstance(data, bytes):
-        return decode_mounted_device(data)
+def _as_stored(data: RegistryData) -> JsonObject:
+    """Data of a type Windows never writes there, kept as it is stored instead of dropped."""
     return {"kind": "unknown", "value": registry_json(data)}
+
+
+def _mounted_entry(data: RegistryData) -> JsonObject:
+    return decode_mounted_device(data) if isinstance(data, bytes) else _as_stored(data)
 
 
 def read_mounted_devices(src: WindowsSources) -> JsonValue:
@@ -55,23 +59,38 @@ def _element(src: WindowsSources, key: str) -> RegistryData:
     return src.registry.values(key).get("Element")
 
 
+def _description(src: WindowsSources, elements_key: str) -> str | None:
+    text = _element(src, rf"{elements_key}\{_DESCRIPTION_ELEMENT}")
+    return text if isinstance(text, str) else None
+
+
+def _device_element(src: WindowsSources, key: str) -> JsonObject:
+    data = _element(src, key)
+    return decode_bcd_device(data) if isinstance(data, bytes) else _as_stored(data)
+
+
 def _bcd_object(src: WindowsSources, object_id: str) -> JsonObject:
-    """One BCD object: its type, its description and its device elements decoded."""
+    """One BCD object: its type, its description and its device elements decoded.
+
+    An element Windows refuses is recorded as that refusal in its own place.
+
+    Raises:
+        SourceError: the object's ``Description`` or its list of elements cannot be read.
+    """
     key = rf"{BCD_OBJECTS}\{object_id}"
     object_type = src.registry.values(key + r"\Description").get("Type")
     elements_key = key + r"\Elements"
     element_ids = src.registry.subkeys(elements_key)
-    description = (
-        _element(src, rf"{elements_key}\{_DESCRIPTION_ELEMENT}") if _DESCRIPTION_ELEMENT in element_ids else None
-    )
-    devices: JsonObject = {}
-    for element_id in element_ids:
-        data = _element(src, rf"{elements_key}\{element_id}") if is_device_element(element_id) else None
-        if isinstance(data, bytes):
-            devices[element_id] = decode_bcd_device(data)
+    devices: JsonObject = {
+        element_id: guarded(lambda key=rf"{elements_key}\{element_id}": _device_element(src, key))
+        for element_id in element_ids
+        if is_device_element(element_id)
+    }
     return {
         "type": f"0x{object_type:08x}" if isinstance(object_type, int) else None,
-        "description": description if isinstance(description, str) else None,
+        "description": guarded(lambda: _description(src, elements_key))
+        if _DESCRIPTION_ELEMENT in element_ids
+        else None,
         "devices": devices,
     }
 
@@ -80,18 +99,38 @@ def read_boot_configuration(src: WindowsSources) -> JsonValue:
     """Read the system BCD store: each object with its type, description and device elements.
 
     Keyed by the object GUIDs BCD uses itself. Only Administrators may read the store, so an
-    unelevated reading records this item's refusal rather than an empty store.
+    unelevated reading records this item's refusal rather than an empty store. An object that is
+    refused on its own costs only its own row.
 
     Raises:
         SourceError: the store cannot be opened (not elevated, or not mounted).
     """
-    return {object_id: _bcd_object(src, object_id) for object_id in src.registry.subkeys(BCD_OBJECTS)}
+    return {
+        object_id: guarded(lambda object_id=object_id: _bcd_object(src, object_id))
+        for object_id in src.registry.subkeys(BCD_OBJECTS)
+    }
 
 
-def _signatures(src: WindowsSources, kind: str) -> list[JsonValue]:
-    """The signatures of one kind; a missing ``Managed`` or ``Unmanaged`` key means none of that kind."""
-    key = rf"{NETWORK_LIST}\Signatures\{kind.capitalize()}"
-    return [{"kind": kind, "key": sig, "values": values(src, rf"{key}\{sig}")} for sig in optional_subkeys(src, key)]
+class _SignatureKind(StrEnum):
+    """How Windows files a network signature; the value is what a reading records."""
+
+    MANAGED = "managed"
+    UNMANAGED = "unmanaged"
+
+
+def _signatures(src: WindowsSources, kind: _SignatureKind) -> list[JsonValue]:
+    """The signatures of one kind; a missing ``Managed`` or ``Unmanaged`` key means none of that kind.
+
+    A kind Windows refuses to list is one row with the reason, so it does not read as "none".
+    """
+    key = rf"{NETWORK_LIST}\Signatures\{kind.value.capitalize()}"
+    listed = ask(lambda: optional_subkeys(src, key))
+    if isinstance(listed, Refusal):
+        return [{"kind": kind.value, **listed.as_json()}]
+    return [
+        {"kind": kind.value, "key": sig, "values": guarded(lambda sig=sig: values(src, rf"{key}\{sig}"))}
+        for sig in listed.value
+    ]
 
 
 def read_network_list(src: WindowsSources) -> JsonValue:
@@ -102,16 +141,19 @@ def read_network_list(src: WindowsSources) -> JsonValue:
     meets an unknown gateway gets a new profile, which is how a firewall rule bound to "Private"
     stops applying. ``DateCreated`` and ``DateLastConnected`` (SYSTEMTIME, kept as hex) change by
     themselves and compare as volatile. ``Profiles`` grants only Administrators and the network
-    list service, so an unelevated reading records the refusal rather than "no networks".
+    list service, so an unelevated reading records the refusal rather than "no networks". A single
+    profile or signature that is refused keeps its row, with the reason in place of its values.
 
     Raises:
         SourceError: ``Profiles`` cannot be listed.
     """
     profiles_key = NETWORK_LIST + r"\Profiles"
     profiles: list[JsonValue] = [
-        {"guid": guid, "values": values(src, rf"{profiles_key}\{guid}")} for guid in src.registry.subkeys(profiles_key)
+        {"guid": guid, "values": guarded(lambda guid=guid: values(src, rf"{profiles_key}\{guid}"))}
+        for guid in src.registry.subkeys(profiles_key)
     ]
-    return {"profiles": profiles, "signatures": [*_signatures(src, "managed"), *_signatures(src, "unmanaged")]}
+    signatures = [row for kind in _SignatureKind for row in _signatures(src, kind)]
+    return {"profiles": profiles, "signatures": signatures}
 
 
 __all__ = [

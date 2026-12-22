@@ -263,6 +263,19 @@ def test_the_tpm_carries_its_readiness_and_lockout_state() -> None:
 
 
 @pytest.mark.os_agnostic
+def test_an_ek_public_key_that_is_not_binary_is_an_error_not_an_absent_ek() -> None:
+    key = r"HKLM\SYSTEM\CurrentControlSet\Services\TPM\WMI\Endorsement"
+    document = machine_document()
+    registry = _obj(document["registry"])
+    registry[key] = {"values": {"EkPub": "0011"}, "subkeys": []}
+    assert _section("security", document)["ek_public_key"] == {
+        "error": rf"SourceError: {key}: EkPub is str, not binary data"
+    }
+    registry[key] = {"values": {"EndorsementAuth": "SECRET"}, "subkeys": []}
+    assert _section("security", document)["ek_public_key"] == {"present": False}
+
+
+@pytest.mark.os_agnostic
 def test_an_unanswered_kernel_question_costs_only_its_own_item() -> None:
     document = machine_document()
     del document["system"]
