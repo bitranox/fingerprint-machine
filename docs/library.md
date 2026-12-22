@@ -56,9 +56,7 @@ PLACEHOLDERS = {"", "0", "none", "default string", "not specified", "system seri
 
 
 def machine_hashes() -> dict[str, str]:
-    summary: Any = read_machine(
-        sections=[Section.SMBIOS, Section.PLATFORM, Section.WINDOWS], cpuid=False
-    )["summary"]
+    summary: Any = read_machine(sections=[Section.SMBIOS, Section.PLATFORM, Section.WINDOWS], cpuid=False)["summary"]
     ids = {
         "machine_id": summary["os"]["machine_id"],
         "uuid": summary["system"]["uuid"],
