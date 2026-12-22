@@ -43,9 +43,13 @@ def _list(value: JsonValue) -> list[JsonValue]:
 
 @pytest.fixture(scope="module")
 def reading() -> JsonObject:
-    """One real collection, shared by the tests below (a full reading takes about a minute)."""
+    """One real collection per test worker, shared by the tests below (a full reading takes about a minute)."""
     result = CliRunner().invoke(cli, ["collect", "--json"], obj=build_production)
-    assert result.exit_code == 0, result.stdout
+    # click reports its own errors and an abort on stderr and leaves stdout empty, so a failure
+    # shows all three channels or it cannot be told apart from a refusal the command printed.
+    assert result.exit_code == 0, (
+        f"stdout: {result.stdout!r}\nstderr: {result.stderr!r}\nexception: {result.exception!r}"
+    )
     envelope = _obj(json.loads(result.stdout))
     assert envelope["ok"] is True
     return _obj(envelope["data"])
