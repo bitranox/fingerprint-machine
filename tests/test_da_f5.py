@@ -120,6 +120,12 @@ def test_acpi_hex_skips_items_that_are_not_text() -> None:
     assert _firmware({"acpi_hex": ["0a", 5, None, ["0b"], "0c0d"]}).acpi_tables() == [b"\x0a", b"\x0c\x0d"]
 
 
+def test_a_malformed_refused_table_is_not_read_as_an_absent_one() -> None:
+    sources = _firmware({"acpi_hex": ["0a", {"signature": "WAET", "error": 5}]})
+    message = "firmware.acpi_hex: {'signature': 'WAET', 'error': 5} is not a recorded table"
+    _raises(sources.acpi_tables, SourceError, message)
+
+
 @pytest.mark.parametrize(
     ("value", "expected"),
     [("<missing>", "0.0"), ("3.4", "3.4"), (3.1, "3.1"), (3, "3"), (None, "None"), (True, "True"), ([3, 1], "[3, 1]")],

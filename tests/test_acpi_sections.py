@@ -95,9 +95,29 @@ def test_linux_scans_the_dsdt_and_every_ssdt_and_reads_waet(tmp_path: Path) -> N
 def test_linux_records_an_unreadable_table_in_its_place_and_an_absent_waet(tmp_path: Path) -> None:
     acpi = _linux_acpi(tmp_path, {"SSDT1": b"short"})
     assert json_list(acpi["names"]) == [
-        {"file": "SSDT1", "error": "ACPI table is 5 bytes, shorter than its 36-byte header"}
+        {
+            "file": "SSDT1",
+            "signature": "SSDT",
+            "error": "ACPI table is 5 bytes, shorter than its 36-byte header",
+        }
     ]
     assert acpi["waet"] == {"present": False}
+
+
+def _refused_on_linux(tmp_path: Path, *files: str) -> JsonObject:
+    acpi = _linux_acpi(tmp_path, dict.fromkeys(files, b"short"))
+    return {"meta": {"schema_version": 5}, "acpi": acpi}
+
+
+@pytest.mark.os_posix
+def test_a_refused_linux_table_one_machine_lacks_shifts_no_other(tmp_path: Path) -> None:
+    held = ("DSDT", "FACP", "SSDT2", "dynamic/SSDT12")
+    original = _refused_on_linux(tmp_path / "a", "APIC", "SSDT1", *held)
+    actual = _refused_on_linux(tmp_path / "b", *held)
+    statuses = _acpi_statuses(original, actual)
+    moved = {path.rsplit(".", 1)[0] for path, status in statuses.items() if status is not FieldStatus.SAME}
+    assert moved == {"acpi.tables[=APIC]", "acpi.tables[=SSDT/SSDT1]", "acpi.names[=SSDT/SSDT1]"}
+    assert statuses["acpi.names[=SSDT/dynamic/SSDT12].file"] is FieldStatus.SAME
 
 
 def _registry(blocks: dict[str, bytes]) -> JsonObject:

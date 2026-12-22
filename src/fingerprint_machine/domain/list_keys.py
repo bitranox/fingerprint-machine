@@ -72,10 +72,11 @@ _JOIN: Final = "/"
 _BRACKETS: Final = str.maketrans("[]", "()")
 
 # One rule for both lists of ACPI tables: every SSDT has the same signature, and the OEM table id tells
-# one from another; any other table is the same table whatever its id says.
+# one from another; any other table is the same table whatever its id says. An SSDT that could not be
+# read has no id, and on Linux its file name stands in.
 _ACPI_TABLE: Final[tuple[KeyComponent, ...]] = (
     ("signature",),
-    OnlyWhen(field="signature", value="SSDT", part=("oem_table_id",)),
+    OnlyWhen(field="signature", value="SSDT", part=("oem_table_id", "file")),
 )
 
 #: The keyed lists, by path shape (list indexes stripped), and the components of their key.

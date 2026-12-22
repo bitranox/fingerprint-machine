@@ -126,8 +126,11 @@ def _table_files(src: LinuxSource) -> Iterator[str]:
 
 def _table_row(src: LinuxSource, name: str, decode: Callable[[bytes], JsonObject]) -> JsonObject:
     # What the decoder says of the table, or the refusal, sits beside the file name.
+    # The kernel names the file after the signature, so a table that cannot be read still says which
+    # one it is, and compare pairs it with the same table of the other machine.
+    signature = name.rpartition("/")[2][:4]
     found = ask(lambda: decode(src.read_bytes(f"{_ACPI}/{name}")))
-    return {"file": name, **(found.value if isinstance(found, Answer) else found.as_json())}
+    return {"file": name, "signature": signature, **(found.value if isinstance(found, Answer) else found.as_json())}
 
 
 def _acpi_tables(src: LinuxSources) -> JsonValue:

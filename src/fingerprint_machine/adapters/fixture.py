@@ -31,7 +31,9 @@ none), so one recording can hold a different answer per volume and per argument;
 document lacks answers :class:`SourceError`.
 
 An ``acpi_hex`` entry written as ``{"signature": "...", "error": "..."}`` is a table the firmware
-lists and the read of which was refused: it answers a :class:`RefusedTable` in its place.
+lists and the read of which was refused: it answers a :class:`RefusedTable` in its place. An object
+without those two texts answers :class:`SourceError` when the tables are asked for, because leaving
+it out would replay as a machine without that table. An entry of any other kind is left out.
 
 A ``vm_generation_id`` of ``null`` is a machine with no generation counter device; one recorded
 as ``{"error": "..."}`` raises :class:`SourceError` with that text, as an unelevated read does; a
@@ -145,17 +147,17 @@ def _text_or_none(value: JsonValue) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _recorded_table(item: JsonValue) -> str | RefusedTable | None:
+def _recorded_table(item: JsonValue) -> str | RefusedTable | _Refusal | None:
     # Table hex stays text until the tables are asked for; None is an entry of neither form.
     if isinstance(item, dict):
         signature, error = item.get("signature"), item.get("error")
         if isinstance(signature, str) and isinstance(error, str):
             return RefusedTable(signature.encode("ascii", "replace"), error)
-        return None
+        return _Refusal(f"firmware.acpi_hex: {item} is not a recorded table")
     return item if isinstance(item, str) else None
 
 
-def _tables_or_none(value: JsonValue) -> tuple[str | RefusedTable, ...] | None:
+def _tables_or_none(value: JsonValue) -> tuple[str | RefusedTable | _Refusal, ...] | None:
     if not isinstance(value, list):
         return None
     return tuple(table for table in map(_recorded_table, value) if table is not None)
@@ -240,7 +242,7 @@ class _RecordedFirmware(BaseModel, frozen=True, extra="ignore"):
 
     smbios_hex: _RecordedText = None
     smbios_version: Annotated[str, PlainValidator(_as_text)] = "0.0"
-    acpi_hex: Annotated[tuple[str | RefusedTable, ...] | None, PlainValidator(_tables_or_none)] = None
+    acpi_hex: Annotated[tuple[str | RefusedTable | _Refusal, ...] | None, PlainValidator(_tables_or_none)] = None
     tbs_hex: _RecordedText = None
     firmware_type: _RecordedText = None
 
@@ -425,6 +427,12 @@ def _numa_node(outcome: _RecordedNode | _Refusal) -> NumaNode:
     return NumaNode(node=node.node, group=node.group, mask=int(node.mask, 16))
 
 
+def _acpi_table(outcome: str | RefusedTable | _Refusal) -> AcpiTable:
+    if isinstance(outcome, _Refusal):
+        raise SourceError(outcome.message)
+    return bytes.fromhex(outcome) if isinstance(outcome, str) else outcome
+
+
 def _firmware_hex(name: str, text: str | None) -> bytes:
     if text is None:
         raise SourceError(f"firmware.{name}: not recorded")
@@ -496,7 +504,7 @@ class FixtureSources:
         tables = self._firmware.acpi_hex
         if tables is None:
             raise SourceError("firmware.acpi_hex: not recorded")
-        return [t if isinstance(t, RefusedTable) else bytes.fromhex(t) for t in tables]
+        return [_acpi_table(t) for t in tables]
 
     def tbs_device_info(self) -> bytes:
         """Return the recorded TPM_DEVICE_INFO."""

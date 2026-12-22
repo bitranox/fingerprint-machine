@@ -259,7 +259,8 @@ def test_an_acpi_table_header_is_merged_into_its_record_and_a_refusal_takes_its_
     facp, ssdt = (_obj(t) for t in _list(acpi["tables"]))
     assert list(facp)[:3] == ["file", "signature", "length"]
     assert facp["file"] == "FACP"
-    assert list(ssdt) == ["file", "error"]
+    assert list(ssdt) == ["file", "signature", "error"]
+    assert ssdt["signature"] == "SSDT"
 
 
 def test_a_transparent_hugepage_choice_is_parsed_and_a_refusal_is_recorded(tmp_path: Path) -> None:
