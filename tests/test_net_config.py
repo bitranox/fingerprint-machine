@@ -246,6 +246,53 @@ def test_a_networkmanager_profile_records_its_mac_and_interface(tmp_path: Path) 
     ]
 
 
+_RUN_PROFILES = "run/NetworkManager/system-connections"
+
+
+def _bridge_profile(uuid: str, *, marker: str = "") -> str:
+    return f"[connection]\nid=docker0\nuuid={uuid}\ntype=bridge\ninterface-name=docker0\n{marker}"
+
+
+@pytest.mark.os_agnostic
+def test_a_profile_networkmanager_generated_makes_no_difference_after_a_restart(tmp_path: Path) -> None:
+    marker = "\n[.nmmeta]\nnm-generated=true\n"
+    lan = {"etc/NetworkManager/system-connections/wired.nmconnection": _NM_PROFILE}
+    generated = f"{_RUN_PROFILES}/docker0.nmconnection"
+    # NetworkManager gives the profile it makes for a device it found a new random UUID every time.
+    before = _bridge_profile("6c0ad5a2-0000-4000-8000-0000000000a1", marker=marker)
+    after = _bridge_profile("6c0ad5a2-0000-4000-8000-0000000000a2", marker=marker)
+    first = _config(tmp_path / "a", {**lan, generated: before})
+    second = _config(tmp_path / "b", {**lan, generated: after})
+    assert first == second
+    assert [r["path"] for r in first if isinstance(r, dict)] == [
+        "/etc/NetworkManager/system-connections/wired.nmconnection"
+    ]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    ("directory", "marker"),
+    [
+        (_RUN_PROFILES, ""),
+        (_RUN_PROFILES, "\n[.nmmeta]\nnm-generated=false\n"),
+        (_RUN_PROFILES, "\n[.nmmeta]\nvolatile=true\n"),
+        (_RUN_PROFILES, "\n[user]\nnm-generated=true\n"),
+        # NetworkManager ignores the marker outside /run, so there the profile is the admin's.
+        ("etc/NetworkManager/system-connections", "\n[.nmmeta]\nnm-generated=true\n"),
+    ],
+)
+def test_every_other_networkmanager_profile_stays(tmp_path: Path, directory: str, marker: str) -> None:
+    uuid = "6c0ad5a2-0000-4000-8000-0000000000a3"
+    path = f"{directory}/netplan-docker0.nmconnection"
+    rows = _config(tmp_path, {path: _bridge_profile(uuid, marker=marker)})
+    assert [(r["path"], r["keys"]) for r in rows if isinstance(r, dict)] == [
+        (
+            f"/{path}",
+            {"connection.id": ["docker0"], "connection.uuid": [uuid], "connection.interface-name": ["docker0"]},
+        )
+    ]
+
+
 def _wifi_profile(section: str) -> str:
     return (
         "[connection]\nid=Office\ntype=wifi\n\n"

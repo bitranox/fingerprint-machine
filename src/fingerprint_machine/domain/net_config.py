@@ -319,6 +319,21 @@ def networkmanager_keys(text: str) -> JsonObject:
     return kept_keys(parse_ini_entries(text, continuation=False), _NM_KEYS, aliases=_NM_ALIASES)
 
 
+def networkmanager_generated(text: str) -> bool:
+    """Return whether a keyfile carries the mark of a profile NetworkManager made by itself.
+
+    NetworkManager writes one for a device it finds already configured (``docker0``, a veth). It
+    reads the mark only in /run, so the caller asks only there.
+
+    Examples:
+        >>> networkmanager_generated("[connection]\\nid=docker0\\n[.nmmeta]\\nnm-generated=true\\n")
+        True
+        >>> networkmanager_generated("[connection]\\nid=netplan-eth0\\n")
+        False
+    """
+    return IniEntry(".nmmeta", "nm-generated", "true") in parse_ini_entries(text, continuation=False)
+
+
 __all__ = [
     "IniEntry",
     "UdevRule",
@@ -326,6 +341,7 @@ __all__ = [
     "UdevToken",
     "kept_keys",
     "networkd_keys",
+    "networkmanager_generated",
     "networkmanager_keys",
     "parse_ifupdown",
     "parse_ini_entries",

@@ -53,12 +53,14 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   matches a MAC address or sets `NAME`: its file, line, match conditions, MAC addresses and name.
   A match on `PROGRAM`, `IMPORT{program}` or another command records the key only, and
   assignments such as `RUN` are never recorded.
-- `network.config_files` (Linux): each network configuration file that binds a NIC by MAC address
-  or name. networkd `.network`, `.link` and `.netdev` files, the drop-ins beside them
+- `network.config_files` (Linux): each network configuration file that binds a NIC by MAC address or
+  name. networkd `.network`, `.link` and `.netdev` files, the drop-ins beside them
   (`<name>.network.d/*.conf`, each its own entry) and NetworkManager keyfiles (wired and Wi-Fi
   profiles) with their MAC and name keys only, so Wi-Fi, 802.1X and VPN secrets in a keyfile are
-  never recorded; each netplan YAML file by the SHA-256 of the whole file, as `sha256sum` prints it
-  (the hash covers any password the file holds); ifupdown's `interfaces` files with their iface names and `hwaddress`.
+  never recorded; a profile NetworkManager generated itself for a device it found (`docker0`, a
+  veth) is left out, because it gets a new UUID each time; each netplan YAML file by the SHA-256 of
+  the whole file, as `sha256sum` prints it (the hash covers any password the file holds); ifupdown's
+  `interfaces` files with their iface names and `hwaddress`.
 - `smbios.caches`, `smbios.port_connectors`, `smbios.system_boot` and `smbios.tpm_devices`: SMBIOS
   types 7, 8, 32 and 43 decoded field by field. `smbios.cpu` entries carry `l1_cache_handle`,
   `l2_cache_handle` and `l3_cache_handle`, the handles of their `smbios.caches` entries; null

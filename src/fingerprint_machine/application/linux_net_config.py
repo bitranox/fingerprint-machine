@@ -9,16 +9,24 @@ Contents:
 from __future__ import annotations
 
 import hashlib
+from functools import partial
 from typing import TYPE_CHECKING, Final
 
-from ..domain.net_config import UdevRule, networkd_keys, networkmanager_keys, parse_ifupdown, parse_udev_rules
+from ..domain.net_config import (
+    UdevRule,
+    networkd_keys,
+    networkmanager_generated,
+    networkmanager_keys,
+    parse_ifupdown,
+    parse_udev_rules,
+)
 from .guard import guarded
 from .linux_files import optional_dir
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from ..domain.json_types import JsonValue
+    from ..domain.json_types import JsonObject, JsonValue
     from .machine_ports import LinuxSource
 
 #: The admin's rules and the runtime ones. /usr/lib/udev/rules.d is left out: its vendor rules
@@ -56,7 +64,9 @@ _NETWORKD_SUFFIXES: Final = (".network", ".link", ".netdev")
 #: Directories of drop-ins (systemd.network(5)): networkd merges every ``*.conf`` in one into the
 #: file it is named after, so a MAC address may stand only there.
 _NETWORKD_DROP_INS: Final = tuple(f"{suffix}.d" for suffix in _NETWORKD_SUFFIXES)
-_NM_DIRS: Final = ("/etc/NetworkManager/system-connections", "/run/NetworkManager/system-connections")
+#: The runtime directory holds what netplan renders beside the profiles NetworkManager makes itself.
+_NM_RUN_DIR: Final = "/run/NetworkManager/system-connections"
+_NM_DIRS: Final = ("/etc/NetworkManager/system-connections", _NM_RUN_DIR)
 _NETPLAN_DIR: Final = "/etc/netplan"
 #: ifupdown's file and the directory Debian's default file sources (``source interfaces.d/*``).
 _IFUPDOWN_DIR: Final = "/etc/network"
@@ -90,14 +100,23 @@ def _networkd_files(src: LinuxSource, directory: str) -> Iterator[str]:
             yield from (f"{path}/{part}" for part in optional_dir(src, path) if part.endswith(".conf"))
 
 
+def _networkmanager_keys(src: LinuxSource, directory: str, name: str) -> JsonObject:
+    text = src.read_text(f"{directory}/{name}")
+    # A profile NetworkManager made for a device it found binds nothing: it describes that device,
+    # and gets a new random UUID each time, so an unchanged machine would differ after a restart.
+    if directory == _NM_RUN_DIR and networkmanager_generated(text):
+        return {}
+    return networkmanager_keys(text)
+
+
 def _rows(src: LinuxSource) -> Iterator[JsonValue | None]:
     for directory in _NETWORKD_DIRS:
         for path in _networkd_files(src, directory):
             yield _file_row(path, "networkd", lambda path=path: networkd_keys(src.read_text(path)))
     for directory in _NM_DIRS:
         for name in optional_dir(src, directory):
-            path = f"{directory}/{name}"
-            yield _file_row(path, "networkmanager", lambda path=path: networkmanager_keys(src.read_text(path)))
+            read = partial(_networkmanager_keys, src, directory, name)
+            yield _file_row(f"{directory}/{name}", "networkmanager", read)
     for name in optional_dir(src, _NETPLAN_DIR):
         if name.endswith(".yaml"):
             yield _netplan_row(src, f"{_NETPLAN_DIR}/{name}")
@@ -111,10 +130,10 @@ def read_config_files(src: LinuxSource) -> JsonValue:
     """Return each network configuration file that binds a NIC by MAC address or name.
 
     networkd files, their drop-ins (each a row of its own) and NetworkManager files are recorded
-    with their allowlisted keys, ifupdown's
-    ``interfaces`` with its iface names and ``hwaddress`` options, and each netplan YAML file by
-    its SHA-256 only: what netplan renders lands in /run/systemd/network or /run/NetworkManager,
-    which are read above. A file only root may read is recorded with its error.
+    with their allowlisted keys, ifupdown's ``interfaces`` with its iface names and ``hwaddress``
+    options, and each netplan YAML file by its SHA-256 only: what netplan renders lands in /run/systemd/network or /run/NetworkManager,
+    which are read above. A profile NetworkManager generated for a device it found is left out:
+    it describes the device and binds none. A file only root may read is recorded with its error.
     """
     return [row for row in _rows(src) if row is not None]
 
