@@ -84,6 +84,22 @@ def test_collect_reads_the_windows_hardware_sections(reading: JsonObject) -> Non
 
 
 @pytest.mark.os_windows
+def test_collect_reads_the_items_that_name_this_installation(reading: JsonObject) -> None:
+    generation = _obj(_obj(reading["platform"])["vm_generation_id"])
+    # A physical machine has no generation counter, so only the answer itself is certain.
+    assert isinstance(generation["present"], bool), generation
+    windows = _obj(reading["windows"])
+    items = {
+        "mounted_devices": _obj(reading["disks"])["mounted_devices"],
+        "network_list": windows["network_list"],
+        "boot_configuration": windows["boot_configuration"],
+    }
+    for name, item in items.items():
+        assert item, name
+        assert not (isinstance(item, dict) and "error" in item), (name, item)
+
+
+@pytest.mark.os_windows
 def test_collect_reads_the_windows_security_posture(reading: JsonObject) -> None:
     security = _obj(reading["security"])
     assert isinstance(_obj(security["kernel_dma_protection"])["enabled"], bool)

@@ -37,6 +37,17 @@ def _cache(handle: int, *, length: int = 0x1B, config: int = _CONFIG) -> bytes:
     return structure(7, handle, length, {k: v for k, v in fields.items() if k < length}, ["L3-Cache"])
 
 
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    ("bits", "socketed", "enabled"),
+    [(0x00, False, False), (0x08, True, False), (0x80, False, True), (0x88, True, True)],
+)
+def test_the_socketed_and_enabled_bits_are_read_apart(bits: int, socketed: bool, enabled: bool) -> None:
+    (cache,) = _rows(decode_smbios(_cache(0x0010, config=(1 << 8) | 2 | bits) + _END, "3.1"), "caches")
+    assert (cache["socketed"], cache["enabled"]) == (socketed, enabled)
+    assert (cache["level"], cache["operational_mode"]) == (3, 1)
+
+
 def _cpu(l1: int, l2: int, l3: int) -> bytes:
     return structure(4, 0x0400, 0x2A, {0x04: b(1), 0x1A: w(l1), 0x1C: w(l2), 0x1E: w(l3)}, ["CPU 0"])
 
