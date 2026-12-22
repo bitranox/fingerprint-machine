@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+from threading import Thread
 from typing import TYPE_CHECKING
 
 import pytest
@@ -421,6 +423,37 @@ def test_a_rules_file_only_root_may_read_is_recorded_with_its_error(tmp_path: Pa
     assert isinstance(rows, list)
     assert rows[0] == {"file": refused, "error": f"NeedsRootError: {refused}: needs root"}
     assert [r["file"] for r in rows[1:] if isinstance(r, dict)] == ["/etc/udev/rules.d/71-b.rules"]
+
+
+@pytest.mark.os_posix
+def test_a_named_pipe_among_the_files_costs_only_its_own_row(tmp_path: Path) -> None:
+    root = _tree(tmp_path, {"etc/network/interfaces.d/wan": "iface wan0 inet dhcp\n"})
+    os.mkfifo(root / "etc/network/interfaces.d/pipe")
+    read: list[JsonValue] = []
+    source = FixtureLinuxSource(root, system_answers(Guest.KVM))
+    # In a thread of its own: a reader that opens the pipe waits for a writer that never comes.
+    reader = Thread(target=lambda: read.append(read_config_files(source)), daemon=True)
+    reader.start()
+    reader.join(timeout=10)
+    pipe = "/etc/network/interfaces.d/pipe"
+    assert read == [
+        [
+            {"path": pipe, "kind": "ifupdown", "error": f"SourceError: {pipe}: a pipe, socket or device, not a file"},
+            {"path": "/etc/network/interfaces.d/wan", "kind": "ifupdown", "keys": {"iface": ["wan0"]}},
+        ]
+    ]
+
+
+@pytest.mark.os_posix
+def test_a_file_masked_with_dev_null_binds_nothing_and_is_no_error(tmp_path: Path) -> None:
+    root = _tree(tmp_path, {})
+    for masked in ("etc/udev/rules.d/80-net.rules", "etc/systemd/network/99-default.link"):
+        target = root / masked
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to("/dev/null")
+    source = FixtureLinuxSource(root, system_answers(Guest.KVM))
+    assert read_naming_rules(source) == []
+    assert read_config_files(source) == []
 
 
 #: One binding file per place that is listed, so each refused listing has rows beside it to keep.

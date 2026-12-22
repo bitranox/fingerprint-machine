@@ -8,18 +8,21 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
+from threading import Thread
 from typing import TYPE_CHECKING
 
 import pytest
 
 from fingerprint_machine.adapters.fixture import FixtureLinuxSource
 from fingerprint_machine.adapters.linux.sysfs import FilesystemReader, SysfsLinuxSource
+from fingerprint_machine.application.guard import Refusal, ask
 from fingerprint_machine.domain.ethtool import driver_info_request
 from fingerprint_machine.domain.machine_errors import MissingPathError, NeedsRootError, SourceError
 from fingerprint_machine.domain.netlink import DumpKind, link_row
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Callable
 
     from fingerprint_machine.domain.json_types import JsonObject
 
@@ -85,6 +88,50 @@ def test_a_link_reads_as_its_target_and_a_file_is_not_a_link(tmp_path: Path) -> 
     assert reader.readlink("/sys/class/net/eth0/device") == "../../../devices/pci0000:00/0000:00:03.0"
     with pytest.raises(SourceError, match="not a link"):
         reader.readlink("/sys/class/net/eth0/address")
+
+
+@pytest.mark.os_posix
+@pytest.mark.parametrize("read", ["read_bytes", "read_text", "read_prefix"])
+def test_a_named_pipe_is_refused_instead_of_waited_for(tmp_path: Path, read: str) -> None:
+    reader = _tree(tmp_path)
+    os.mkfifo(tmp_path / "proc/pipe")
+    reads: dict[str, Callable[[], object]] = {
+        "read_bytes": lambda: reader.read_bytes("/proc/pipe"),
+        "read_text": lambda: reader.read_text("/proc/pipe"),
+        "read_prefix": lambda: reader.read_prefix("/proc/pipe", size=16),
+    }
+    outcome: list[object] = []
+    # In a thread of its own: opening the pipe waits for a writer that never comes.
+    thread = Thread(target=lambda: outcome.append(ask(reads[read])), daemon=True)
+    thread.start()
+    thread.join(timeout=10)
+    assert outcome == [Refusal("SourceError: /proc/pipe: a pipe, socket or device, not a file")]
+
+
+@pytest.mark.os_posix
+def test_of_the_character_devices_only_the_null_device_reads_as_a_file(tmp_path: Path) -> None:
+    reader = _tree(tmp_path)
+    (tmp_path / "proc/masked").symlink_to("/dev/null")
+    (tmp_path / "proc/endless").symlink_to("/dev/zero")
+    assert reader.read_bytes("/proc/masked") == b""
+    with pytest.raises(SourceError, match="/proc/endless: a pipe, socket or device, not a file"):
+        reader.read_prefix("/proc/endless", size=16)
+
+
+@pytest.mark.os_linux
+def test_a_disk_is_read_as_far_as_the_user_may() -> None:
+    disk = next((node for node in Path("/dev").iterdir() if node.is_block_device()), None)
+    if disk is None:
+        pytest.skip("this machine has no disk node in /dev")
+    found = ask(lambda: SysfsLinuxSource().read_prefix(str(disk), size=16))
+    # An ordinary user may not open it and a removable drive may be empty; neither is this refusal.
+    assert not isinstance(found, Refusal) or "not a file" not in found.reason
+
+
+@pytest.mark.os_posix
+def test_a_directory_read_as_a_file_names_the_errno(tmp_path: Path) -> None:
+    with pytest.raises(SourceError, match="/sys/class/net: EISDIR"):
+        _tree(tmp_path).read_bytes("/sys/class/net")
 
 
 @pytest.mark.os_posix

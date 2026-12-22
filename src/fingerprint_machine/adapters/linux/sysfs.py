@@ -4,7 +4,8 @@
 machine, a directory that mirrors ``/`` for a recorded one. Every failure is typed: a permission
 refusal is :class:`NeedsRootError` (the value exists, an unprivileged run cannot see it), a path
 that does not exist is :class:`MissingPathError`, anything else is :class:`SourceError` with the
-errno name.
+errno name. A named pipe, a socket or a character device other than the null device is refused
+as a :class:`SourceError` too, never opened.
 
 Contents:
     * :class:`FilesystemReader` - files, directories and links under a root.
@@ -14,6 +15,8 @@ Contents:
 from __future__ import annotations
 
 import errno
+import os
+import stat
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
@@ -53,6 +56,24 @@ def _read_up_to(local: Path, limit: int) -> bytes:
     return b"".join(chunks)
 
 
+def _is_null_device(status: os.stat_result) -> bool:
+    return stat.S_ISCHR(status.st_mode) and status.st_rdev == Path(os.devnull).stat().st_rdev
+
+
+def _refuse_unbounded(path: str, local: Path) -> None:
+    """Refuse a pipe, a socket or a character device before it is opened.
+
+    Opening a named pipe waits for a writer and reading a terminal waits for input, so one of
+    them among the files would stop the whole reading. The null device is a file here: a udev
+    rule or a systemd unit is masked by linking it there, and reads as empty. A disk is read
+    (its LUKS header), and a directory is left for the open to name its errno.
+    """
+    status = local.stat()
+    kind = stat.S_IFMT(status.st_mode)
+    if kind not in (stat.S_IFREG, stat.S_IFBLK, stat.S_IFDIR) and not _is_null_device(status):
+        raise SourceError(f"{path}: a pipe, socket or device, not a file")
+
+
 class FilesystemReader:
     """Files, directories and links of a machine, read under ``root``."""
 
@@ -71,10 +92,17 @@ class FilesystemReader:
         except OSError as exc:
             raise typed_os_error(path, exc) from exc
 
+    def _prefix(self, path: str, *, limit: int) -> bytes:
+        def read(local: Path) -> bytes:
+            _refuse_unbounded(path, local)
+            return _read_up_to(local, limit)
+
+        return self._call(path, read)
+
     def read_bytes(self, path: str, *, max_bytes: int = DEFAULT_MAX_BYTES) -> bytes:
         """Return a file's content; refuse one larger than ``max_bytes`` without reading it whole."""
 
-        data = self._call(path, lambda local: _read_up_to(local, max_bytes + 1))
+        data = self._prefix(path, limit=max_bytes + 1)
         if len(data) > max_bytes:
             raise SourceError(f"{path}: more than {max_bytes} bytes")
         return data
@@ -86,7 +114,7 @@ class FilesystemReader:
     def read_prefix(self, path: str, *, size: int) -> bytes:
         """Return at most the first ``size`` bytes of a file or device (a LUKS header on a disk)."""
 
-        return self._call(path, lambda local: _read_up_to(local, size))
+        return self._prefix(path, limit=size)
 
     def list_dir(self, path: str) -> list[str]:
         """Return the names in a directory, sorted."""
