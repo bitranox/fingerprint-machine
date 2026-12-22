@@ -51,7 +51,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   `pin-value`), and in a login inside an option's value (`proxy=http://bob:...@host`). A source that
   could be either, such as `host:/export@snap`, is redacted too; sshfs's `user@host:/path` is not.
   Everything from the first place a password can start is replaced, whatever the password holds.
-  None without the file.
+  A line with too few fields to be an entry is recorded as its number and an error, never its text,
+  and `compare` shows the number without scoring it. None without the file.
 - `network.adapters[].udev` (Linux): the names udev derived for the interface (`ID_NET_*`,
   `ID_PATH`); None without a udev database (a container).
 - `network.naming_rules` (Linux): each rule in `/etc/udev/rules.d` and `/run/udev/rules.d` that
@@ -112,10 +113,13 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 - Windows `acpi.tables` keeps every table it could read when one is refused: the refused one is
   listed with its signature and the error, and the registry copy answers for a refused DSDT or SSDT.
   Until now one refused table turned the whole list into an error.
+- Linux `acpi.tables` lists a table it could not read with its signature, next to the file name and
+  the error, so `compare` matches it with the same table of the other reading.
 - `compare` and `check` match the SSDTs in `acpi.tables` by signature and OEM table id, so the SSDTs
   of two readings, which all share one signature, are compared with their own counterparts. Every
   other table is still matched by its signature alone, so another OEM table id in it is one changed
-  field. The entries of `acpi.names` are matched the same way.
+  field. A Linux SSDT that could not be read has no table id and is matched by its file name. The
+  entries of `acpi.names` are matched the same way.
 - `compare` no longer counts the checksum of the `BGRT` table (the boot logo) as a changed machine:
   the table holds the memory address of the image, which the firmware can move on every boot.
 - `collect --help` says what a Linux reading holds. It said that only CPUID is read on Linux, while

@@ -79,7 +79,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/application/windows_values.py`  -  Registry and CIM reader helpers for the Windows sections: an absent key as None, reader factories
 - `src/fingerprint_machine/application/windows_pci.py`  -  The Windows `pci` section: every PCI function with its ids, place in the device tree, device properties, allocated ranges and interrupts; system interrupt, I/O, memory and DMA tables
 - `src/fingerprint_machine/application/windows_hardware.py`  -  Every processor's registry description, the NUMA nodes, the SCSI device map with decoded INQUIRY and VPD, every monitor's EDID
-- `src/fingerprint_machine/application/windows_os_bindings.py`  -  what Windows keyed to a disk or a network: `MountedDevices`, the BCD device elements, the network location profiles; a refused key costs only its own row
+- `src/fingerprint_machine/application/windows_os_bindings.py`  -  what Windows keyed to a disk or a network: `MountedDevices`, the BCD device elements, the network location profiles; a refused object, element, profile or signature is an error in its own place, a list that is refused is one for the whole item
 - `src/fingerprint_machine/application/windows_security.py`  -  The Windows `security` section's items: Secure Boot, TPM, EK certificates and public key hash, BitLocker, Device Guard, LSA, Kernel DMA Protection, Defender, firewall, UAC, SmartScreen, Windows Update, Hello, credential providers
 - `src/fingerprint_machine/application/linux_values.py`  -  `optional` (an absent file is None, any other refusal an error), integer files, link names, numeric directory names
 - `src/fingerprint_machine/application/linux_pci.py`  -  The Linux `pci` section: every device with its parent chain, ids, config space and interrupts; system interrupts, I/O and memory maps, DMA
@@ -239,13 +239,13 @@ moves or removes a module, a CLI option or a public name.
 - `tests/test_kernel_tables_decode.py`  -  The pure parsers of the kernel's text tables and of the PCI sysfs layout
 - `tests/test_linux_decoders.py`  -  The pure decoders behind the Linux system sections, fed hand-built bytes and text
 - `tests/test_linux_disks_network.py`  -  The disks and network sections of a Linux reading: synthetic VMware and KVM guests, and this machine
-- `tests/test_linux_identity.py`  -  Identity values derived from Linux-shaped inputs: the PVSCSI sasWWID from PCI ids and a DSN
+- `tests/test_linux_identity.py`  -  Identity values of a Linux machine: the PVSCSI sasWWID, the ZFS hostid and the ssh host keys
 - `tests/test_linux_pci_collect.py`  -  The `pci` and `devices` sections of a Linux reading, end to end through the CLI
 - `tests/test_linux_system_sections.py`  -  The Linux system sections end to end: `collect --json --section X` over a synthetic guest
 - `tests/test_linux_tpm.py`  -  Reading a TPM NV index: the command bytes, the piecewise read, and every refusal
 - `tests/test_load_reading.py`  -  Loading a saved reading: what is accepted, and what is refused before memory runs out
 - `tests/test_mounts.py`  -  fstab and crypttab: what each line refers to, recorded so a moved machine shows what changed
-- `tests/test_net_config.py`  -  udev rules that bind a NIC by MAC address or give it a name
+- `tests/test_net_config.py`  -  udev rules and network configuration files that bind a NIC by MAC address or give it a name
 - `tests/test_netlink_decode.py`  -  rtnetlink dump messages decoded from hand-built bytes (`include/uapi/linux/rtnetlink.h`)
 - `tests/test_packaging.py`  -  The source distribution carries the package, its tests and its docs, and nothing else
 - `tests/test_pci_config_decode.py`  -  The pure PCI configuration space decoder, fed images built from the documented layout

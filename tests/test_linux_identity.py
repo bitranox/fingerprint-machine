@@ -1,4 +1,4 @@
-"""Identity values derived from Linux-shaped inputs: the PVSCSI sasWWID from PCI ids and a DSN."""
+"""Identity values of a Linux machine: the PVSCSI sasWWID, the ZFS hostid and the ssh host keys."""
 
 from __future__ import annotations
 
