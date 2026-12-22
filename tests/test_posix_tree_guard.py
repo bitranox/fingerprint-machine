@@ -1,9 +1,9 @@
 """Tests for the guard that keeps Windows-refused names out of Windows-capable tests.
 
-The end-to-end case runs an inner pytest session through ``pytester``: a test that may run on
-Windows writes a colon-named file into its ``tmp_path`` and must fail, while the same test marked
-``os_posix`` must pass. The inner session's conftest wires the hook exactly as this suite's
-``conftest.pytest_runtest_call`` does.
+The end-to-end cases run an inner pytest session through ``pytester``, under a copy of this suite's
+own ``conftest.py``, so they fail when its hooks stop calling the guard. In it, a test that may run
+on Windows fails when it writes a colon-named file into its ``tmp_path`` or asks a sysfs builder
+for a tree, while the same test marked ``os_posix`` passes.
 """
 
 from __future__ import annotations
@@ -15,24 +15,13 @@ from posix_tree_guard import runs_on_windows, windows_unsafe_names
 
 pytest_plugins = ("pytester",)
 
-_INNER_CONFTEST = """
-from collections.abc import Iterator
-
-import pytest
-from posix_tree_guard import require_windows_safe_tmp_path
-
-
-def pytest_configure(config):
-    config.addinivalue_line("markers", "os_posix: stays off Windows")
-
-
-@pytest.hookimpl(wrapper=True)
-def pytest_runtest_call(item: pytest.Item) -> Iterator[None]:
-    yield
-    require_windows_safe_tmp_path(item)
+_INNER_INI = """
+[pytest]
+markers =
+    os_posix: stays off Windows
 """
 
-_INNER_TESTS = """
+_INNER_WRITERS = """
 import pytest
 
 
@@ -48,6 +37,28 @@ def test_writes_a_sysfs_name_marked_posix(tmp_path):
 def test_writes_only_safe_names(tmp_path):
     (tmp_path / "vendor").write_text("0x8086")
 """
+
+_INNER_BUILDER_CALLERS = """
+import pytest
+from posix_tree_guard import require_posix_test
+
+
+def test_asks_for_a_tree():
+    require_posix_test("write_tree")
+
+
+@pytest.mark.os_posix
+def test_asks_for_a_tree_marked_posix():
+    require_posix_test("write_tree")
+"""
+
+
+def _run_under_this_suite_s_conftest(pytester: pytest.Pytester, tests: str) -> pytest.RunResult:
+    """Run ``tests`` in an inner session that loads a copy of this directory's ``conftest.py``."""
+    pytester.makeini(_INNER_INI)
+    pytester.makeconftest(Path(__file__).with_name("conftest.py").read_text(encoding="utf-8"))
+    pytester.makepyfile(test_inner=tests)
+    return pytester.runpytest_inprocess("-p", "no:cacheprovider")
 
 
 @pytest.mark.os_posix
@@ -89,10 +100,16 @@ def test_an_os_posix_test_does_not_run_on_windows(request: pytest.FixtureRequest
 @pytest.mark.os_posix
 def test_the_hook_fails_only_the_windows_capable_writer(pytester: pytest.Pytester) -> None:
     """In a real inner session, only the unmarked test that wrote a colon name fails."""
-    pytester.makeconftest(_INNER_CONFTEST)
-    pytester.makepyfile(test_inner=_INNER_TESTS)
-
-    result = pytester.runpytest_inprocess("-p", "no:cacheprovider")
+    result = _run_under_this_suite_s_conftest(pytester, _INNER_WRITERS)
 
     result.assert_outcomes(passed=2, failed=1)
     result.stdout.fnmatch_lines(["*test_writes_a_sysfs_name wrote 0000:03:00.0 under tmp_path*"])
+
+
+@pytest.mark.os_posix
+def test_a_builder_refuses_only_the_windows_capable_test(pytester: pytest.Pytester) -> None:
+    """The builder's refusal names the unmarked test and itself; the marked test gets its tree."""
+    result = _run_under_this_suite_s_conftest(pytester, _INNER_BUILDER_CALLERS)
+
+    result.assert_outcomes(passed=1, failed=1)
+    result.stdout.fnmatch_lines(["*AssertionError: *test_asks_for_a_tree calls write_tree*"])
