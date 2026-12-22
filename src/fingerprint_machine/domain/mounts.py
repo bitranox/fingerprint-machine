@@ -143,8 +143,8 @@ class Malformed:
     fields: int
 
     def as_json(self) -> JsonObject:
-        """Return the line as an error row."""
-        return {"error": f"line {self.line}: {self.fields} field(s), an entry needs at least {_MIN_FIELDS}"}
+        """Return the line as an error row; its number stands apart, so compare can leave it unscored."""
+        return {"line": self.line, "error": f"{self.fields} field(s), an entry needs at least {_MIN_FIELDS}"}
 
 
 def _entries[E](text: str, build: Callable[[list[str]], E]) -> list[E | Malformed]:

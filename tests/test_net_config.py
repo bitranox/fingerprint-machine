@@ -1,4 +1,4 @@
-"""udev rules that bind a NIC by MAC address or give it a name."""
+"""udev rules and network configuration files that bind a NIC by MAC address or give it a name."""
 
 from __future__ import annotations
 
@@ -553,6 +553,14 @@ def test_ifupdown_records_iface_names_and_hwaddress_including_sourced_files(tmp_
             "keys": {"iface": ["vmbr0"], "iface vmbr0.hwaddress": ["02:00:00:00:00:08"]},
         },
     ]
+
+
+@pytest.mark.os_agnostic
+def test_a_continued_ifupdown_line_is_read_as_one(tmp_path: Path) -> None:
+    text = "# a comment \\\niface \\\n  eth0 inet static\n  hwaddress ether \\\n  02:00:00:00:00:01\n"
+    rows = _config(tmp_path, {"etc/network/interfaces": text})
+    keys = {"iface": ["eth0"], "iface eth0.hwaddress": ["02:00:00:00:00:01"]}
+    assert rows == [{"path": "/etc/network/interfaces", "kind": "ifupdown", "keys": keys}]
 
 
 @pytest.mark.os_agnostic

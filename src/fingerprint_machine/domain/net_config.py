@@ -242,8 +242,9 @@ def parse_ifupdown(text: str) -> JsonObject:
     """
     kept: dict[str, list[JsonValue]] = {}
     current: str | None = None
-    for raw in text.splitlines():
-        words = raw.split("#", 1)[0].split()
+    # interfaces(5): a backslash at the end of a line continues it on the next one.
+    for _, line in _logical_lines(text, comments="#", joiner=""):
+        words = line.split("#", 1)[0].split()
         if not words:
             continue
         if words[0] == "iface" and len(words) > 1:

@@ -109,7 +109,15 @@ def test_no_crypttab_records_none_and_a_comment_only_crypttab_records_an_empty_l
 @pytest.mark.os_agnostic
 def test_a_line_with_one_field_is_recorded_as_an_error(tmp_path: Path) -> None:
     fstab = _disks(tmp_path, {"etc/fstab": "# c\n/dev/sdb1\n"})["fstab"]
-    assert fstab == [{"error": "line 2: 1 field(s), an entry needs at least 2"}]
+    assert fstab == [{"line": 2, "error": "1 field(s), an entry needs at least 2"}]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("name", ["fstab", "crypttab"])
+def test_a_comment_above_a_line_with_one_field_is_no_difference(tmp_path: Path, name: str) -> None:
+    old: JsonObject = {"disks": _disks(tmp_path / "a", {f"etc/{name}": "bad\n"})}
+    new: JsonObject = {"disks": _disks(tmp_path / "b", {f"etc/{name}": "# c\nbad\n"})}
+    assert [path for path in compare_readings(old, new).differences() if name in path] == []
 
 
 @pytest.mark.os_agnostic
@@ -218,7 +226,7 @@ def test_crypttab_options_and_a_short_line_never_carry_a_password(tmp_path: Path
         "etc/crypttab": "cryptdata /dev/sdc1 none luks,password=Zq9xpw\n",
     }
     disks = _disks(tmp_path, files)
-    assert disks["fstab"] == [{"error": "line 1: 1 field(s), an entry needs at least 2"}]
+    assert disks["fstab"] == [{"line": 1, "error": "1 field(s), an entry needs at least 2"}]
     crypttab = disks["crypttab"]
     assert isinstance(crypttab, list)
     assert crypttab[0] == {
