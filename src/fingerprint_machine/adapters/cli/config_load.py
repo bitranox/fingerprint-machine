@@ -177,7 +177,8 @@ def echo_load_traceback(error: Exception, *, show_traceback: bool) -> None:
         show_traceback: Whether ``--traceback`` was given.
     """
     if show_traceback:
-        safe_console.echo("".join(format_exception(error)).rstrip(), err=True)
+        traceback = "".join(format_exception(error)).rstrip()
+        safe_console.echo(safe_console.spell_unseen_lines(traceback), err=True)
 
 
 def report_load_failure(error: Exception, *, show_traceback: bool) -> None:
@@ -190,7 +191,7 @@ def report_load_failure(error: Exception, *, show_traceback: bool) -> None:
     echo_load_traceback(error, show_traceback=show_traceback)
     problems = error.problems if isinstance(error, InvalidLoggingConfigError) else [str(error)]
     for problem in problems:
-        safe_console.echo(f"Error: {problem}", err=True)
+        safe_console.echo(f"Error: {safe_console.spell_unseen_lines(problem)}", err=True)
 
 
 def require_config(ctx: click.Context, cli_ctx: CLIContext) -> Config:

@@ -144,7 +144,10 @@ def _shutdown_logging() -> None:
     try:
         lib_log_rich.runtime.shutdown()
     except Exception as exc:
-        safe_console.echo(f"Warning: logging did not shut down cleanly, some log events may be lost: {exc}", err=True)
+        reason = safe_console.spell_unseen_lines(str(exc))
+        safe_console.echo(
+            f"Warning: logging did not shut down cleanly, some log events may be lost: {reason}", err=True
+        )
 
 
 __all__ = ["main"]

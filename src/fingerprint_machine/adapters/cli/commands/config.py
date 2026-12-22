@@ -116,7 +116,7 @@ def cli_config(ctx: click.Context, output_format: str, section: str | None, prof
                 effective_config, output_format=fmt, section=section, profile=effective_profile
             )
         except ValueError as exc:
-            safe_console.echo(f"\nError: {exc}", err=True)
+            safe_console.echo(f"\nError: {safe_console.spell_unseen_lines(str(exc))}", err=True)
             ctx.exit(ExitCode.INVALID_ARGUMENT)
 
 
@@ -385,7 +385,7 @@ def _execute_deploy(
         _refuse_permission_settings(exc)
     except PermissionError as exc:
         logger.error("Permission denied when deploying configuration", extra={"error": str(exc)})
-        safe_console.echo(f"\nError: Permission denied. {exc}", err=True)
+        safe_console.echo(f"\nError: Permission denied. {safe_console.spell_unseen_lines(str(exc))}", err=True)
         safe_console.echo("Hint: System-wide deployment (--target app/host) may require sudo.", err=True)
         get_current_context().exit(ExitCode.PERMISSION_DENIED)
     except click_exceptions.Exit:
@@ -394,7 +394,8 @@ def _execute_deploy(
         raise
     except Exception as exc:
         logger.error("Failed to deploy configuration", extra={"error": str(exc), "error_type": type(exc).__name__})
-        safe_console.echo(f"\nError: Failed to deploy configuration: {exc}", err=True)
+        reason = safe_console.spell_unseen_lines(str(exc))
+        safe_console.echo(f"\nError: Failed to deploy configuration: {reason}", err=True)
         get_current_context().exit(ExitCode.GENERAL_ERROR)
 
 
@@ -459,7 +460,7 @@ def _refuse_permission_settings(exc: DeployPermissionsError) -> None:
     """
     logger.error("Refused permission settings", extra={"problems": [str(problem) for problem in exc.problems]})
     for problem in exc.problems:
-        safe_console.echo(f"Error: {problem}", err=True)
+        safe_console.echo(f"Error: {safe_console.spell_unseen(str(problem))}", err=True)
     if exc.hint is not None:
         safe_console.echo(_DEPLOY_ANYWAY_HINT, err=True)
     get_current_context().exit(ExitCode.CONFIG_ERROR)
@@ -507,7 +508,7 @@ def _report_deployment_result(
             # ASCII marker on purpose: a non-ASCII glyph here crashes config-deploy with a
             # UnicodeEncodeError on a legacy Windows console codepage (cp1252) even though the
             # files were already written, so exit 1 misreports a deploy that actually succeeded.
-            safe_console.echo(f"  + {path}")
+            safe_console.echo(f"  + {safe_console.spell_unseen(str(path))}")
     elif force:
         safe_console.echo("\nNo files were written: every target file is already identical to the bundled one.")
     else:
@@ -524,7 +525,7 @@ def _report_generated_examples(paths: list[Path]) -> None:
     if paths:
         safe_console.echo(f"\nGenerated {len(paths)} example file(s):")
         for p in paths:
-            safe_console.echo(f"  {p}")
+            safe_console.echo(f"  {safe_console.spell_unseen(str(p))}")
     else:
         safe_console.echo("\nNo files generated (all already exist). Use --force to overwrite.")
 
@@ -574,7 +575,7 @@ def cli_config_generate_examples(ctx: click.Context, destination: str, force: bo
             _report_generated_examples(paths)
         except Exception as exc:
             logger.error("Failed to generate examples", extra={"error": str(exc)})
-            safe_console.echo(f"\nError: {exc}", err=True)
+            safe_console.echo(f"\nError: {safe_console.spell_unseen_lines(str(exc))}", err=True)
             ctx.exit(ExitCode.GENERAL_ERROR)
 
 

@@ -26,6 +26,7 @@ Contents
 * :func:`encode_safe` - degrade text only when the encoding rejects it
 * :func:`echo` - the :func:`click.echo` replacement every module uses
 * :func:`spell_unseen` - spell out the control and invisible characters of text from elsewhere
+* :func:`spell_unseen_lines` - the same for a message whose line breaks are its layout
 * :func:`safe_stream` - the same protection for a writer this module does not
   own, such as the one a :class:`rich.console.Console` writes through
 """
@@ -121,6 +122,20 @@ def spell_unseen(text: str) -> str:
     if text.isascii() and text.isprintable():
         return text
     return "".join(char.encode("unicode_escape").decode("ascii") if _is_unseen(char) else char for char in text)
+
+
+def spell_unseen_lines(text: str) -> str:
+    """Return `text` as :func:`spell_unseen` does, its line breaks kept.
+
+    For an exception's message or a traceback: a library lists several problems one per line, and
+    a file name in one of them can hold anything.
+
+    Examples:
+        >>> print(spell_unseen_lines("a" + chr(7) + chr(10) + "b"))
+        a\\x07
+        b
+    """
+    return "\n".join(spell_unseen(line) for line in text.split("\n"))
 
 
 def _streams_own_replacement(error: UnicodeEncodeError, stream_errors: str) -> str | bytes:
@@ -359,4 +374,5 @@ __all__ = [
     "encode_safe",
     "safe_stream",
     "spell_unseen",
+    "spell_unseen_lines",
 ]

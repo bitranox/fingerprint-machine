@@ -261,7 +261,7 @@ def test_a_failing_logging_shutdown_keeps_the_command_exit_code(
 
     def shutdown_then_fail() -> None:
         real_shutdown()
-        raise RuntimeError("Queue worker failed to stop within the allotted timeout")
+        raise RuntimeError(f"Queue worker failed to stop within the allotted timeout{chr(0x1B)}]0;x")
 
     monkeypatch.setattr(lib_log_rich.runtime, "shutdown", shutdown_then_fail)
 
@@ -270,4 +270,5 @@ def test_a_failing_logging_shutdown_keeps_the_command_exit_code(
     err = capsys.readouterr().err
     assert exit_code == 0, err
     assert "Warning: logging did not shut down cleanly, some log events may be lost: Queue worker failed" in err
+    assert "timeout\\x1b]0;x" in err
     assert "Traceback" not in err
