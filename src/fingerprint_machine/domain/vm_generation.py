@@ -24,8 +24,9 @@ Contents:
 
 from __future__ import annotations
 
-import uuid
 from typing import Final
+
+from .windows_guid import windows_guid
 
 GENERATION_ID_BYTES: Final = 16
 
@@ -51,7 +52,7 @@ def generation_id_text(raw: bytes) -> str:
     if len(raw) != GENERATION_ID_BYTES:
         msg = f"a VM generation id is {GENERATION_ID_BYTES} bytes, got {len(raw)}"
         raise ValueError(msg)
-    return str(uuid.UUID(bytes_le=raw)).upper()
+    return windows_guid(raw)
 
 
 def is_generation_counter(modalias: str) -> bool:

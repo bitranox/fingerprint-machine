@@ -22,12 +22,12 @@ Contents:
 from __future__ import annotations
 
 import struct
-import uuid
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 from .chid import chid_inputs_from_structures, computer_hardware_ids
+from .windows_guid import windows_guid
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -185,7 +185,7 @@ def _smbios_uuid(raw: bytes) -> str | None:
     # "not set", all-FF "not present" (DSP0134 7.2.1).
     if len(raw) != _UUID_BYTES or raw in (b"\0" * _UUID_BYTES, b"\xff" * _UUID_BYTES):
         return None
-    return str(uuid.UUID(bytes_le=raw)).upper()
+    return windows_guid(raw)
 
 
 def _bus_location(s: SmbiosStructure, segment: int, bus: int, devfn: int) -> JsonObject:

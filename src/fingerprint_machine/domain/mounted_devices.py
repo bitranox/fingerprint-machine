@@ -20,8 +20,9 @@ Contents:
 from __future__ import annotations
 
 import struct
-import uuid
 from typing import TYPE_CHECKING, Final
+
+from .windows_guid import windows_guid
 
 if TYPE_CHECKING:
     from .json_types import JsonObject
@@ -48,6 +49,7 @@ def decode_mounted_device(data: bytes) -> JsonObject:
     """Return one ``MountedDevices`` value's data as a reading records it.
 
     Examples:
+        >>> import uuid
         >>> decode_mounted_device(b"DMIO:ID:" + uuid.UUID("0A1B2C3D-0000-4000-8000-000000000001").bytes_le)
         {'kind': 'gpt', 'partition_guid': '0A1B2C3D-0000-4000-8000-000000000001'}
         >>> decode_mounted_device(struct.pack("<IQ", 0x0A1B2C3D, 1048576))
@@ -56,8 +58,7 @@ def decode_mounted_device(data: bytes) -> JsonObject:
         {'kind': 'unknown', 'hex': '0102'}
     """
     if len(data) == _GPT_BYTES and data.startswith(_GPT_MARK):
-        guid = uuid.UUID(bytes_le=data[len(_GPT_MARK) :])
-        return {"kind": "gpt", "partition_guid": str(guid).upper()}
+        return {"kind": "gpt", "partition_guid": windows_guid(data[len(_GPT_MARK) :])}
     if len(data) == _MBR_BYTES:
         signature, offset = struct.unpack("<IQ", data)
         return {"kind": "mbr", "disk_signature": f"0x{signature:08X}", "partition_offset": offset}

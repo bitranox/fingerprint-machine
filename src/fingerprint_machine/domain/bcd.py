@@ -26,8 +26,9 @@ Contents:
 from __future__ import annotations
 
 import struct
-import uuid
 from typing import TYPE_CHECKING, Final
+
+from .windows_guid import windows_guid
 
 if TYPE_CHECKING:
     from .json_types import JsonObject
@@ -52,13 +53,14 @@ def is_device_element(element_id: str) -> bool:
 
 
 def _guid(data: bytes, offset: int) -> str:
-    return str(uuid.UUID(bytes_le=data[offset : offset + 16])).upper()
+    return windows_guid(data[offset : offset + 16])
 
 
 def decode_bcd_device(blob: bytes) -> JsonObject:
     """Return one device element's data: a GPT partition decoded, anything else kept as hex.
 
     Examples:
+        >>> import uuid
         >>> part, disk = uuid.UUID(int=1), uuid.UUID(int=2)
         >>> blob = bytes(16) + struct.pack("<IIII", 6, 0, 72, 0) + part.bytes_le + bytes(8) + disk.bytes_le + bytes(16)
         >>> decode_bcd_device(blob)["disk_guid"]
