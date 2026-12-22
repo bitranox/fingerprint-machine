@@ -1,0 +1,16 @@
+{
+  "name": "fingerprint-machine",
+  "owner": {
+    "name": "bitranox"
+  },
+  "metadata": {
+    "description": "fingerprint-machine as a single Claude Code plugin: a skill to read, compare and watch a machine's hardware and firmware identity."
+  },
+  "plugins": [
+    {
+      "name": "fingerprint-machine",
+      "source": ".",
+      "description": "Use the fingerprint-machine CLI and library: read a machine's identity as JSON, find what a move or a hardware swap changed, watch for drift, bind a licence."
+    }
+  ]
+}

@@ -14,6 +14,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   `load_reading`, `check`, `compare_files`, `ComparisonResult`, `NotAReadingError` and
   `UnsupportedPlatformError` are exported beside it. `docs/library.md` describes it and shows how to
   bind a licence to a machine.
+- A Claude Code skill, installed with `/plugin marketplace add bitranox/fingerprint-machine`: comparing
+  a machine before and after a move, scheduled checks, and a licence bound through the Python API.
 - `platform.vm_generation_id`: the VM Generation ID, the id a hypervisor changes when a VM is
   cloned, restored, rolled back to a snapshot or imported. On Windows `{"present": true, "value":
   "<id>"}`, read from `\\.\VmGenerationCounter` and written as the hypervisor shows it (the

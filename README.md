@@ -75,6 +75,17 @@ sudo "$(command -v fingerprint-machine)" check before.json --diff-only
 It also runs without administrator or root rights. Values it may not read are then recorded as
 errors, and the rest of the reading is unaffected.
 
+## Claude Code skill
+
+The repository is also a Claude Code plugin with one skill, [`fingerprint-machine`](https://github.com/bitranox/fingerprint-machine/blob/main/skills/fingerprint-machine/SKILL.md).
+It teaches Claude to compare a machine before and after a move, to write a scheduled check, and to
+bind a licence through the Python API. Install it from within Claude Code:
+
+```text
+/plugin marketplace add bitranox/fingerprint-machine
+/plugin install fingerprint-machine@fingerprint-machine
+```
+
 ## Documentation
 
 - [Install guide](https://github.com/bitranox/fingerprint-machine/blob/main/INSTALL.md): uv, pip, pipx, from source

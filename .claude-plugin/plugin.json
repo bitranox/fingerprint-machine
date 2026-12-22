@@ -1,0 +1,11 @@
+{
+  "name": "fingerprint-machine",
+  "description": "Read a Windows or Linux machine's hardware and firmware identity as JSON and compare two readings from Claude Code: before and after a migration, against a baseline on a schedule, or from Python for a machine-bound licence. Ships the fingerprint-machine skill.",
+  "version": "0.3.0",
+  "author": {
+    "name": "bitranox"
+  },
+  "homepage": "https://github.com/bitranox/fingerprint-machine",
+  "repository": "https://github.com/bitranox/fingerprint-machine",
+  "license": "MIT"
+}
