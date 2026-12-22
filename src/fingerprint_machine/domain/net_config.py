@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Final
 from .mount_credentials import REDACTED
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
     from .json_types import JsonObject, JsonValue
 
@@ -177,9 +177,6 @@ def parse_udev_rules(text: str) -> list[UdevRule | UdevRuleError]:
     return rules
 
 
-# --- Task 25: networkd, NetworkManager and ifupdown files ------------------------------------
-
-
 @dataclass(frozen=True, slots=True)
 class IniEntry:
     """One ``Key=Value`` line of an INI-style file and the section it sits in."""
@@ -189,31 +186,23 @@ class IniEntry:
     value: str
 
 
-def _ini_lines(text: str, *, continuation: bool) -> list[str]:
-    if not continuation:
-        return text.splitlines()
-    return [line for _, line in _logical_lines(text, comments="#;", joiner=" ")]
-
-
-def parse_ini_entries(text: str, *, continuation: bool) -> list[IniEntry]:
+def parse_ini_entries(lines: Iterable[str]) -> list[IniEntry]:
     """Return every ``Key=Value`` line with its section, repeated keys kept in order.
 
-    One parser for both syntaxes: systemd.syntax(7) (``continuation=True``: a trailing
-    backslash stands for a space and joins the next line) and GLib key files as NetworkManager
-    writes them. Whitespace around ``=`` is trimmed (``Name = eth0`` is written that way too); ``#`` and ``;`` start a
-    comment. :mod:`configparser` is not used because it keeps only the last of repeated keys,
-    while systemd lists accumulate.
+    One parser for systemd's files and for GLib key files as NetworkManager writes them. Only
+    systemd continues a line, so its caller passes joined lines. Whitespace around ``=`` is
+    trimmed (``Name = eth0`` is written that way too); ``#`` and ``;`` start a comment.
+    :mod:`configparser` is not used because it keeps only the last of repeated keys, while
+    systemd lists accumulate.
 
     Examples:
-        >>> entries = parse_ini_entries("[Match]\\nMACAddress = a b\\nMACAddress=c\\n", continuation=True)
+        >>> entries = parse_ini_entries(["[Match]", "MACAddress = a b", "; old", "MACAddress=c"])
         >>> [(e.section, e.key, e.value) for e in entries]
         [('Match', 'MACAddress', 'a b'), ('Match', 'MACAddress', 'c')]
-        >>> parse_ini_entries("[Link]\\nName=x \\\\\\n y\\n", continuation=True)[0].value
-        'x   y'
     """
     entries: list[IniEntry] = []
     section = ""
-    for raw in _ini_lines(text, continuation=continuation):
+    for raw in lines:
         line = raw.strip()
         if not line or line[0] in "#;":
             continue
@@ -226,18 +215,18 @@ def parse_ini_entries(text: str, *, continuation: bool) -> list[IniEntry]:
     return entries
 
 
-def kept_keys(entries: list[IniEntry], allowed: frozenset[str], *, aliases: Mapping[str, str]) -> JsonObject:
+def kept_keys(entries: list[IniEntry], allowed: frozenset[str], *, aliases: Mapping[str, str]) -> dict[str, list[str]]:
     """Return the allowlisted ``Section.Key`` values in file order; every other key is dropped.
 
     ``aliases`` maps a section name to the one it stands for (NetworkManager writes
     ``802-3-ethernet`` and ``ethernet`` for the same section).
     """
-    kept: dict[str, list[JsonValue]] = {}
+    kept: dict[str, list[str]] = {}
     for entry in entries:
         name = f"{aliases.get(entry.section, entry.section)}.{entry.key}"
         if name in allowed:
             kept.setdefault(name, []).append(entry.value)
-    return dict(kept)
+    return kept
 
 
 def parse_ifupdown(text: str) -> JsonObject:
@@ -307,24 +296,34 @@ _NM_ALIASES: Final = MappingProxyType({"802-3-ethernet": "ethernet", "802-11-wir
 _IFUPDOWN_STANZAS: Final = frozenset({"auto", "mapping", "source", "source-directory", "rename", "vlan"})
 
 
-def _split_macs(keys: JsonObject) -> JsonObject:
+def _split_macs(keys: dict[str, list[str]]) -> dict[str, list[str]]:
     # systemd lists MAC addresses separated by whitespace, and a key may repeat.
     return {
-        name: [mac for value in values for mac in str(value).split()]
-        if name.endswith("MACAddress") and isinstance(values, list)
-        else values
+        name: [mac for value in values for mac in value.split()] if name.endswith("MACAddress") else values
         for name, values in keys.items()
     }
 
 
+def _as_json(keys: dict[str, list[str]]) -> JsonObject:
+    return {name: [*values] for name, values in keys.items()}
+
+
 def networkd_keys(text: str) -> JsonObject:
-    """Return the NIC-binding keys of a ``.network``, ``.link`` or ``.netdev`` file."""
-    return _split_macs(kept_keys(parse_ini_entries(text, continuation=True), _NETWORKD_KEYS, aliases={}))
+    r"""Return the NIC-binding keys of a ``.network``, ``.link`` or ``.netdev`` file.
+
+    A trailing backslash stands for a space and joins the next line (systemd.syntax(7)).
+
+    Examples:
+        >>> networkd_keys("[Match]\nMACAddress=02:aa \\\n# old card\n02:bb\n")
+        {'Match.MACAddress': ['02:aa', '02:bb']}
+    """
+    lines = (line for _, line in _logical_lines(text, comments="#;", joiner=" "))
+    return _as_json(_split_macs(kept_keys(parse_ini_entries(lines), _NETWORKD_KEYS, aliases={})))
 
 
 def networkmanager_keys(text: str) -> JsonObject:
     """Return the NIC-binding keys of a NetworkManager keyfile; secrets never pass the allowlist."""
-    return kept_keys(parse_ini_entries(text, continuation=False), _NM_KEYS, aliases=_NM_ALIASES)
+    return _as_json(kept_keys(parse_ini_entries(text.splitlines()), _NM_KEYS, aliases=_NM_ALIASES))
 
 
 def networkmanager_generated(text: str) -> bool:
@@ -339,7 +338,7 @@ def networkmanager_generated(text: str) -> bool:
         >>> networkmanager_generated("[connection]\\nid=netplan-eth0\\n")
         False
     """
-    return IniEntry(".nmmeta", "nm-generated", "true") in parse_ini_entries(text, continuation=False)
+    return IniEntry(".nmmeta", "nm-generated", "true") in parse_ini_entries(text.splitlines())
 
 
 __all__ = [
