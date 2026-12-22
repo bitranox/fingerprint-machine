@@ -106,6 +106,9 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   that looked like a closing tag (`[/b]`) ended the command with an error, with `--json` too.
 - `collect`, `compare` and `check` with `--json` or `--json-bare` no longer lay out the table for
   people first, which took seconds for a large comparison.
+- Windows: `collect` no longer ends with `Abort:` and no reading when pywin32's cache (`dicts.dat`)
+  is damaged, for example empty. Each question that needs WMI then records an error that names the
+  cause, and the rest of the reading goes on.
 
 ## [0.2.3] - 2026-12-13
 
