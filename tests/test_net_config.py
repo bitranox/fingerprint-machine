@@ -340,6 +340,16 @@ def test_an_ethernet_denylist_is_recorded_like_the_blacklist_it_replaces(tmp_pat
 
 
 @pytest.mark.os_agnostic
+@pytest.mark.parametrize("section", ["ethernet", "802-3-ethernet"])
+def test_an_ethernet_profile_records_the_mac_it_gives_the_card(tmp_path: Path, section: str) -> None:
+    text = f"[{section}]\ncloned-mac-address=02:00:00:00:00:0B\n"
+    rows = _config(tmp_path, {"etc/NetworkManager/system-connections/wired.nmconnection": text})
+    assert [r["keys"] for r in rows if isinstance(r, dict)] == [
+        {"ethernet.cloned-mac-address": ["02:00:00:00:00:0B"]}
+    ]
+
+
+@pytest.mark.os_agnostic
 def test_networkmanager_secrets_never_reach_the_reading(tmp_path: Path) -> None:
     files = {
         "etc/NetworkManager/system-connections/wired.nmconnection": _NM_PROFILE,
@@ -356,6 +366,23 @@ def test_a_file_only_root_may_read_is_recorded_with_its_error(tmp_path: Path) ->
     rows = read_config_files(_RootOnly(root, refused))
     assert isinstance(rows, list)
     assert rows[0] == {"path": refused, "kind": "networkmanager", "error": f"NeedsRootError: {refused}: needs root"}
+
+
+@pytest.mark.os_agnostic
+def test_a_netplan_file_only_root_may_read_is_recorded_with_its_error(tmp_path: Path) -> None:
+    refused = "/etc/netplan/50-cloud-init.yaml"
+    rows = read_config_files(_RootOnly(_tree(tmp_path, {refused.lstrip("/"): "network: {}\n"}), refused))
+    assert rows == [{"path": refused, "kind": "netplan", "error": f"NeedsRootError: {refused}: needs root"}]
+
+
+@pytest.mark.os_agnostic
+def test_a_rules_file_only_root_may_read_is_recorded_with_its_error(tmp_path: Path) -> None:
+    refused = "/etc/udev/rules.d/70-a.rules"
+    root = _tree(tmp_path, {refused.lstrip("/"): _PERSISTENT, "etc/udev/rules.d/71-b.rules": _PERSISTENT})
+    rows = read_naming_rules(_RootOnly(root, refused))
+    assert isinstance(rows, list)
+    assert rows[0] == {"file": refused, "error": f"NeedsRootError: {refused}: needs root"}
+    assert [r["file"] for r in rows[1:] if isinstance(r, dict)] == ["/etc/udev/rules.d/71-b.rules"]
 
 
 #: One binding file per place that is listed, so each refused listing has rows beside it to keep.
