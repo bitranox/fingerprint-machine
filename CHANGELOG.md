@@ -46,6 +46,7 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   `bob:...@host`), in an option named like one (`password`, `pwd`, `secret`, `token`, a pkcs11
   `pin-value`), and in a login inside an option's value (`proxy=http://bob:...@host`). A source that
   could be either, such as `host:/export@snap`, is redacted too; sshfs's `user@host:/path` is not.
+  Everything from the first place a password can start is replaced, whatever the password holds.
   None without the file.
 - `network.adapters[].udev` (Linux): the names udev derived for the interface (`ID_NET_*`,
   `ID_PATH`); None without a udev database (a container).

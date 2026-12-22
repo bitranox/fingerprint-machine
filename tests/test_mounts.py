@@ -7,6 +7,8 @@ import time
 from typing import TYPE_CHECKING
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from linux_builder import write_linux_tree
 from linux_system_tree import Guest, system_answers, write_system_tree
 
@@ -281,6 +283,11 @@ _SOURCES_WITH_A_LOGIN = (
     ("curlftpfs#bob@example.test:/Zq9xpw@ftp.example.test", "curlftpfs#bob@example.test:<redacted>@ftp.example.test"),
     ("//bob:Zq9xpw@srv/share", "//bob:<redacted>@srv/share"),
     ("//bob:Zq9x@pw/Kp7wpw@srv/share", "//bob:<redacted>@srv/share"),
+    ("bob:a://b:Zq9xpw@ftp.example.test", "bob:<redacted>@ftp.example.test"),
+    ("//bob:a://b:Zq9xpw@srv/share", "//bob:<redacted>@srv/share"),
+    ("curlftpfs#bob:a://b:Zq9xpw@ftp.example.test", "curlftpfs#bob:<redacted>@ftp.example.test"),
+    ("curlftpfs#ftp://bob:a://b:Zq9xpw@ftp.example.test", "curlftpfs#ftp://bob:<redacted>@ftp.example.test"),
+    ("pub/x?next=ftp://bob:Zq9xpw@ftp.example.test", "pub/x?next=ftp://bob:<redacted>@ftp.example.test"),
     ("https://dav.example.test/pub?access_token=Zq9xpw", "https://dav.example.test/pub?access_token=<redacted>"),
 )
 
@@ -328,6 +335,11 @@ _OPTIONS_WITH_A_PASSWORD = (
     ("token=Zq9xpw,ro", "token=<redacted>,ro"),
     ("username=al%Zq9xpw,,Kp7wpw,uid=0", "username=al%<redacted>,uid=0"),
     ("user=al:Zq9xpw,,Kp7wpw,uid=0", "user=al:<redacted>,uid=0"),
+    ("user=bob:Zq9xpwpass=xyz,ro", "user=bob:<redacted>,ro"),
+    ("user=bob%Zq9xpwsecret=xyz,ro", "user=bob%<redacted>,ro"),
+    ("user=x,,password=Zq9xpw:Kp7wpw,ro", "user=x,,password=<redacted>,ro"),
+    ("proxy=bob:a://b:Zq9xpw@p.example.test,ro", "proxy=bob:<redacted>@p.example.test,ro"),
+    ("ftp://bob:Zq9xpw=x@p.example.test,ro", "ftp://bob:<redacted>@p.example.test,ro"),
     ("noauto,,password=Zq9xpw,uid=0", "noauto,,password=<redacted>,uid=0"),
     ("smbpwd=Zq9xpw,ro", "smbpwd=<redacted>,ro"),
     ("name=admin,secret=Zq9xpw,_netdev", "name=admin,secret=<redacted>,_netdev"),
@@ -352,6 +364,33 @@ def test_a_password_in_an_option_is_redacted_in_both_files(tmp_path: Path, optio
         assert isinstance(row, dict)
         assert row["options"] == kept
     _never_leaks([disks["fstab"], disks["crypttab"]])
+
+
+#: Password text, weighted towards the pieces that could be read as the start of something else.
+_PASSWORD_PIECES = ("a://b:", "://", "//", ":", "@", "%", "=", "pass=", "user=", "#", ";", ",")
+_PASSWORD = st.lists(st.sampled_from(_PASSWORD_PIECES) | st.text(max_size=3)).map("".join)
+_LOGIN_PREFIX = st.sampled_from(["", "//", "curlftpfs#", "ftp://", "curlftpfs#ftp://"])
+_USER_NAME = st.text("abcdefghijklmnopqrstuvwxyz", min_size=1)
+
+
+@pytest.mark.os_agnostic
+@given(prefix=_LOGIN_PREFIX, user=_USER_NAME, password=_PASSWORD)
+def test_no_part_of_a_login_password_is_shown_whatever_it_holds(prefix: str, user: str, password: str) -> None:
+    if password.startswith("//") and not prefix.endswith("//"):
+        password = f"x{password}"  # "bob://..." reads as an address with the scheme "bob", which stays readable
+    kept = f"{prefix}{user}:<redacted>@ftp.example.test"
+    assert redact_spec(f"{prefix}{user}:{password}@ftp.example.test") == kept
+    doubled = password.replace(",", ",,")
+    assert redact_options(f"proxy={prefix}{user}:{doubled}@ftp.example.test,ro") == f"proxy={kept},ro"
+
+
+@pytest.mark.os_agnostic
+@given(separator=st.sampled_from([":", "%"]), user=_USER_NAME, password=_PASSWORD)
+def test_no_part_of_a_password_behind_a_user_name_is_shown_whatever_it_holds(
+    separator: str, user: str, password: str
+) -> None:
+    doubled = password.replace(",", ",,")
+    assert redact_options(f"user={user}{separator}{doubled},ro") == f"user={user}{separator}<redacted>,ro"
 
 
 @pytest.mark.os_agnostic

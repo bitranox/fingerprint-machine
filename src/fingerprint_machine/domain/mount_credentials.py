@@ -54,9 +54,12 @@ _NAME: Final = re.compile(r"(?<![^=,:;?&])([^=,:;?&]+)=")
 _OPTION: Final = re.compile(r"(?:[^,]|,,)*")
 
 #: The user part of a login up to its ``:``, looked for only in front of the last ``@``. The user
-#: name may itself hold ``@`` (an e-mail address as login).
-_URL_USER: Final = re.compile(r"://[^/:]*:")
+#: name may itself hold ``@`` (an e-mail address as login). A scheme counts at the start only: a
+#: ``://`` further on may stand inside the password (``bob:a://b:c@host``).
+_URL_USER: Final = re.compile(r"(?:[A-Za-z0-9_.+-]*#)?[A-Za-z][A-Za-z0-9+.-]*://[^/:]*:")
 _BARE_USER: Final = re.compile(r"(?:[A-Za-z0-9_.+-]*#)?(?://)?[^/:]*:")
+#: An address inside text that is no login itself (``/pub?next=ftp://user:password@host``).
+_INNER_URL_USER: Final = re.compile(r"://[^/:]*:")
 #: Text that is no login although a ``:`` stands in front of an ``@``: a tag, a host in brackets,
 #: and sshfs's ``user@host:/path``.
 _NO_LOGIN: Final = re.compile(
@@ -75,9 +78,11 @@ def _redact_login(text: str) -> str:
     head, at, tail = text.rpartition("@")
     if not at:
         return text
-    user = _URL_USER.search(head)
+    user = _URL_USER.match(head)
     if user is None and not _NO_LOGIN.match(text):
         user = _BARE_USER.match(head)
+    if user is None:
+        user = _INNER_URL_USER.search(head)
     return text if user is None else f"{head[: user.end()]}{REDACTED}@{tail}"
 
 
@@ -88,12 +93,15 @@ def _is_secret(name: str, *, in_pkcs11: bool) -> bool:
 
 
 def _password_start(text: str) -> int | None:
-    """Where the first password behind a name starts: after ``password=``, or after ``user=name:``."""
+    """Where the first password behind a name starts: after ``password=``, or after ``user=name:``.
+
+    The earliest start wins: a name that ends behind it is text inside the password.
+    """
     pkcs11 = text.lower().find(_PKCS11)
     user_password: int | None = None
     users_done = False
     for match in _NAME.finditer(text):
-        if user_password is not None and match.start() > user_password:
+        if user_password is not None and match.end() > user_password:
             return user_password
         name = match.group(1).strip().lower()
         if _is_secret(name, in_pkcs11=0 <= pkcs11 < match.start()):
@@ -119,7 +127,9 @@ def _redact_named(text: str) -> str:
 def _redact_option(option: str) -> str:
     # The login first: it needs the "@" behind the password, which the name's cut removes.
     name, equals, value = option.partition("=")
-    return _redact_named(f"{name}{equals}{_redact_login(value)}" if equals else _redact_login(option))
+    # A ":" in front of the "=" means the "=" may stand inside a login's password.
+    named = equals and ":" not in name
+    return _redact_named(f"{name}{equals}{_redact_login(value)}" if named else _redact_login(option))
 
 
 def redact_options(options: str) -> str:
