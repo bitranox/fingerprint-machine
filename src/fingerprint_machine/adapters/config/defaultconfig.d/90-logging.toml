@@ -46,7 +46,7 @@
 
 # Purpose: Logical service name recorded in each log event
 # Type: string (non-empty)
-# Default: "fingerprint_machine" (from package name)
+# Default: "fingerprint-machine" (the package name)
 # Environment Variable: FINGERPRINT_MACHINE___LIB_LOG_RICH__SERVICE=my-application
 # .env: LIB_LOG_RICH__SERVICE=my-application
 service = "fingerprint-machine"

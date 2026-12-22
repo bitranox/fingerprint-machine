@@ -18,7 +18,7 @@ Thanks for helping improve **fingerprint_machine**. The sections below summarise
 
 ## 3. Coding Standards
 
-- Apply the repository's Clean Architecture / SOLID rules (see `CLAUDE.md` and the system prompts listed there).
+- Apply the repository's Clean Architecture / SOLID rules (see the layers in [docs/systemdesign/module_reference.md](docs/systemdesign/module_reference.md)); the import contracts in `pyproject.toml` enforce them.
 - Prefer small, single-purpose modules and functions; avoid mixing orthogonal concerns.
 - Free functions and modules use `snake_case`; classes are `PascalCase`.
 - Keep runtime dependencies minimal. Use the standard library where practical.
@@ -43,6 +43,6 @@ Before opening a PR, confirm the following:
 ## 6. Security & Configuration
 
 - Never commit secrets. Tokens (Codecov, PyPI) belong in `.env` (ignored by git) or CI secrets.
-- Sanitise any payloads you emit via logging once richer logging features ship.
+- Log through the standard `logging` module: `lib_log_rich` scrubs sensitive keys from every event. For a new kind of secret, add a scrub pattern to the `[lib_log_rich]` configuration instead of redacting at the call site.
 
 Happy hacking!
