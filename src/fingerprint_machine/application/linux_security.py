@@ -35,7 +35,7 @@ from ..domain.machine_errors import MissingPathError
 from ..domain.procfs import parse_apparmor_modes, parse_choice, parse_module_names
 from ..domain.tpm2 import TpmResponseError
 from .efivarfs import efivar_names, firmware_type
-from .guard import guarded
+from .guard import Answer, ask, guarded
 from .linux_files import file_values, item_section, optional_dir, optional_text, text
 
 if TYPE_CHECKING:
@@ -159,10 +159,8 @@ def _is_host_public_key(name: str) -> bool:
 
 
 def _ssh_host_key(src: LinuxSource, name: str) -> JsonValue:
-    row = guarded(lambda: ssh_fingerprint(text(src, f"{_SSH_DIR}/{name}")).as_json())
-    if isinstance(row, dict) and "error" in row:
-        return {"type": None, **row}
-    return row
+    found = ask(lambda: ssh_fingerprint(text(src, f"{_SSH_DIR}/{name}")))
+    return found.value.as_json() if isinstance(found, Answer) else {"type": None, **found.as_json()}
 
 
 def _ssh_host_keys(src: LinuxSources) -> JsonValue:
