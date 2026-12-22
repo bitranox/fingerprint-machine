@@ -14,7 +14,7 @@ from fingerprint_machine.domain.aml_names import scan_aml_names
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from fingerprint_machine.domain.json_types import JsonObject
+    from fingerprint_machine.domain.json_types import JsonObject, JsonValue
 
 _PKG_ONE_BYTE_MAX = 0x3F
 # Deeper than the scan follows nested blocks or nested operands.
@@ -352,3 +352,50 @@ def test_a_while_block_is_skipped_and_counted() -> None:
     loop = b"\xa2" + _pkg(b"\x01" + _device(b"DEVA"))
     result = _scan(loop + _device(b"DEVB"))
     assert (set(_objects(result)), result["skipped_conditional"], result["stops"]) == ({"\\DEVB"}, 1, 0)
+
+
+_CID_PACKAGE = b"\x12" + _pkg(b"\x01" + _PNP0A08)
+_OF_DEV1 = b"\x2eDEV1"
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    ("name", "value", "key", "expected"),
+    [
+        pytest.param(b"_HID", _PNP0A08, "hid", "PNP0A08", id="_HID"),
+        pytest.param(b"_CID", _PNP0A08, "cids", ["PNP0A08"], id="_CID"),
+        pytest.param(b"_CID", _CID_PACKAGE, "cids", ["PNP0A08"], id="_CID Package"),
+        pytest.param(b"_UID", b"\x0a\x07", "uid", 7, id="_UID"),
+        pytest.param(b"_ADR", b"\x0a\x07", "adr", 7, id="_ADR"),
+    ],
+)
+def test_an_id_named_by_a_path_goes_to_the_object_the_path_names(
+    name: bytes, value: bytes, key: str, expected: JsonValue
+) -> None:
+    result = _scan(_device(b"DEV0", _device(b"DEV1") + _name(_OF_DEV1 + name, value)))
+    found = _objects(result)
+    assert found["\\DEV0.DEV1"][key] == expected
+    assert found["\\DEV0"][key] in (None, [])
+    assert result == _scan(_device(b"DEV0", _device(b"DEV1") + _scope(b"DEV1", _name(name, value))))
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(("name", "key"), [(b"_HID", "hid"), (b"_CID", "cid"), (b"_UID", "uid"), (b"_ADR", "adr")])
+def test_an_id_method_named_by_a_path_is_counted(name: bytes, key: str) -> None:
+    result = _scan(_device(b"DEV0", _device(b"DEV1") + _method(_OF_DEV1 + name, 0)))
+    assert result["computed"] == {"hid": 0, "cid": 0, "uid": 0, "adr": 0, key: 1}
+
+
+@pytest.mark.os_agnostic
+def test_a_conditional_id_named_by_a_path_is_counted_when_its_object_always_exists() -> None:
+    result = _scan(_device(b"DEV1") + _if(b"\x01", _name(_OF_DEV1 + b"_CID", _CID_PACKAGE)))
+    assert _objects(result)["\\DEV1"]["cids"] == []
+    assert result["computed"] == {"hid": 0, "cid": 1, "uid": 0, "adr": 0}
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(("name", "key"), _INTEGER_IDS)
+def test_an_id_on_an_object_another_table_declares_is_listed_under_its_path(name: bytes, key: str) -> None:
+    result = _scan(_name(_OF_DEV1 + name, b"\x0a\x07"))
+    found = _objects(result)["\\DEV1"]
+    assert (found["scope_kind"], found[key]) == ("scope", 7)
