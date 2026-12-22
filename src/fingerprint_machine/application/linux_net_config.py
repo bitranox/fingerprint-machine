@@ -4,6 +4,13 @@ Contents:
     * :func:`read_naming_rules` - ``network.naming_rules``, the udev rules that do.
     * :func:`read_config_files` - ``network.config_files``, the networkd, NetworkManager, netplan
       and ifupdown files that do.
+
+Not read, so an empty ``network.config_files`` does not say that nothing binds a NIC:
+
+* the ``ifcfg-*`` files of RHEL (``/etc/sysconfig/network-scripts``) and SUSE
+  (``/etc/sysconfig/network``), which bind by ``HWADDR=`` or ``LLADDR=``;
+* what an ifupdown ``source`` or ``source-directory`` line names outside
+  ``/etc/network/interfaces.d``.
 """
 
 from __future__ import annotations
