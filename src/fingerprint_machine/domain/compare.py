@@ -108,6 +108,9 @@ VOLATILE_PREFIXES = (
     "pci.devices[].config.header.status",
     "network.adapters[].neighbours",
     "network.tables.neighbours",
+    # Where a udev rule stands in its file: a comment added above it moves the number and leaves
+    # the rule as it was. What the rule matches and names stays scored.
+    "network.naming_rules[].line",
     "devices.modules[].refcount",
     "security.ima.runtime_measurements_count",
     # A service's run state, not its configuration: trigger-start services start and stop on an

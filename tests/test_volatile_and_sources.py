@@ -175,19 +175,36 @@ def test_the_comparison_document_carries_the_source_of_each_row() -> None:
     assert (row["status"], row["source"]) == ("diff", "smbios type 1 system uuid")
 
 
-def _network_profile(name: str, last: str) -> JsonObject:
-    profile: JsonObject = {"ProfileName": name, "DateCreated": "aa", "DateLastConnected": last}
+def _network_profile(name: str, *, created: str, last: str) -> JsonObject:
+    profile: JsonObject = {"ProfileName": name, "DateCreated": created, "DateLastConnected": last}
     profiles: list[JsonValue] = [{"guid": "{0A1B2C3D-0000-4000-8000-0000000000C1}", "values": profile}]
     return {"windows": {"network_list": {"profiles": profiles, "signatures": []}}}
 
 
 @pytest.mark.os_agnostic
 def test_a_profile_s_dates_are_volatile_and_its_name_is_scored() -> None:
-    """C3: NetworkList is recorded as Windows stores it; only the two dates change on their own."""
+    """NetworkList is recorded as Windows stores it; only the two dates change on their own."""
     entry = "windows.network_list.profiles[={0A1B2C3D-0000-4000-8000-0000000000C1}].values."
-    a = _network_profile("Network 2", "01")
-    assert _status(entry + "DateLastConnected", a, _network_profile("Network 2", "02")) is FieldStatus.VOLATILE
-    assert _status(entry + "ProfileName", a, _network_profile("Network 3", "01")) is FieldStatus.DIFF
+    a = _network_profile("Network 2", created="aa", last="01")
+    b = _network_profile("Network 3", created="bb", last="02")
+    assert _status(entry + "DateCreated", a, b) is FieldStatus.VOLATILE
+    assert _status(entry + "DateLastConnected", a, b) is FieldStatus.VOLATILE
+    assert _status(entry + "ProfileName", a, b) is FieldStatus.DIFF
+
+
+def _naming_rule(line: int, mac: str) -> JsonObject:
+    rule: JsonObject = {"file": "/etc/udev/rules.d/70-net.rules", "line": line, "macs": [mac], "name": "lan0"}
+    return {"network": {"naming_rules": [rule]}}
+
+
+@pytest.mark.os_agnostic
+def test_a_naming_rule_s_line_number_is_shown_not_scored_and_its_mac_is_scored() -> None:
+    """A comment added above a rule moves its line number and leaves the rule itself unchanged."""
+    entry = "network.naming_rules[=/etc/udev/rules.d/70-net.rules/lan0]."
+    a = _naming_rule(3, "02:00:00:00:00:01")
+    b = _naming_rule(9, "02:00:00:00:00:02")
+    assert _status(entry + "line", a, b) is FieldStatus.VOLATILE
+    assert _status(entry + "macs", a, b) is FieldStatus.DIFF
 
 
 @pytest.mark.os_agnostic
