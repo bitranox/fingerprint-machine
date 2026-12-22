@@ -278,6 +278,8 @@ src-path = "src"
 [tool.importlinter]
 root_package = "fingerprint_machine"
 exclude_type_checking_imports = true
+# Without this only the package's own modules are in the graph and the framework contract is empty.
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Domain is pure (no adapter dependencies)"
@@ -288,6 +290,27 @@ source_modules = [
 forbidden_modules = [
   "fingerprint_machine.adapters",
   "fingerprint_machine.composition",
+]
+
+# cryptography is absent on purpose: the domain decodes certificates and keys with it, in memory.
+[[tool.importlinter.contracts]]
+name = "Domain imports no frameworks"
+type = "forbidden"
+source_modules = [
+  "fingerprint_machine.domain",
+]
+forbidden_modules = [
+  "click",
+  "dotenv",
+  "lib_cli_exit_tools",
+  "lib_layered_config",
+  "lib_log_rich",
+  "lib_registry",
+  "pwshpy",
+  "pydantic",
+  "pydantic_core",
+  "rich",
+  "rich_click",
 ]
 
 [[tool.importlinter.contracts]]
