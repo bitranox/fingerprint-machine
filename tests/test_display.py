@@ -92,6 +92,24 @@ def test_display_human_renders_profile_in_provenance(
     assert "# layer:user profile:production" in output
 
 
+@pytest.mark.os_agnostic
+def test_display_human_spells_out_control_characters_in_paths_and_section_names(
+    capsys: pytest.CaptureFixture[str],
+    source_info_factory: Callable[..., SourceInfo],
+) -> None:
+    """A directory name with an ESC must not reach the terminal through the provenance comment."""
+    section = "s" + chr(0x202E) + "x"
+    path = "/tmp/" + chr(0x1B) + "]0;EVIL" + chr(7) + "/.env"
+    metadata = {f"{section}.key": source_info_factory(f"{section}.key", "dotenv", path)}
+
+    display_config(Config({section: {"key": "value"}}, metadata), output_format=OutputFormat.HUMAN)
+
+    output = capsys.readouterr().out
+    assert "\\x1b]0;EVIL" in output
+    assert "\\u202e" in output
+    assert [c for c in output if c != "\n" and not c.isprintable()] == []
+
+
 # ======================== Falsey value handling ========================
 
 
