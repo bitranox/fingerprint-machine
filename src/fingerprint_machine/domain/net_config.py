@@ -4,7 +4,8 @@ A machine moved to new NICs (another hypervisor, a VMware import, new hardware) 
 only where these bindings still match. The reading records them as written and never decides
 which one wins.
 
-udev rules (udev(7)): one rule per logical line, a trailing backslash joining the next line.
+udev rules (udev(7)): one rule per logical line, a trailing backslash joining the next line, and
+a line starting with ``#`` ignored whether or not it stands inside a joined one.
 A rule is comma-separated ``KEY{attr} op "value"`` tokens (a missing comma is only a style issue
 to ``udevadm verify``, which still applies the rule, so it is accepted here too); ``op`` is a match (``==``, ``!=``) or
 an assignment (``=``, ``+=``, ``-=``, ``:=``), and the value is double-quoted with ``\\"`` and
@@ -117,14 +118,21 @@ class UdevRuleError:
         return {"file": file, "line": self.line, "error": f"rule does not tokenize at column {self.column}"}
 
 
-def _logical_lines(text: str) -> list[tuple[int, str]]:
+def _logical_lines(text: str, *, comments: str, joiner: str) -> list[tuple[int, str]]:
+    """The lines with continued ones joined by ``joiner``, each with the number it starts at.
+
+    A line starting with one of ``comments`` is left out before its end is looked at: a comment
+    ending in a backslash continues nothing, and one inside a continued line does not end it.
+    """
     lines: list[tuple[int, str]] = []
     start, pending = 0, ""
     for number, raw in enumerate(text.splitlines(), start=1):
+        if raw.lstrip().startswith(tuple(comments)):
+            continue
         if not pending:
             start = number
         if raw.endswith("\\"):
-            pending += raw[:-1]
+            pending += raw[:-1] + joiner
             continue
         lines.append((start, pending + raw))
         pending = ""
@@ -160,9 +168,9 @@ def parse_udev_rules(text: str) -> list[UdevRule | UdevRuleError]:
         UdevRuleError(line=1, column=16)
     """
     rules: list[UdevRule | UdevRuleError] = []
-    for number, line in _logical_lines(text):
+    for number, line in _logical_lines(text, comments="#", joiner=""):
         stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
+        if not stripped:
             continue
         tokens = _tokens(stripped)
         rules.append(UdevRuleError(number, tokens) if isinstance(tokens, int) else UdevRule(number, tokens))
@@ -184,15 +192,15 @@ class IniEntry:
 def _ini_lines(text: str, *, continuation: bool) -> list[str]:
     if not continuation:
         return text.splitlines()
-    return [line for _, line in _logical_lines(text)]
+    return [line for _, line in _logical_lines(text, comments="#;", joiner=" ")]
 
 
 def parse_ini_entries(text: str, *, continuation: bool) -> list[IniEntry]:
     """Return every ``Key=Value`` line with its section, repeated keys kept in order.
 
     One parser for both syntaxes: systemd.syntax(7) (``continuation=True``: a trailing
-    backslash joins the next line) and GLib key files as NetworkManager writes them. Whitespace
-    around ``=`` is trimmed (``Name = eth0`` is written that way too); ``#`` and ``;`` start a
+    backslash stands for a space and joins the next line) and GLib key files as NetworkManager
+    writes them. Whitespace around ``=`` is trimmed (``Name = eth0`` is written that way too); ``#`` and ``;`` start a
     comment. :mod:`configparser` is not used because it keeps only the last of repeated keys,
     while systemd lists accumulate.
 
@@ -201,7 +209,7 @@ def parse_ini_entries(text: str, *, continuation: bool) -> list[IniEntry]:
         >>> [(e.section, e.key, e.value) for e in entries]
         [('Match', 'MACAddress', 'a b'), ('Match', 'MACAddress', 'c')]
         >>> parse_ini_entries("[Link]\\nName=x \\\\\\n y\\n", continuation=True)[0].value
-        'x  y'
+        'x   y'
     """
     entries: list[IniEntry] = []
     section = ""

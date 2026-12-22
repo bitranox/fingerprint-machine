@@ -69,6 +69,25 @@ def test_a_continued_rule_is_read_as_one(tmp_path: Path) -> None:
 
 
 @pytest.mark.os_agnostic
+def test_a_comment_ending_in_a_backslash_does_not_take_the_next_rule_with_it(tmp_path: Path) -> None:
+    # udev ignores a comment line whatever it ends in, so the rule after it is applied.
+    text = '# old rule \\\nSUBSYSTEM=="net", ATTR{address}=="02:00:00:00:00:02", NAME="lan0"\n'
+    rows = _rules(tmp_path, {"etc/udev/rules.d/10-lan.rules": text})
+    assert [(r["line"], r["macs"], r["name"]) for r in rows if isinstance(r, dict)] == [
+        (2, ["02:00:00:00:00:02"], "lan0")
+    ]
+
+
+@pytest.mark.os_agnostic
+def test_a_comment_inside_a_continued_rule_is_skipped(tmp_path: Path) -> None:
+    text = 'SUBSYSTEM=="net", \\\n  # the old card\n  ATTR{address}=="02:00:00:00:00:02", NAME="lan0"\n'
+    rows = _rules(tmp_path, {"etc/udev/rules.d/10-lan.rules": text})
+    assert [(r["line"], r["matches"], r["name"]) for r in rows if isinstance(r, dict)] == [
+        (1, ["SUBSYSTEM==net", "ATTR{address}==02:00:00:00:00:02"], "lan0")
+    ]
+
+
+@pytest.mark.os_agnostic
 def test_rules_that_bind_no_name_or_mac_are_left_out(tmp_path: Path) -> None:
     files = {
         "etc/udev/rules.d/50-run.rules": 'ACTION=="add", SUBSYSTEM=="net", RUN+="/usr/bin/true"\n',
@@ -235,6 +254,27 @@ def test_repeated_keys_accumulate(tmp_path: Path) -> None:
 
 
 @pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    "lines",
+    [
+        # systemd.syntax(7): the backslash becomes a space, so the two addresses stay two.
+        ["MACAddress=02:00:00:00:00:01\\", "02:00:00:00:00:02"],
+        # and a comment block inside a continued line is ignored.
+        ["MACAddress=02:00:00:00:00:01\\", "# the old card", " ; and why\\", "02:00:00:00:00:02"],
+        # A comment of its own takes no line with it, whatever it ends in.
+        ["# was: 02:00:00:00:00:09 \\", "MACAddress=02:00:00:00:00:01 02:00:00:00:00:02"],
+        ["; was: 02:00:00:00:00:09 \\", "MACAddress=02:00:00:00:00:01 02:00:00:00:00:02"],
+    ],
+)
+def test_a_networkd_value_is_joined_as_systemd_joins_it(tmp_path: Path, lines: list[str]) -> None:
+    text = "\n".join(["[Match]", *lines, "[Link]", "Name=lan0", ""])
+    rows = _config(tmp_path, {"etc/systemd/network/10-lan.link": text})
+    assert [r["keys"] for r in rows if isinstance(r, dict)] == [
+        {"Match.MACAddress": ["02:00:00:00:00:01", "02:00:00:00:00:02"], "Link.Name": ["lan0"]}
+    ]
+
+
+@pytest.mark.os_agnostic
 def test_a_networkmanager_profile_records_its_mac_and_interface(tmp_path: Path) -> None:
     rows = _config(tmp_path, {"etc/NetworkManager/system-connections/wired.nmconnection": _NM_PROFILE})
     assert rows == [
@@ -344,9 +384,7 @@ def test_an_ethernet_denylist_is_recorded_like_the_blacklist_it_replaces(tmp_pat
 def test_an_ethernet_profile_records_the_mac_it_gives_the_card(tmp_path: Path, section: str) -> None:
     text = f"[{section}]\ncloned-mac-address=02:00:00:00:00:0B\n"
     rows = _config(tmp_path, {"etc/NetworkManager/system-connections/wired.nmconnection": text})
-    assert [r["keys"] for r in rows if isinstance(r, dict)] == [
-        {"ethernet.cloned-mac-address": ["02:00:00:00:00:0B"]}
-    ]
+    assert [r["keys"] for r in rows if isinstance(r, dict)] == [{"ethernet.cloned-mac-address": ["02:00:00:00:00:0B"]}]
 
 
 @pytest.mark.os_agnostic
