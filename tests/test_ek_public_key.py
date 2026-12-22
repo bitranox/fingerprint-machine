@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 from click.testing import CliRunner
 from cryptography.hazmat.primitives import serialization
+from json_shapes import json_object
 from linux_builder import write_linux_tree
 from linux_system_tree import EK_INDEX, Guest, system_answers, write_system_tree
 from machine_builder import (
@@ -34,11 +35,6 @@ if TYPE_CHECKING:
 _ENDORSEMENT = r"HKLM\SYSTEM\CurrentControlSet\Services\TPM\WMI\Endorsement"
 
 
-def _obj(value: JsonValue) -> JsonObject:
-    assert isinstance(value, dict)
-    return value
-
-
 def _expected_sha256() -> str:
     """Computed here from the planted key, not by the code under test."""
     der = ek_rsa_public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.PKCS1)
@@ -48,24 +44,24 @@ def _expected_sha256() -> str:
 def _windows_reading(endorsement: JsonValue | None) -> JsonObject:
     document = machine_document()
     if endorsement is not None:
-        _obj(document["registry"])[_ENDORSEMENT] = endorsement
+        json_object(document["registry"])[_ENDORSEMENT] = endorsement
     recorded = FixtureSources(document)
     sources = WindowsSources(platform=recorded, registry=recorded, cpuid=recorded)
     result = CliRunner().invoke(
         cli, ["collect", "--json", "--section", "security"], obj=lambda: build_testing(sources=sources)
     )
     assert result.exit_code == 0, result.stdout
-    return _obj(json.loads(result.stdout))
+    return json_object(json.loads(result.stdout))
 
 
 def _windows_row(endorsement: JsonValue | None) -> JsonValue:
-    return _obj(_obj(_windows_reading(endorsement)["data"])["security"])["ek_public_key"]
+    return json_object(json_object(_windows_reading(endorsement)["data"])["security"])["ek_public_key"]
 
 
 def _linux_row(tmp_path: Path, guest: Guest, tpm_nv: dict[str, JsonValue]) -> JsonValue:
     root = write_system_tree(write_linux_tree(tmp_path), guest)
     source = FixtureLinuxSource(root, {**system_answers(guest), "tpm_nv": tpm_nv})
-    return _obj(read_linux_security(LinuxSources(system=source, cpuid=source)))["ek_public_key"]
+    return json_object(read_linux_security(LinuxSources(system=source, cpuid=source)))["ek_public_key"]
 
 
 def _endorsement(**extra: JsonValue) -> JsonValue:
@@ -86,9 +82,9 @@ def test_windows_ek_hash_is_sha256_of_the_pkcs1_public_key() -> None:
 
 @pytest.mark.os_agnostic
 def test_linux_ek_hash_from_the_certificate_equals_the_windows_one(tmp_path: Path) -> None:
-    linux = _obj(_linux_row(tmp_path, Guest.VMWARE, {EK_INDEX: ek_rsa_certificate_der().hex()}))
+    linux = json_object(_linux_row(tmp_path, Guest.VMWARE, {EK_INDEX: ek_rsa_certificate_der().hex()}))
     assert linux["from"] == "ek certificate 0x01c00002"
-    assert linux["sha256"] == _obj(_windows_row(_endorsement()))["sha256"] == _expected_sha256()
+    assert linux["sha256"] == json_object(_windows_row(_endorsement()))["sha256"] == _expected_sha256()
 
 
 @pytest.mark.os_agnostic
@@ -144,16 +140,16 @@ def test_an_ek_key_the_library_does_not_know_costs_only_its_own_row(tmp_path: Pa
     sources = LinuxSources(system=source, cpuid=source)
     result = CliRunner().invoke(cli, ["collect", "--json"], obj=lambda: build_testing(sources=sources))
     assert result.exit_code == 0, repr(result.exception)
-    data = _obj(_obj(json.loads(result.stdout))["data"])
-    security = _obj(data["security"])
-    row = _obj(security["ek_public_key"])
+    data = json_object(json_object(json.loads(result.stdout))["data"])
+    security = json_object(data["security"])
+    row = json_object(security["ek_public_key"])
     assert "1.2.840.113549.1.1.7" in str(row["error"])
     # The certificate is recorded in its own row, and the rest of the section and the reading stays.
     certificates = security["ek_certificates"]
     assert isinstance(certificates, list)
-    assert "sha256" in _obj(certificates[0])
+    assert "sha256" in json_object(certificates[0])
     assert "error" not in security
-    assert "error" not in _obj(data["disks"])
+    assert "error" not in json_object(data["disks"])
 
 
 @pytest.mark.os_agnostic

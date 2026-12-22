@@ -6,6 +6,7 @@ import struct
 from typing import TYPE_CHECKING
 
 import pytest
+from json_shapes import json_list, json_object
 from linux_builder import linux_answers, write_linux_tree
 
 from fingerprint_machine.adapters.fixture import FixtureLinuxSource, FixtureSources
@@ -33,16 +34,6 @@ def _table(signature: bytes, table_id: bytes, body: bytes = b"") -> bytes:
 def _device(name: bytes, hid: int) -> bytes:
     body = name + b"\x08_HID\x0c" + hid.to_bytes(4, "little")
     return b"\x5b\x82" + bytes([len(body) + 1]) + body
-
-
-def _obj(value: JsonValue) -> JsonObject:
-    assert isinstance(value, dict), value
-    return value
-
-
-def _list(value: JsonValue) -> list[JsonValue]:
-    assert isinstance(value, list), value
-    return value
 
 
 _DSDT = _table(b"DSDT", b"MAIN    ", _device(b"PWRB", 0x0C0CD041) + _device(b"SLPB", 0x0E0CD041))
@@ -73,7 +64,7 @@ def _linux_acpi(tmp_path: Path, files: dict[str, bytes]) -> JsonObject:
     for name, data in files.items():
         (tables / name).write_bytes(data)
     source = FixtureLinuxSource(root, linux_answers())
-    return _obj(read_linux_acpi(LinuxSources(system=source, cpuid=source)))
+    return json_object(read_linux_acpi(LinuxSources(system=source, cpuid=source)))
 
 
 @pytest.mark.os_posix
@@ -86,21 +77,21 @@ def test_linux_scans_the_dsdt_and_every_ssdt_and_reads_waet(tmp_path: Path) -> N
         "FACP": _table(b"FACP", b"X"),
     }
     acpi = _linux_acpi(tmp_path, files)
-    names = [_obj(n) for n in _list(acpi["names"])]
+    names = [json_object(n) for n in json_list(acpi["names"])]
     assert [(n["file"], n["signature"], n["oem_table_id"]) for n in names] == [
         ("DSDT", "DSDT", "MAIN"),
         ("SSDT1", "SSDT", "CpuSsdt"),
         ("dynamic/SSDT12", "SSDT", "UsbSsdt"),
     ]
-    assert [_obj(o)["path"] for o in _list(names[0]["objects"])] == ["\\PWRB", "\\SLPB"]
-    assert _obj(_list(names[2]["objects"])[0])["hid"] == "PNP0A03"
+    assert [json_object(o)["path"] for o in json_list(names[0]["objects"])] == ["\\PWRB", "\\SLPB"]
+    assert json_object(json_list(names[2]["objects"])[0])["hid"] == "PNP0A03"
     assert acpi["waet"] == {"present": True, "flags": 2, "rtc_good": False, "pm_timer_good": True}
 
 
 @pytest.mark.os_posix
 def test_linux_records_an_unreadable_table_in_its_place_and_an_absent_waet(tmp_path: Path) -> None:
     acpi = _linux_acpi(tmp_path, {"SSDT1": b"short"})
-    assert _list(acpi["names"]) == [
+    assert json_list(acpi["names"]) == [
         {"file": "SSDT1", "error": "ACPI table is 5 bytes, shorter than its 36-byte header"}
     ]
     assert acpi["waet"] == {"present": False}
@@ -137,7 +128,7 @@ def test_windows_lists_every_ssdt_the_registry_holds() -> None:
         "firmware": _FIRMWARE,
         "registry": _registry({"DSDT": _DSDT, "SSDT": _SSDT_CPU, "SSD1": _SSDT_USB}),
     }
-    tables = [_obj(t) for t in _list(_windows_item(document, "tables"))]
+    tables = [json_object(t) for t in json_list(_windows_item(document, "tables"))]
     assert [(t["signature"], t["oem_table_id"]) for t in tables] == [
         ("FACP", "X"),
         ("WAET", "BXPC"),
@@ -145,7 +136,7 @@ def test_windows_lists_every_ssdt_the_registry_holds() -> None:
         ("SSDT", "UsbSsdt"),
         ("SSDT", "CpuSsdt"),
     ]
-    names = [_obj(n) for n in _list(_windows_item(document, "names"))]
+    names = [json_object(n) for n in json_list(_windows_item(document, "names"))]
     assert [n["oem_table_id"] for n in names] == ["MAIN", "UsbSsdt", "CpuSsdt"]
     assert _windows_item(document, "waet") == {"present": True, "flags": 2, "rtc_good": False, "pm_timer_good": True}
 
@@ -153,10 +144,10 @@ def test_windows_lists_every_ssdt_the_registry_holds() -> None:
 @pytest.mark.os_agnostic
 def test_windows_without_the_registry_copies_keeps_the_firmware_tables_and_records_the_refusal() -> None:
     document: JsonObject = {"firmware": _FIRMWARE, "registry": {}}
-    tables = [_obj(t) for t in _list(_windows_item(document, "tables"))]
+    tables = [json_object(t) for t in json_list(_windows_item(document, "tables"))]
     assert [t.get("signature") for t in tables[:-1]] == ["FACP", "WAET", "DSDT", "SSDT"]
     assert set(tables[-1]) == {"error"}
-    names = [_obj(n) for n in _list(_windows_item(document, "names"))]
+    names = [json_object(n) for n in json_list(_windows_item(document, "names"))]
     assert [n.get("oem_table_id") for n in names[:-1]] == ["MAIN", "CpuSsdt"]
     assert set(names[-1]) == {"error"}
 
@@ -168,7 +159,7 @@ def test_windows_without_the_registry_copies_keeps_the_firmware_tables_and_recor
 )
 def test_windows_keeps_a_firmware_block_the_registry_does_not_hold(held: dict[str, bytes], expected: list[str]) -> None:
     document: JsonObject = {"firmware": _FIRMWARE, "registry": _registry(held)}
-    names = [_obj(n) for n in _list(_windows_item(document, "names"))]
+    names = [json_object(n) for n in json_list(_windows_item(document, "names"))]
     assert [n["oem_table_id"] for n in names] == expected
 
 

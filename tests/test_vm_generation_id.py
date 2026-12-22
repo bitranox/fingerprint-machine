@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from click.testing import CliRunner
+from json_shapes import json_object
 from linux_builder import write_linux_tree
 from linux_system_tree import Guest, system_answers, write_system_tree
 from machine_builder import machine_document
@@ -37,11 +38,6 @@ _RAW = "d10058736802f5468d35cb557c6a3623"
 _TEXT = "735800D1-0268-46F5-8D35-CB557C6A3623"
 
 
-def _obj(value: JsonValue) -> JsonObject:
-    assert isinstance(value, dict), value
-    return value
-
-
 def _windows_reading(block: JsonValue | None, *, record: bool = True) -> JsonObject:
     document = machine_document()
     if record:
@@ -52,11 +48,11 @@ def _windows_reading(block: JsonValue | None, *, record: bool = True) -> JsonObj
         cli, ["collect", "--json", "--section", "platform"], obj=lambda: build_testing(sources=sources)
     )
     assert result.exit_code == 0, result.stdout
-    return _obj(_obj(json.loads(result.stdout))["data"])
+    return json_object(json_object(json.loads(result.stdout))["data"])
 
 
 def _windows_row(block: JsonValue | None, *, record: bool = True) -> JsonValue:
-    return _obj(_windows_reading(block, record=record)["platform"])["vm_generation_id"]
+    return json_object(_windows_reading(block, record=record)["platform"])["vm_generation_id"]
 
 
 @pytest.mark.os_agnostic
@@ -71,19 +67,19 @@ def test_windows_without_a_counter_device_records_it_absent() -> None:
 
 @pytest.mark.os_agnostic
 def test_windows_records_a_refused_read_as_an_error_not_as_absent() -> None:
-    row = _obj(_windows_row({"error": "DeviceIoControl failed, Windows error 5"}))
+    row = json_object(_windows_row({"error": "DeviceIoControl failed, Windows error 5"}))
     assert row == {"error": "SourceError: DeviceIoControl failed, Windows error 5"}
 
 
 @pytest.mark.os_agnostic
 def test_a_recording_without_the_block_did_not_ask() -> None:
-    row = _obj(_windows_row(None, record=False))
+    row = json_object(_windows_row(None, record=False))
     assert row == {"error": "SourceError: vm_generation_id: not recorded"}
 
 
 @pytest.mark.os_agnostic
 def test_a_reading_with_the_new_row_carries_schema_version_5() -> None:
-    meta = _obj(_windows_reading({"hex": _RAW})["meta"])
+    meta = json_object(_windows_reading({"hex": _RAW})["meta"])
     assert meta["schema_version"] == 5
 
 
@@ -149,7 +145,7 @@ def _linux_row(tmp_path: Path, devices: dict[str, str | None]) -> JsonValue:
     root = write_system_tree(write_linux_tree(tmp_path), Guest.KVM)
     _plant_acpi(root, devices)
     source = FixtureLinuxSource(root, system_answers(Guest.KVM))
-    return _obj(read_linux_platform(LinuxSources(system=source, cpuid=source)))["vm_generation_id"]
+    return json_object(read_linux_platform(LinuxSources(system=source, cpuid=source)))["vm_generation_id"]
 
 
 # Modaliases as the two VMMs present them (measured: QEMU guest, OpenVMM guest 65001).
