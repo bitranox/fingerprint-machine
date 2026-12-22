@@ -21,7 +21,7 @@ import pytest
 import rich_click.rich_click
 from click.testing import CliRunner
 from lib_layered_config import Config
-from posix_tree_guard import set_running_test
+from posix_tree_guard import require_windows_safe_tmp_path, set_running_test
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
@@ -46,6 +46,19 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
     for name, runs_on in _PLATFORM_MARKERS.items():
         if item.get_closest_marker(name) is not None and not runs_on(sys.platform):
             pytest.skip(f"marked {name}; this is {sys.platform}")
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item: pytest.Item) -> Iterator[None]:
+    """After a passing test body, fail it if it left a name Windows refuses in its ``tmp_path``.
+
+    The check runs here, in the call phase, rather than in a fixture teardown: ``tmp_path`` may
+    already be removed by then, and a call-phase failure is reported as the test's own failure.
+    It catches every writer, so a new helper that forgets ``require_posix_test`` still goes red on
+    the Linux gate instead of only on the Windows CI cell.
+    """
+    yield
+    require_windows_safe_tmp_path(item)
 
 
 def _load_dotenv() -> None:
