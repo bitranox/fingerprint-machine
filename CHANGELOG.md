@@ -15,27 +15,31 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   read is recorded as an error, never as absent. `{"present": false}` on a machine without the
   device. On Linux the kernel offers no file holding the id, so the row only names the generation
   counter devices (`{"present": ..., "devices": [...]}`, e.g. `QEMUVGID:00` under QEMU,
-  `MSFT1002:00` under OpenVMM).
-- `disks.mounted_devices` (Windows): the mount manager's record in `HKLM\SYSTEM\MountedDevices`,
-  one entry per drive letter and volume: the partition GUID on a GPT disk, the disk signature and
-  partition offset on an MBR disk, the device path of a removable volume. Any other shape is kept
-  as hex. A moved VM whose disks were rebuilt keeps the old identities here.
+  `MSFT1002:00` under OpenVMM). An ACPI device whose ids cannot be read is listed under `unread`
+  with its error, and `present` is null when no counter was found beside it.
+- `disks.mounted_devices` (Windows): the mount manager's record in `HKLM\SYSTEM\MountedDevices`, one
+  entry per drive letter and volume: the partition GUID on a GPT disk, the disk signature and
+  partition offset on an MBR disk, the device path of a removable volume. Any other shape is kept as
+  hex, and a value that is not binary as Windows stored it. A moved VM whose disks were rebuilt
+  keeps the old identities here.
 - `windows.boot_configuration` (Windows): each object of the system BCD store with its type,
-  description and device elements; a partition device on a GPT disk is decoded to the partition
-  and disk GUID Windows boots from, other device shapes are kept as hex. Reading the store needs an
-  elevated token: an unelevated reading records the refusal, never an empty store.
+  description and device elements; a plain partition device on a GPT disk is decoded to the
+  partition and disk GUID Windows boots from, and one that carries options or flags, like every
+  other shape, is kept as hex. Reading the store needs an elevated token: an unelevated reading
+  records the refusal, never an empty store. A single object or element that cannot be read is an
+  error in its own place.
 - `windows.network_list` (Windows): the network location profiles (name, category) and the
   signatures that select them. Only an elevated reading can list the profiles; an unelevated one
-  records the refusal. `DateCreated` and `DateLastConnected` change by themselves and are not
-  scored.
+  records the refusal, and a single profile or signature that cannot be read is an error in its own
+  place. `DateCreated` and `DateLastConnected` change by themselves and are not scored.
 - `platform.hyperv_kvp` (Windows): the parameters a Hyper-V host writes into its guest
   (`HostName`, `VirtualMachineName`, ...); None on any other hypervisor.
 - `security.ek_public_key` (both): the SHA-256 of the TPM endorsement key's RSA public key, upper
   case, the value Windows shows as `PublicKeyHash`, so a Windows and a Linux reading of one TPM
   agree. Windows reads the copy it keeps in the registry; Linux takes the key from the RSA EK
   certificate stored in the TPM; a key of a kind that cannot be read there is an error on this row
-  alone. `{"present": false}` without a TPM or without that copy. The
-  endorsement authorization beside it in the registry is never recorded.
+  alone. `{"present": false}` without a TPM or without that copy; a copy that is not binary is an
+  error. The endorsement authorization beside it in the registry is never recorded.
 - `platform.hostid` (Linux): `/etc/hostid` as `hostid` prints it; None without the file.
 - `security.ssh_host_keys` (Linux): the key type and SHA-256 fingerprint of each ssh host public
   key, as `ssh-keygen -lf` prints them. Never the key's comment and never a private key; `[]`
@@ -52,6 +56,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   `ID_PATH`); None without a udev database (a container).
 - `network.naming_rules` (Linux): each rule in `/etc/udev/rules.d` and `/run/udev/rules.d` that
   matches a MAC address or sets `NAME`: its file, line, match conditions, MAC addresses and name.
+  `compare` shows the line number without scoring it, so a comment added above a rule is no
+  difference.
   A match on `PROGRAM`, `IMPORT{program}` or another command records the key only, and
   assignments such as `RUN` are never recorded. A directory that may not be listed is one entry
   with its error.
@@ -63,20 +69,24 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   veth) is left out, because it gets a new UUID each time; each netplan YAML file by the SHA-256 of
   the whole file, as `sha256sum` prints it (the hash covers any password the file holds); ifupdown's
   `interfaces` files with their iface names and `hwaddress`. A directory that may not be listed is
-  one entry with its error.
+  one entry with its error. The `ifcfg-*` files of RHEL and SUSE, and what an ifupdown `source` or
+  `source-directory` line names outside `/etc/network/interfaces.d`, are not read.
 - `smbios.caches`, `smbios.port_connectors`, `smbios.system_boot` and `smbios.tpm_devices`: SMBIOS
   types 7, 8, 32 and 43 decoded field by field. `smbios.cpu` entries carry `l1_cache_handle`,
   `l2_cache_handle` and `l3_cache_handle`, the handles of their `smbios.caches` entries; null
   where the firmware names no cache.
 - `acpi.names` (both): what the DSDT and each SSDT declare. One entry per table with its
-  `signature` and `oem_table_id`, holding every device, processor, power resource and thermal zone
-  with its path, `_HID`, `_CID`, `_UID` and `_ADR`. The tables are read, never run: an id the
-  firmware computes is counted under `computed` and not guessed, a declaration inside an `If` or
-  `Else` is listed under `conditional_objects` because it may not exist on this machine, and
-  `stops` and `skipped_conditional` count the parts the scan could not read. `compare` shows the
-  conditional ones without scoring them. Linux needs root.
+  `signature` and `oem_table_id`, holding every device, processor, power resource and thermal zone,
+  and any other scope that holds an id, with its path, `_HID`, `_CID`, `_UID` and `_ADR`. The
+  tables are read, never run: an id the firmware computes, or sets under a condition on an object
+  that exists without it, is counted under `computed` and not guessed. A declaration inside an `If`
+  or `Else` is listed under `conditional_objects` because it may not exist on this machine, and
+  `stops` and `skipped_conditional` count the parts the scan could not read. A path longer than 64
+  segments ends the scan of its scope and counts as a stop. `compare` shows the conditional ones
+  without scoring them. Linux needs root.
 - `acpi.waet` (both): the flags a hypervisor sets to tell Windows that its emulated RTC and ACPI PM
-  timer need no workaround; `{"present": false}` without the table.
+  timer need no workaround; `{"present": false}` without the table, an error when Windows refuses to
+  hand it over.
 
 ### Changed
 
@@ -99,6 +109,9 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 - Windows `acpi.tables` lists the DSDT and every SSDT. It listed no DSDT and only the first SSDT,
   because that is all Windows' firmware table functions return; the others are read from the copies
   Windows keeps in `HKLM\HARDWARE\ACPI`.
+- Windows `acpi.tables` keeps every table it could read when one is refused: the refused one is
+  listed with its signature and the error, and the registry copy answers for a refused DSDT or SSDT.
+  Until now one refused table turned the whole list into an error.
 - `compare` and `check` match the SSDTs in `acpi.tables` by signature and OEM table id, so the SSDTs
   of two readings, which all share one signature, are compared with their own counterparts. Every
   other table is still matched by its signature alone, so another OEM table id in it is one changed
@@ -114,12 +127,17 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 - Text for people no longer passes control characters from a reading, a label or a file name to the
   terminal, where they could set the window title or clear the screen. They are spelled out
   (`\x1b`), and so are characters that reorder or hide text, such as `\u202e` and the zero-width
-  ones, in tables and in error messages. `--json` output carries every value unchanged.
+  ones, in tables and in error messages. `config`, `config-deploy` and `config-generate-examples`
+  do the same for paths, section names and library messages, and so do the message for a
+  configuration that does not load and the warning about an unclean logging shutdown. `--json`
+  output carries every value unchanged.
 - `collect`, `compare` and `check` with `--json` or `--json-bare` no longer lay out the table for
   people first, which took seconds for a large comparison.
 - Windows: `collect` no longer ends with `Abort:` and no reading when pywin32's cache (`dicts.dat`)
   is damaged, for example empty. Each question that needs WMI then records an error that names the
   cause, and the rest of the reading goes on.
+- Linux: a named pipe, a socket or a character device among the files read no longer stops the
+  reading: it is recorded as an error in its own place. `/dev/null` still reads as an empty file.
 
 ## [0.2.3] - 2026-12-13
 

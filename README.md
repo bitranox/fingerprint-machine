@@ -210,7 +210,7 @@ The full sections follow the summary. `--section` reads any of them alone:
 | Section | What it holds |
 |---|---|
 | `smbios` | The raw SMBIOS table with every structure; BIOS, system, board, chassis, CPU, slots, memory, caches, port connectors, OEM strings, onboard devices, boot status and TPM device decoded field by field; the computer hardware ids (`chids`). Linux adds the entry point and every `/sys/class/dmi/id` value |
-| `acpi` | ACPI table headers (OEM ids), the devices the DSDT and SSDTs declare with their fixed ids, the WAET timer flags, and whether an MSDM table holds a product key |
+| `acpi` | ACPI table headers (OEM ids), the devices the DSDT and SSDTs declare with their fixed ids, the WAET timer flags, and whether an MSDM table holds a product key; a table that cannot be read is listed with its error |
 | `uefi` | UEFI variables: `SecureBoot`, `SetupMode`, `PK`, `KEK`, `db`, `dbx`, `BootOrder` and the boot entries it names, decoded; on Linux every variable by name and hash. Windows needs an elevated reading |
 | `platform` | Windows: BIOS, computer system (domain or workgroup included), product, baseboard and enclosure from WMI, the BIOS and system values in the registry, the VM Generation ID (elevated), and the parameters a Hyper-V host gives its guest. Linux: kernel and command line, os-release, hostname, machine id, D-Bus machine id, boot id, DMI modalias, container and hypervisor detection, clock source, whether a VM generation counter device exists, hostid |
 | `cpu` | Windows: processors and caches from WMI, and every logical processor's registry description. Linux: `/proc/cpuinfo` per CPU, topology, caches, frequency, SMT, vulnerabilities |
@@ -224,6 +224,11 @@ The full sections follow the summary. `--section` reads any of them alone:
 | `windows` | Windows: operating system, the `CurrentVersion` key, device id, MachineGuid, machine SID, TCP/IP names, time zone, licensing, hotfixes, cloud join, the boot configuration's devices (elevated), the network location profiles (elevated) |
 | `security` | Windows: TPM (WMI, TBS, the TPM service's values), cached EK certificates (public fields only), Secure Boot state, policy and servicing, Device Guard and VBS, BitLocker per volume (lock state, encryption percentage, key protector types) and its policy, TPM readiness and lockout state, LSA protection, Kernel DMA Protection, Defender, firewall profiles, UAC, SmartScreen, Windows Update policy and results, Windows Hello policy, credential providers, the EK public key hash. Linux: firmware type, Secure Boot and MOK state, TPM, EK certificates (public fields only), kernel lockdown, LSMs, SELinux, AppArmor, IMA, device-mapper volumes with the LUKS header's public fields, firewall, the EK public key hash, ssh host key fingerprints |
 | `services` | Windows: every service with its state and start mode. Linux: whether each guest agent (open-vm-tools, qemu-guest-agent, Hyper-V daemons, waagent, cloud-init, spice-vdagent, VirtualBox and Xen guest tools) is installed, enabled and running; the cloud-init instance id |
+
+Not read on Linux: the `ifcfg-*` files of RHEL (`/etc/sysconfig/network-scripts`) and SUSE
+(`/etc/sysconfig/network`), and what an ifupdown `source` or `source-directory` line names outside
+`/etc/network/interfaces.d`. An empty `network.config_files` therefore does not say that nothing
+binds a NIC.
 
 A question that cannot be answered (a missing WMI class, access denied) is recorded as
 `{"error": "..."}` in its place and listed under `skipped`, and the reading goes on.

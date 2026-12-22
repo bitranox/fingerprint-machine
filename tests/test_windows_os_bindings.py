@@ -1,4 +1,4 @@
-"""The Windows OS bindings (M4): what Windows itself keyed to a disk, a network or a TPM.
+"""The Windows OS bindings: what Windows itself keyed to a disk, a network or a TPM.
 
 MountedDevices: the mount manager stores, per drive letter and volume, the identity of the
 partition it belongs to - an MBR disk signature and byte offset, a GPT partition GUID, or a
