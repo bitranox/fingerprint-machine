@@ -1,159 +1,102 @@
-# Installation Guide
+# Installing fingerprint-machine
 
-> The CLI stack uses `rich-click`, which bundles `rich` styling on top of click-style ergonomics.
+[Back to the README](README.md)
 
-This guide collects every supported method to install `fingerprint_machine`, including
-isolated environments and system package managers. Pick the option that matches your workflow.
+It needs Python 3.15 or newer, and Windows or Linux. uv fetches a suitable Python by itself; pip
+and pipx need one that is already installed.
 
-It needs Python 3.15 or newer; CI tests 3.15 on Windows and Linux.
+## With uv (recommended)
 
-
-## We recommend `uv` to install the package
-
-### `uv` = Ultra-fast Python package manager
-
-> lightning-fast replacement for `pip`, `venv`, `pip-tools`, and `poetry`
-written in Rust, compatible with PEP 621 (`pyproject.toml`)
-
-### `uvx` = On-demand tool runner
-
-> runs tools temporarily in isolated environments without installing them globally
-
-
-## Install uv (if not already installed)
+### 1. Install uv
 
 ```bash
-# macOS/Linux
+# Linux
 curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+```powershell
 # Windows (PowerShell)
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-## One-shot run via uvx (no install needed)
+Open a new terminal afterwards so `uv` and `uvx` are on the PATH.
+
+### 2. Install the tool, with a cooldown
 
 ```bash
-uvx fingerprint-machine@latest --help
+uv tool install --compile-bytecode --exclude-newer "7 days" fingerprint-machine
+uv tool upgrade fingerprint-machine      # later; keeps both options
 ```
 
-## Persistent install as CLI tool
+`--exclude-newer "7 days"` skips every release younger than seven days, for the tool and for all its
+dependencies. A hijacked release that is found and pulled within that time never reaches you. The
+price is that a new version of the tool arrives a week late too. To take a release at once, install
+it without the option:
 
 ```bash
-# install the CLI tool (isolated environment, added to PATH; precompiled, so a run under sudo
-# writes no root-owned cache files into it)
-uv tool install --compile-bytecode fingerprint-machine
-
-# upgrade to latest
-uv tool upgrade fingerprint-machine
+uv tool install --reinstall --compile-bytecode fingerprint-machine
 ```
 
-## Install as project dependency
+`--compile-bytecode` compiles the tool's Python files at install time, as you. Without it the first
+run as root writes root-owned cache files into your tool environment, and a later `uv tool upgrade`
+or `uv tool uninstall` fails on them.
+
+### Run it once, without installing
 
 ```bash
-uv venv && source .venv/bin/activate   # Windows: .venv\Scripts\Activate.ps1
-uv pip install fingerprint-machine
+uvx --exclude-newer "7 days" fingerprint-machine --help
 ```
 
-## Running it as root on Linux
+On Linux, install the tool rather than using `sudo uvx`: sudo resets the PATH, so root finds no uv,
+and root's own uv would download a second Python.
 
-Most Linux values are readable by any user; the raw SMBIOS table, the ACPI tables, full PCI config
-space, wake-on-LAN settings, I/O port and memory addresses, the TPM's EK
-certificate, LUKS headers and root-only netplan and NetworkManager files need root. sudo resets the
-PATH, so hand it the installed command's full path:
+## With pip
+
+Use a virtual environment:
 
 ```bash
-sudo "$(command -v fingerprint-machine)" collect --out machine.json
+python -m venv .venv
+source .venv/bin/activate                # Windows: .venv\Scripts\activate
+python -m pip install --upgrade "pip>=26.1"
+python -m pip install --uploaded-prior-to=P7D fingerprint-machine
 ```
 
-On Windows, run it from an elevated prompt instead: BitLocker and some other security sources, the
-VM Generation ID, the boot configuration and the network location profiles need one.
+`--uploaded-prior-to=P7D` is pip's cooldown: only files uploaded at least seven days ago are
+considered, dependencies included. It needs pip 26.1 or newer, which the line before it installs.
+pip does not remember the option, so repeat it when you upgrade:
 
-## Verify installation
+```bash
+python -m pip install --upgrade --uploaded-prior-to=P7D fingerprint-machine
+```
 
-After any install method, confirm the CLI is available:
+## With pipx
+
+```bash
+pipx install fingerprint-machine
+pipx upgrade fingerprint-machine
+```
+
+## From source
+
+The repository commits a `uv.lock`, which pins every package, transitive ones included, to an exact
+version and file hash. This runs the exact set CI tests:
+
+```bash
+git clone https://github.com/bitranox/fingerprint-machine.git
+cd fingerprint-machine
+uv sync --locked
+uv run fingerprint-machine --help
+```
+
+The published package declares only lower bounds for its dependencies, so an install from PyPI
+without a cooldown takes the newest release of each one at that moment.
+
+## Check the installation
 
 ```bash
 fingerprint-machine --version
 ```
 
----
-
-## Installation via pip
-
-```bash
-# optional, install in a venv (recommended)
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-# install from PyPI
-pip install fingerprint-machine
-# optional install from GitHub
-pip install "git+https://github.com/bitranox/fingerprint-machine"
-# optional development install from local
-pip install -e ".[dev]"
-# optional install from local runtime only:
-pip install .
-```
-
-## Per-User Installation (No Virtualenv) - from local
-
-```bash
-# install from PyPI
-pip install --user fingerprint-machine
-# optional install from GitHub
-pip install --user "git+https://github.com/bitranox/fingerprint-machine"
-# optional install from local
-pip install --user .
-```
-
-> Note: This respects PEP 668. Avoid using it on system Python builds marked as
-> "externally managed". Ensure `~/.local/bin` (POSIX) is on your PATH so the CLI is available.
-
-## pipx (Isolated CLI-Friendly Environment)
-
-```bash
-# install pipx via pip
-python -m pip install pipx
-# optional install pipx via apt
-sudo apt install pipx
-# install via pipx from PyPI
-pipx install fingerprint-machine
-# optional install via pipx from GitHub
-pipx install "git+https://github.com/bitranox/fingerprint-machine"
-# optional install from local
-pipx install .
-pipx upgrade fingerprint-machine
-# install from Git tag
-pipx install "git+https://github.com/bitranox/fingerprint-machine@v0.2.0"
-```
-
-## From Build Artifacts
-
-```bash
-python -m build
-pip install dist/fingerprint_machine-*.whl
-pip install dist/fingerprint_machine-*.tar.gz   # sdist
-```
-
-## Poetry or PDM Managed Environments
-
-```bash
-# Poetry
-poetry add fingerprint-machine     # as dependency
-poetry install                          # for local dev
-
-# PDM
-pdm add fingerprint-machine
-pdm install
-```
-
-## Install Directly from Git
-
-```bash
-pip install "git+https://github.com/bitranox/fingerprint-machine"
-```
-
-## System Package Managers (Optional Distribution Channels)
-
-- Use [fpm](https://fpm.readthedocs.io/) to repackage the Python wheel into `.deb` or `.rpm` for distribution via `apt` or `yum`/`dnf`.
-
-All methods register both the `fingerprint_machine` and
-`fingerprint-machine` commands on your PATH.
+The command is also installed as `fingerprint_machine`. Reading everything needs root on Linux and
+an elevated prompt on Windows; [Using fingerprint-machine](docs/usage.md) shows how to run it and
+what is missing without those rights.
