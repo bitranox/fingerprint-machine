@@ -40,9 +40,12 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   key, as `ssh-keygen -lf` prints them. Never the key's comment and never a private key; `[]`
   without `/etc/ssh`.
 - `disks.fstab` and `disks.crypttab` (Linux): each line, the name it refers to its disk by (UUID,
-  label, PARTUUID, PARTLABEL, a path, or something else) and its options. A password a network
-  mount names inline (in an option or a URL, also when the URL's user name is an e-mail address)
-  is replaced by `<redacted>`. None without the file.
+  label, PARTUUID, PARTLABEL, a path, or something else) and its options. A password a mount names
+  inline is replaced by `<redacted>`: in a login (`ftp://bob:...@host`, `//bob:...@server/share`,
+  `bob:...@host`), in an option named like one (`password`, `pwd`, `secret`, `token`, a pkcs11
+  `pin-value`), and in a login inside an option's value (`proxy=http://bob:...@host`). A source that
+  could be either, such as `host:/export@snap`, is redacted too; sshfs's `user@host:/path` is not.
+  None without the file.
 - `network.adapters[].udev` (Linux): the names udev derived for the interface (`ID_NET_*`,
   `ID_PATH`); None without a udev database (a container).
 - `network.naming_rules` (Linux): each rule in `/etc/udev/rules.d` and `/run/udev/rules.d` that

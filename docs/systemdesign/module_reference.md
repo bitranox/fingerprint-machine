@@ -33,7 +33,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/domain/ek_public_key.py`  -  the TPM endorsement key's public key hash, from the Windows `BCRYPT_RSAPUBLIC_BLOB` or from a DER EK certificate
 - `src/fingerprint_machine/domain/linux_identity.py`  -  `/etc/hostid` as `hostid` prints it, and an ssh host public key line as its type and SHA-256 fingerprint
 - `src/fingerprint_machine/domain/mounts.py`  -  fstab and crypttab lines: fields, octal escapes, and what each line refers to its disk by
-- `src/fingerprint_machine/domain/mount_credentials.py`  -  replaces a password a mount names inline (in an option or a URL) before a line is recorded
+- `src/fingerprint_machine/domain/mount_credentials.py`  -  replaces a password a mount names inline (in an option, a login in the source, or a login in an option's value) before a line is recorded
 - `src/fingerprint_machine/domain/net_config.py`  -  udev rule tokenizer, systemd and NetworkManager key-file lines with their allowlists, ifupdown iface stanzas
 - `src/fingerprint_machine/domain/efivars.py`  -  efivarfs paths, an efivarfs file's attributes and data, the variable name and GUID a file name holds
 - `src/fingerprint_machine/domain/network.py`  -  Joins the per-adapter WMI classes and the network class key into one record per adapter

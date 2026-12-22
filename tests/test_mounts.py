@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,6 +14,7 @@ from fingerprint_machine.adapters.fixture import FixtureLinuxSource
 from fingerprint_machine.application.linux_disks import read_linux_disks
 from fingerprint_machine.application.machine_ports import LinuxSources
 from fingerprint_machine.domain.compare import compare_readings
+from fingerprint_machine.domain.mount_credentials import redact_options, redact_spec
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -258,3 +260,133 @@ def test_a_url_whose_user_name_holds_an_at_sign_still_has_its_password_redacted(
         "curlftpfs#ftp://bob@example.test:<redacted>@ftp.example.test/",
     ]
     _never_leaks(fstab)
+
+
+def _redacted_fstab_row(tmp_path: Path, spec: str, options: str = "defaults") -> JsonObject:
+    fstab = _disks(tmp_path, {"etc/fstab": f"{spec} /mnt/a fuse {options} 0 0\n"})["fstab"]
+    assert isinstance(fstab, list)
+    row = fstab[0]
+    assert isinstance(row, dict)
+    return row
+
+
+#: A source that carries a login, and what a reading keeps of it.
+_SOURCES_WITH_A_LOGIN = (
+    ("curlftpfs#bob:Zq9xpw@ftp.example.test", "curlftpfs#bob:<redacted>@ftp.example.test"),
+    ("bob:Zq9xpw@ftp.example.test", "bob:<redacted>@ftp.example.test"),
+    ("bob:Zq9x@pw/Kp7wpw@ftp.example.test/pub", "bob:<redacted>@ftp.example.test/pub"),
+    ("bob:/Zq9xpw@ftp.example.test", "bob:<redacted>@ftp.example.test"),
+    ("bob:Zq9xpw#x:Kp7wpw@ftp.example.test", "bob:<redacted>@ftp.example.test"),
+    ("bob@example.test:Zq9xpw@ftp.example.test", "bob@example.test:<redacted>@ftp.example.test"),
+    ("curlftpfs#bob@example.test:/Zq9xpw@ftp.example.test", "curlftpfs#bob@example.test:<redacted>@ftp.example.test"),
+    ("//bob:Zq9xpw@srv/share", "//bob:<redacted>@srv/share"),
+    ("//bob:Zq9x@pw/Kp7wpw@srv/share", "//bob:<redacted>@srv/share"),
+    ("https://dav.example.test/pub?access_token=Zq9xpw", "https://dav.example.test/pub?access_token=<redacted>"),
+)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(("spec", "kept"), _SOURCES_WITH_A_LOGIN)
+def test_a_login_in_a_source_is_redacted_with_and_without_a_scheme(tmp_path: Path, spec: str, kept: str) -> None:
+    row = _redacted_fstab_row(tmp_path, spec)
+    assert row["spec"] == kept
+    assert row["reference"] == {"kind": "other", "value": kept}
+    _never_leaks(row)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    "spec",
+    [
+        "bob@files.example.test:/srv/data",
+        "bob@files.example.test:/srv/a@b:c",
+        "bob@files.example.test:/srv/a:b@c",
+        "sshfs#bob@files.example.test:/srv/a@b",
+        "nas.example.test:/export",
+        "[fe80::1]:/export",
+        "[fe80::1%eth0]:/export/a@b",
+        "bob@[2001:db8::1]:/srv/a@b",
+        "UUID=0a1b2c3d-0000-4000-8000-000000000001",
+        "LABEL=data",
+        "LABEL=data:a@b",
+        "/dev/disk/by-path/pci-0000:00:1f.2-ata-1@x",
+        "//server/share",
+        "tank/data@snap",
+    ],
+)
+def test_a_source_without_a_login_stays_readable(tmp_path: Path, spec: str) -> None:
+    assert _redacted_fstab_row(tmp_path, spec)["spec"] == spec
+
+
+#: An options field that carries a password, and what a reading keeps of it.
+_OPTIONS_WITH_A_PASSWORD = (
+    ("key=passphrase:passphrase_passwd=Zq9xpw,noauto", "key=passphrase:passphrase_passwd=<redacted>,noauto"),
+    ("proxy=http://bob:Zq9xpw@p.example.test:3128,ro", "proxy=http://bob:<redacted>@p.example.test:3128,ro"),
+    ("proxy=http://bob:Zq9x@pw/Kp7wpw@p.example.test:3128", "proxy=http://bob:<redacted>@p.example.test:3128"),
+    ("proxy=http://bob:Zq9xpw,,Kp7wpw@p.example.test,ro", "proxy=http://bob:<redacted>@p.example.test,ro"),
+    ("proxy=bob:Zq9xpw@p.example.test:3128", "proxy=bob:<redacted>@p.example.test:3128"),
+    ("token=Zq9xpw,ro", "token=<redacted>,ro"),
+    ("username=al%Zq9xpw,,Kp7wpw,uid=0", "username=al%<redacted>,uid=0"),
+    ("user=al:Zq9xpw,,Kp7wpw,uid=0", "user=al:<redacted>,uid=0"),
+    ("noauto,,password=Zq9xpw,uid=0", "noauto,,password=<redacted>,uid=0"),
+    ("smbpwd=Zq9xpw,ro", "smbpwd=<redacted>,ro"),
+    ("name=admin,secret=Zq9xpw,_netdev", "name=admin,secret=<redacted>,_netdev"),
+    (
+        "luks,pkcs11-uri=pkcs11:token=card;object=disk?pin-value=Zq9xpw,discard",
+        "luks,pkcs11-uri=pkcs11:token=card;object=disk?pin-value=<redacted>,discard",
+    ),
+)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(("options", "kept"), _OPTIONS_WITH_A_PASSWORD)
+def test_a_password_in_an_option_is_redacted_in_both_files(tmp_path: Path, options: str, kept: str) -> None:
+    files = {
+        "etc/fstab": f"//server/share /mnt/a cifs {options} 0 0\n",
+        "etc/crypttab": f"cryptdata /dev/sdc1 none {options}\n",
+    }
+    disks = _disks(tmp_path, files)
+    for table in (disks["fstab"], disks["crypttab"]):
+        assert isinstance(table, list)
+        row = table[0]
+        assert isinstance(row, dict)
+        assert row["options"] == kept
+    _never_leaks([disks["fstab"], disks["crypttab"]])
+
+
+@pytest.mark.os_agnostic
+def test_a_login_in_a_crypttab_device_is_redacted(tmp_path: Path) -> None:
+    crypttab = _disks(tmp_path, {"etc/crypttab": "cryptdata bob:Zq9xpw@disk.example.test none luks\n"})["crypttab"]
+    assert isinstance(crypttab, list)
+    row = crypttab[0]
+    assert isinstance(row, dict)
+    assert row["device"] == "bob:<redacted>@disk.example.test"
+    _never_leaks(crypttab)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    "options",
+    [
+        "uid=0,gid=0,x-systemd.device-timeout=10",
+        "luks,keyscript=/lib/cryptsetup/scripts/decrypt_keyctl,token-timeout=10",
+        "subvol=@home,compress=zstd:3",
+        "user,noauto,username=alice",
+        "lowerdir=/a:/b@c,upperdir=/u",
+        "luks,pkcs11-uri=pkcs11:token=card;object=disk",
+        "a,,b,,,c",
+    ],
+)
+def test_ordinary_options_stay_readable(tmp_path: Path, options: str) -> None:
+    assert _redacted_fstab_row(tmp_path, "/dev/sdb1", options)["options"] == options
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("unit", ["a", "a:", "://a:", "a@", "user=", ",,user=", "x=", ":x", "a,,"])
+def test_a_long_field_is_redacted_in_linear_time(unit: str) -> None:
+    text = unit * (400_000 // len(unit))
+    started = time.perf_counter()
+    redact_options(text)
+    redact_spec(text)
+    # A quadratic scan of this length runs for minutes; the linear one takes well under a second.
+    assert time.perf_counter() - started < 10
