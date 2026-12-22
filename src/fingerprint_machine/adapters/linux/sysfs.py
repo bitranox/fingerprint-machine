@@ -17,6 +17,7 @@ from __future__ import annotations
 import errno
 import os
 import stat
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
@@ -57,6 +58,8 @@ def _read_up_to(local: Path, limit: int) -> bytes:
 
 
 def _is_null_device(status: os.stat_result) -> bool:
+    if sys.platform == "win32":  # narrows the POSIX-only st_rdev for the type checker
+        return False
     return stat.S_ISCHR(status.st_mode) and status.st_rdev == Path(os.devnull).stat().st_rdev
 
 

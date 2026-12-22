@@ -94,7 +94,8 @@ def test_a_link_reads_as_its_target_and_a_file_is_not_a_link(tmp_path: Path) -> 
 @pytest.mark.parametrize("read", ["read_bytes", "read_text", "read_prefix"])
 def test_a_named_pipe_is_refused_instead_of_waited_for(tmp_path: Path, read: str) -> None:
     reader = _tree(tmp_path)
-    os.mkfifo(tmp_path / "proc/pipe")
+    if sys.platform != "win32":  # narrows the POSIX-only mkfifo for the type checker
+        os.mkfifo(tmp_path / "proc/pipe")
     reads: dict[str, Callable[[], object]] = {
         "read_bytes": lambda: reader.read_bytes("/proc/pipe"),
         "read_text": lambda: reader.read_text("/proc/pipe"),

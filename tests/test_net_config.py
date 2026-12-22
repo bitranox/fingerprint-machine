@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 from threading import Thread
 from typing import TYPE_CHECKING
 
@@ -428,7 +429,8 @@ def test_a_rules_file_only_root_may_read_is_recorded_with_its_error(tmp_path: Pa
 @pytest.mark.os_posix
 def test_a_named_pipe_among_the_files_costs_only_its_own_row(tmp_path: Path) -> None:
     root = _tree(tmp_path, {"etc/network/interfaces.d/wan": "iface wan0 inet dhcp\n"})
-    os.mkfifo(root / "etc/network/interfaces.d/pipe")
+    if sys.platform != "win32":  # narrows the POSIX-only mkfifo for the type checker
+        os.mkfifo(root / "etc/network/interfaces.d/pipe")
     read: list[JsonValue] = []
     source = FixtureLinuxSource(root, system_answers(Guest.KVM))
     # In a thread of its own: a reader that opens the pipe waits for a writer that never comes.
