@@ -13,16 +13,19 @@ name; an EISA id is a 32-bit integer read big-endian as three 5-bit letters and 
 (acpi_ex_eisa_id_to_string).
 
 Contents:
+    * :class:`ScopeKind` - what kind of declaration a named object is.
     * :func:`scan_aml_names` - the named objects of one table, and what the scan could not read.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from enum import StrEnum
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from .json_types import JsonObject, JsonValue
 
@@ -53,7 +56,6 @@ _MAX_DEPTH: Final = 64
 _SEG_LEAD: Final = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ_")
 _SEG_REST: Final = _SEG_LEAD | frozenset(b"0123456789")
 _EISA_LETTER_BITS, _EISA_LETTER_BASE, _EISA_NUMBER = 0x1F, 0x40, 0xFFFF
-_ID_NAMES: Final = ("_HID", "_CID", "_UID")
 # External(Name, ObjectType, ArgCount): ObjectType 8 is a method (ACPI 19.6.45, Table 19.38).
 _EXTERNAL_METHOD = 8
 _NAME_START: Final = _SEG_LEAD | {_ROOT, _PARENT, _DUAL, _MULTI}
@@ -75,6 +77,30 @@ _EXT_CREATE_FIELD, _EXT_DEBUG = 0x13, 0x31
 _LOCAL_OR_ARG: Final = range(0x60, 0x6F)
 
 
+class ScopeKind(StrEnum):
+    """What declares a named object; the reading shows the value as ``scope_kind``."""
+
+    SCOPE = "scope"
+    DEVICE = "device"
+    PROCESSOR = "processor"
+    POWER_RESOURCE = "power_resource"
+    THERMAL_ZONE = "thermal_zone"
+
+
+class _IdName(StrEnum):
+    """The objects that identify a device (ACPI 6.5 section 6.1)."""
+
+    HID = "_HID"
+    CID = "_CID"
+    UID = "_UID"
+    ADR = "_ADR"
+
+
+_ID_BY_SEGMENT: Final[Mapping[str, _IdName]] = MappingProxyType({name.value: name for name in _IdName})
+# The ids whose computed values are counted.
+_COUNTED_IDS: Final = (_IdName.HID, _IdName.CID, _IdName.UID)
+
+
 class _UnreadableError(Exception):
     """A construct the scan cannot read, or bytes running past their scope."""
 
@@ -82,7 +108,7 @@ class _UnreadableError(Exception):
 @dataclass
 class _Object:
     path: str
-    kind: str
+    kind: ScopeKind
     conditional: bool
     hid: str | None = None
     cids: list[str] = field(default_factory=list[str])
@@ -93,7 +119,7 @@ class _Object:
         cids: list[JsonValue] = list(self.cids)
         return {
             "path": self.path,
-            "scope_kind": self.kind,
+            "scope_kind": self.kind.value,
             "hid": self.hid,
             "cids": cids,
             "uid": self.uid,
@@ -108,7 +134,7 @@ class _Scan:
     data: bytes
     ones: int
     objects: dict[str, _Object] = field(default_factory=dict[str, _Object])
-    computed: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_ID_NAMES, 0))
+    computed: dict[_IdName, int] = field(default_factory=lambda: dict.fromkeys(_COUNTED_IDS, 0))
     # Last segments of every method this table declares or names External. A name read as an
     # argument is a plain reference only if it is not a method call, whose arguments follow it
     # and cannot be counted without the method; one sharing a method's name stops the scope.
@@ -121,13 +147,13 @@ class _Scan:
 @dataclass(frozen=True)
 class _Scope:
     path: tuple[str, ...]
-    kind: str
+    kind: ScopeKind
     end: int
     depth: int
     # Inside an If or Else body: what is declared here exists only when the condition holds.
     conditional: bool = False
 
-    def child(self, path: tuple[str, ...], *, kind: str, end: int) -> _Scope:
+    def child(self, path: tuple[str, ...], *, kind: ScopeKind, end: int) -> _Scope:
         """Return the scope a declaration at ``path`` opens inside this one, one level deeper."""
         return replace(self, path=path, kind=kind, end=end, depth=self.depth + 1)
 
@@ -241,7 +267,7 @@ def _id_text(value: int | str) -> str | None:
     return _eisa_id(value) if value <= _ONES_32 else None
 
 
-def _record(scan: _Scan, path: tuple[str, ...], kind: str, *, conditional: bool) -> _Object:
+def _record(scan: _Scan, path: tuple[str, ...], kind: ScopeKind, *, conditional: bool) -> _Object:
     """Return the object at ``path``; one declared unconditionally anywhere is unconditional."""
     text = _record_text(path)
     found = scan.objects.get(text)
@@ -265,59 +291,69 @@ def _cid_list(scan: _Scan, pos: int, end: int) -> tuple[list[str] | None, int]:
     return ids, package.end
 
 
-def _assign(scan: _Scan, scope: _Scope, name: str, value: int | str | list[str] | None) -> None:
+def _assign(scan: _Scan, scope: _Scope, name: _IdName, value: int | str | list[str] | None) -> None:
     """Store a constant id on the object ``scope`` declares; count one the scan could not read.
 
     An id set under a condition on an object that exists without one depends on the condition,
     so it is counted as computed rather than stored.
     """
     target = _record(scan, scope.path, scope.kind, conditional=scope.conditional)
-    if scope.conditional and not target.conditional and name != "_ADR":
+    if scope.conditional and not target.conditional and name != _IdName.ADR:
         value = None
-    if name == "_ADR":
+    if name == _IdName.ADR:
         target.adr = value if isinstance(value, int) else target.adr
         return
     if value is None:
         scan.computed[name] += 1
-    elif name == "_HID" and not isinstance(value, list):
+    elif name == _IdName.HID and not isinstance(value, list):
         target.hid = _id_text(value)
-    elif name == "_UID" and not isinstance(value, list):
+    elif name == _IdName.UID and not isinstance(value, list):
         target.uid = value
-    elif name == "_CID":
+    elif name == _IdName.CID:
         cids = value if isinstance(value, list) else [_id_text(value)]
         target.cids = [c for c in cids if c is not None]
 
 
+def _id_name(path: tuple[str, ...]) -> _IdName | None:
+    """Return which id ``path`` names, or None when its last segment is no id."""
+    return _ID_BY_SEGMENT.get(path[-1]) if path else None
+
+
+def _count_computed(scan: _Scan, name: _IdName | None) -> None:
+    """Count one more declaration of the id ``name`` whose value the scan does not know."""
+    if name is not None and name in scan.computed:
+        scan.computed[name] += 1
+
+
 def _name(scan: _Scan, pos: int, scope: _Scope) -> int:
     path, pos = _name_string(scan, pos + 1, scope.end, scope.path)
-    tail = path[-1] if path else ""
-    if tail == "_CID" and _byte(scan, pos, scope.end) == _PACKAGE:
+    id_name = _id_name(path)
+    if id_name == _IdName.CID and _byte(scan, pos, scope.end) == _PACKAGE:
         cids, pos = _cid_list(scan, pos, scope.end)
-        _assign(scan, scope, tail, cids)
+        _assign(scan, scope, id_name, cids)
         return pos
     try:
         value, pos = _constant(scan, pos, scope.end)
     except _UnreadableError:
-        if tail in _ID_NAMES:
-            scan.computed[tail] += 1
+        _count_computed(scan, id_name)
         raise
-    if tail in (*_ID_NAMES, "_ADR") and path[:-1] == scope.path:
-        _assign(scan, scope, tail, value)
+    if id_name is not None and path[:-1] == scope.path:
+        _assign(scan, scope, id_name, value)
     return pos
 
 
 _SCOPE_KINDS: Final = {
-    _EXT_DEVICE: ("device", 0),
-    _EXT_PROCESSOR: ("processor", _PROCESSOR_FIXED),
-    _EXT_POWER_RES: ("power_resource", _POWER_RES_FIXED),
-    _EXT_THERMAL_ZONE: ("thermal_zone", 0),
+    _EXT_DEVICE: (ScopeKind.DEVICE, 0),
+    _EXT_PROCESSOR: (ScopeKind.PROCESSOR, _PROCESSOR_FIXED),
+    _EXT_POWER_RES: (ScopeKind.POWER_RESOURCE, _POWER_RES_FIXED),
+    _EXT_THERMAL_ZONE: (ScopeKind.THERMAL_ZONE, 0),
 }
 # Declarations recorded even when they hold no id: their paths are the machine's device tree
 # (Linux lists each of these kinds as a device under /sys/bus/acpi/devices).
-_RECORDED_KINDS: Final = frozenset({"device", "processor", "power_resource", "thermal_zone"})
+_RECORDED_KINDS: Final = frozenset(kind for kind, _ in _SCOPE_KINDS.values())
 
 
-def _enter(scan: _Scan, pos: int, scope: _Scope, kind: str, fixed: int) -> int:
+def _enter(scan: _Scan, pos: int, scope: _Scope, kind: ScopeKind, fixed: int) -> int:
     """Walk one nested scope whose PkgLength starts at ``pos``; return the position after it."""
     package = _package(scan, pos, scope.end)
     path, pos = _name_string(scan, package.body, package.end, scope.path)
@@ -332,8 +368,8 @@ def _method(scan: _Scan, pos: int, scope: _Scope) -> int:
     path, at = _name_string(scan, package.body, package.end, scope.path)
     if path:
         _note_method(scan, path[-1], _byte(scan, at, package.end) & _METHOD_ARGS)
-    if path and path[-1] in _ID_NAMES and path[:-1] == scope.path:
-        scan.computed[path[-1]] += 1
+    if path[:-1] == scope.path:
+        _count_computed(scan, _id_name(path))
     return package.end
 
 
@@ -380,7 +416,7 @@ def _external(scan: _Scan, pos: int, scope: _Scope) -> int:
 def _scope_op(scan: _Scan, pos: int, scope: _Scope) -> int:
     package = _package(scan, pos + 1, scope.end)
     path, body = _name_string(scan, package.body, package.end, scope.path)
-    kind = scan.objects[_record_text(path)].kind if _record_text(path) in scan.objects else "scope"
+    kind = scan.objects[_record_text(path)].kind if _record_text(path) in scan.objects else ScopeKind.SCOPE
     _walk(scan, scope.child(path, kind=kind, end=package.end), body)
     return package.end
 
@@ -462,8 +498,7 @@ def _store(scan: _Scan, pos: int, scope: _Scope) -> int:
     target = _term_arg(scan, pos + 1, scope)
     if _byte(scan, target, scope.end) in _NAME_START:
         path, _ = _name_string(scan, target, scope.end, scope.path)
-        if path and path[-1] in _ID_NAMES:
-            scan.computed[path[-1]] += 1
+        _count_computed(scan, _id_name(path))
     return _target(scan, target, scope)
 
 
@@ -552,7 +587,7 @@ def scan_aml_names(table: bytes) -> JsonObject:
     revision = table[_REVISION_OFFSET] if len(table) > _REVISION_OFFSET else 0
     ones = _ONES_64 if revision >= _INT64_REVISION else _ONES_32
     end = min(stated, len(table))
-    root = _Scope(path=(), kind="scope", end=end, depth=0)
+    root = _Scope(path=(), kind=ScopeKind.SCOPE, end=end, depth=0)
     # A method may be called above its declaration: a first walk learns every argument count,
     # the second reads the table with all of them known.
     first = _Scan(data=table, ones=ones)
@@ -578,4 +613,4 @@ def _kept(found: _Object) -> bool:
     return found.kind in _RECORDED_KINDS or found.hid is not None or bool(found.cids) or found.uid is not None
 
 
-__all__ = ["scan_aml_names"]
+__all__ = ["ScopeKind", "scan_aml_names"]
