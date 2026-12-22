@@ -25,7 +25,7 @@ from ..domain.machine_errors import MissingPathError
 from ..domain.procfs import parse_os_release
 from ..domain.virt import DMI_FIELDS, detect_virt
 from ..domain.vm_generation import is_generation_counter
-from .guard import Answer, ask, guarded
+from .guard import Answer, Refusal, ask, guarded
 from .linux_files import file_values, item_section, optional_dir, optional_text, text
 from .linux_firmware_tables import dmi_id_values
 from .linux_values import optional
@@ -34,7 +34,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from ..domain.json_types import JsonObject, JsonValue
-    from .guard import Refusal
     from .machine_ports import CpuidSource, LinuxSource, LinuxSources
 
 _HYPERVISOR_LEAF = 0x40000000
@@ -103,14 +102,24 @@ def _hypervisor(src: LinuxSources) -> JsonValue:
 
 
 def _vm_generation_id(src: LinuxSources) -> JsonValue:
-    # The kernel's vmgenid driver binds the device but offers no file holding the id (and
-    # /dev/mem is closed to it under STRICT_DEVMEM), so a Linux reading names the device only.
-    devices: list[JsonValue] = [
-        name
-        for name in optional_dir(src.system, _ACPI_DEVICES)
-        if is_generation_counter(optional_text(src.system, f"{_ACPI_DEVICES}/{name}/modalias") or "")
-    ]
-    return {"present": bool(devices), "devices": devices}
+    """The generation counter devices ACPI lists, by name.
+
+    The kernel's vmgenid driver binds the device but offers no file holding the id (and
+    ``/dev/mem`` is closed to it under STRICT_DEVMEM), so a Linux reading names the device only.
+    A device whose ids cannot be read is listed under ``unread`` with the reason; it may be the
+    counter, so with none found beside it ``present`` is None, not false.
+    """
+    devices: list[JsonValue] = []
+    unread: JsonObject = {}
+    for name in optional_dir(src.system, _ACPI_DEVICES):
+        modalias = ask(lambda name=name: optional_text(src.system, f"{_ACPI_DEVICES}/{name}/modalias"))
+        if isinstance(modalias, Refusal):
+            unread[name] = modalias.as_json()
+        elif is_generation_counter(modalias.value or ""):
+            devices.append(name)
+    if not unread:
+        return {"present": bool(devices), "devices": devices}
+    return {"present": True if devices else None, "devices": devices, "unread": unread}
 
 
 def _clocksource(src: LinuxSources) -> JsonValue:

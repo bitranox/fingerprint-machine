@@ -78,6 +78,14 @@ def test_a_recording_without_the_block_did_not_ask() -> None:
 
 
 @pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    "block", [_RAW, 5, [], {}, {"hex": 5}, {"hex": None}, {"error": None}, {"error": 5}, {"error": {"code": 5}}]
+)
+def test_a_recorded_id_of_the_wrong_shape_is_an_error_not_an_absent_device(block: JsonValue) -> None:
+    assert _windows_row(block) == {"error": "SourceError: vm_generation_id: not a recorded id"}
+
+
+@pytest.mark.os_agnostic
 def test_a_reading_with_the_new_row_carries_schema_version_5() -> None:
     meta = json_object(_windows_reading({"hex": _RAW})["meta"])
     assert meta["schema_version"] == 5
@@ -148,7 +156,7 @@ def _linux_row(tmp_path: Path, devices: dict[str, str | None]) -> JsonValue:
     return json_object(read_linux_platform(LinuxSources(system=source, cpuid=source)))["vm_generation_id"]
 
 
-# Modaliases as the two VMMs present them (measured: QEMU guest, OpenVMM guest 65001).
+# Modaliases as the two VMMs present them (measured on a QEMU and an OpenVMM guest).
 _QEMU = "acpi:QEMUVGID:VM_GEN_COUNTER:"
 _OPENVMM = "acpi:MSFT1002:VM_GEN_COUNTER:VMGENCTR:HYPER_V_GEN_COUNTER_V1:"
 
@@ -164,6 +172,24 @@ def test_linux_names_the_generation_counter_device(tmp_path: Path, name: str, mo
 def test_linux_without_a_counter_records_it_absent(tmp_path: Path) -> None:
     devices: dict[str, str | None] = {"PNP0A08:00": "acpi:PNP0A08:PNP0A03:", "LNXSYSTM:00": None}
     assert _linux_row(tmp_path, devices) == {"present": False, "devices": []}
+
+
+@pytest.mark.os_posix
+def test_a_refused_modalias_costs_only_its_own_device(tmp_path: Path) -> None:
+    """A device whose ids cannot be read may be the counter: "absent" needs every answer."""
+    require_posix_test("a refused modalias")
+    refused = "sys/bus/acpi/devices/PNP0C02:00/modalias"
+    # A directory in the file's place: opening it is refused for every user, root included.
+    (tmp_path / refused).mkdir(parents=True)
+    other: dict[str, str | None] = {"PNP0A08:00": "acpi:PNP0A08:PNP0A03:"}
+
+    alone = json_object(_linux_row(tmp_path, other))
+    unread = json_object(alone["unread"])
+    assert (alone["present"], alone["devices"], list(unread)) == (None, [], ["PNP0C02:00"])
+    assert "Error: " in str(json_object(unread["PNP0C02:00"])["error"])
+
+    beside = _linux_row(tmp_path, {**other, "QEMUVGID:00": _QEMU})
+    assert beside == {"present": True, "devices": ["QEMUVGID:00"], "unread": unread}
 
 
 @pytest.mark.os_posix

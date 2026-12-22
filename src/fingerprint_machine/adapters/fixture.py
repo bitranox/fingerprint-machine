@@ -348,20 +348,20 @@ class _RecordedVariable(BaseModel, frozen=True, extra="ignore"):
     hex: StrictStr
 
 
-class _RecordedVariableError(BaseModel, frozen=True, extra="ignore"):
-    """One ``uefi_variables`` entry that refuses, with the text it raises."""
+class _RecordedError(BaseModel, frozen=True, extra="ignore"):
+    """A UEFI variable or generation id entry that refuses, with the text it raises."""
 
     error: StrictStr
 
 
 def _variable_outcome(key: str, entry: JsonValue) -> _RecordedVariable | _Refusal:
     refuses = isinstance(entry, dict) and "error" in entry
-    model = _RecordedVariableError if refuses else _RecordedVariable
+    model = _RecordedError if refuses else _RecordedVariable
     try:
         parsed = model.model_validate(entry)
     except ValidationError:
         return _Refusal(f"uefi_variables.{key}: not a recorded variable")
-    return _Refusal(parsed.error) if isinstance(parsed, _RecordedVariableError) else parsed
+    return _Refusal(parsed.error) if isinstance(parsed, _RecordedError) else parsed
 
 
 def _variable_outcomes(document: JsonObject) -> dict[str, _RecordedVariable | _Refusal] | None:
@@ -389,12 +389,13 @@ def _generation_outcome(document: JsonObject) -> _RecordedGenerationId | _Refusa
     entry = document["vm_generation_id"]
     if entry is None:
         return None
-    if isinstance(entry, dict) and "error" in entry:
-        return _Refusal(str(entry["error"]))
+    refuses = isinstance(entry, dict) and "error" in entry
+    model = _RecordedError if refuses else _RecordedGenerationId
     try:
-        return _RecordedGenerationId.model_validate(entry)
+        parsed = model.model_validate(entry)
     except ValidationError:
         return _Refusal("vm_generation_id: not a recorded id")
+    return _Refusal(parsed.error) if isinstance(parsed, _RecordedError) else parsed
 
 
 def _answered[T](outcome: T | _Refusal) -> T:
