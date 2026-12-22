@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import hashlib
 from functools import partial
-from typing import TYPE_CHECKING, Final
+from itertools import chain
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 from ..domain.net_config import (
     UdevRule,
@@ -20,7 +21,7 @@ from ..domain.net_config import (
     parse_ifupdown,
     parse_udev_rules,
 )
-from .guard import Refusal, ask, guarded
+from .guard import Refusal, ask
 from .linux_files import optional_dir
 
 if TYPE_CHECKING:
@@ -34,23 +35,35 @@ if TYPE_CHECKING:
 _RULE_DIRS: Final = ("/etc/udev/rules.d", "/run/udev/rules.d")
 
 
-def _names(src: LinuxSource, directory: str) -> list[str] | Refusal:
-    """The directory's names, or why it may not be listed, which costs only what lies in it."""
-    listed = ask(lambda: optional_dir(src, directory))
-    return listed if isinstance(listed, Refusal) else listed.value
+class _Listed(NamedTuple):
+    """One file to read, or a directory that may not be listed and why."""
+
+    path: str
+    refusal: Refusal | None = None
 
 
-def _rules(src: LinuxSource, path: str) -> list[JsonValue]:
+def _listed(src: LinuxSource, directories: Iterable[str], suffixes: tuple[str, ...] = ("",)) -> Iterator[_Listed]:
+    """Yield the path of every name with one of ``suffixes``, directory by directory.
+
+    A directory that does not exist holds nothing. One that may not be listed is yielded itself
+    with its refusal, which costs only what lies in it.
+    """
+    for directory in directories:
+        names = ask(partial(optional_dir, src, directory))
+        if isinstance(names, Refusal):
+            yield _Listed(directory, names)
+            continue
+        for name in names.value:
+            if name.endswith(suffixes):
+                yield _Listed(f"{directory}/{name}")
+
+
+def _naming_rows(src: LinuxSource, listed: _Listed) -> list[JsonValue]:
     # A rules file linked to /dev/null (a masked vendor rule) reads as empty and adds nothing.
-    rules = parse_udev_rules(src.read_text(path))
-    return [rule.as_json(path) for rule in rules if not isinstance(rule, UdevRule) or rule.binds()]
-
-
-def _file_rows(src: LinuxSource, path: str) -> list[JsonValue]:
-    rows = guarded(lambda: _rules(src, path))
-    if isinstance(rows, list):
-        return rows
-    return [{"file": path, **rows} if isinstance(rows, dict) else rows]
+    rules = listed.refusal or ask(lambda: parse_udev_rules(src.read_text(listed.path)))
+    if isinstance(rules, Refusal):
+        return [{"file": listed.path, **rules.as_json()}]
+    return [rule.as_json(listed.path) for rule in rules.value if not isinstance(rule, UdevRule) or rule.binds()]
 
 
 def read_naming_rules(src: LinuxSource) -> JsonValue:
@@ -58,16 +71,7 @@ def read_naming_rules(src: LinuxSource) -> JsonValue:
 
     A file that cannot be read, or a directory that may not be listed, is one row with its error.
     """
-    rows: list[JsonValue] = []
-    for directory in _RULE_DIRS:
-        names = _names(src, directory)
-        if isinstance(names, Refusal):
-            rows.append({"file": directory, **names.as_json()})
-            continue
-        for name in names:
-            if name.endswith(".rules"):
-                rows.extend(_file_rows(src, f"{directory}/{name}"))
-    return rows
+    return [row for listed in _listed(src, _RULE_DIRS, (".rules",)) for row in _naming_rows(src, listed)]
 
 
 #: networkd reads the admin's files and the runtime ones, where netplan writes what it renders.
@@ -83,85 +87,64 @@ _NM_DIRS: Final = ("/etc/NetworkManager/system-connections", _NM_RUN_DIR)
 _NETPLAN_DIR: Final = "/etc/netplan"
 #: ifupdown's file and the directory Debian's default file sources (``source interfaces.d/*``).
 _IFUPDOWN_DIR: Final = "/etc/network"
+_IFUPDOWN_FILE: Final = f"{_IFUPDOWN_DIR}/interfaces"
 _IFUPDOWN_INCLUDES: Final = "/etc/network/interfaces.d"
 
 
-def _file_row(path: str, kind: str, read: Callable[[], JsonValue]) -> JsonValue | None:
-    """The file's row, None when it binds nothing; a file that cannot be read is a row too."""
-    found = guarded(read)
-    if isinstance(found, dict) and "error" in found:
-        return {"path": path, "kind": kind, **found}
-    if not found:
+def _file_row(listed: _Listed, *, kind: str, keys: Callable[[str], JsonObject]) -> JsonValue | None:
+    """The file's row, None when it binds nothing; a path that cannot be read is a row too."""
+    found = listed.refusal or ask(lambda: keys(listed.path))
+    if isinstance(found, Refusal):
+        return {"path": listed.path, "kind": kind, **found.as_json()}
+    if not found.value:
         return None
-    return {"path": path, "kind": kind, "keys": found}
+    return {"path": listed.path, "kind": kind, "keys": found.value}
 
 
-def _dir_rows(
-    src: LinuxSource, directory: str, kind: str, rows_of: Callable[[str], Iterable[JsonValue | None]]
-) -> Iterator[JsonValue | None]:
-    """What ``rows_of`` makes of each name in the directory, or the directory's own error row."""
-    names = _names(src, directory)
-    if isinstance(names, Refusal):
-        yield {"path": directory, "kind": kind, **names.as_json()}
-        return
-    for name in names:
-        yield from rows_of(name)
+def _networkd_files(src: LinuxSource) -> Iterator[_Listed]:
+    for listed in _listed(src, _NETWORKD_DIRS, _NETWORKD_SUFFIXES + _NETWORKD_DROP_INS):
+        if listed.path.endswith(_NETWORKD_DROP_INS):
+            # Read whether or not its main file is here: that may be a vendor file in /usr/lib.
+            yield from _listed(src, (listed.path,), (".conf",))
+        else:
+            yield listed
 
 
-def _netplan_rows(src: LinuxSource, name: str) -> Iterator[JsonValue]:
-    if not name.endswith(".yaml"):
-        return
-    path = f"{_NETPLAN_DIR}/{name}"
-    found = guarded(lambda: hashlib.sha256(src.read_bytes(path)).hexdigest())
-    if isinstance(found, dict):
-        yield {"path": path, "kind": "netplan", **found}
-    else:
-        yield {"path": path, "kind": "netplan", "sha256": found}
+def _networkd_rows(src: LinuxSource) -> Iterator[JsonValue | None]:
+    for listed in _networkd_files(src):
+        yield _file_row(listed, kind="networkd", keys=lambda path: networkd_keys(src.read_text(path)))
 
 
-def _networkd_row(src: LinuxSource, path: str) -> JsonValue | None:
-    return _file_row(path, "networkd", lambda: networkd_keys(src.read_text(path)))
-
-
-def _networkd_rows(src: LinuxSource, directory: str, name: str) -> Iterator[JsonValue | None]:
-    path = f"{directory}/{name}"
-    if name.endswith(_NETWORKD_SUFFIXES):
-        yield _networkd_row(src, path)
-    elif name.endswith(_NETWORKD_DROP_INS):
-        # Read whether or not its main file is here: that may be a vendor file in /usr/lib.
-        yield from _dir_rows(
-            src, path, "networkd", lambda part: [_networkd_row(src, f"{path}/{part}")] if part.endswith(".conf") else []
-        )
-
-
-def _networkmanager_keys(src: LinuxSource, directory: str, name: str) -> JsonObject:
-    text = src.read_text(f"{directory}/{name}")
+def _networkmanager_keys(src: LinuxSource, path: str) -> JsonObject:
+    text = src.read_text(path)
     # A profile NetworkManager made for a device it found binds nothing: it describes that device,
     # and gets a new random UUID each time, so an unchanged machine would differ after a restart.
-    if directory == _NM_RUN_DIR and networkmanager_generated(text):
+    if path.startswith(f"{_NM_RUN_DIR}/") and networkmanager_generated(text):
         return {}
     return networkmanager_keys(text)
 
 
-def _networkmanager_rows(src: LinuxSource, directory: str, name: str) -> Iterator[JsonValue | None]:
-    yield _file_row(f"{directory}/{name}", "networkmanager", lambda: _networkmanager_keys(src, directory, name))
+def _networkmanager_rows(src: LinuxSource) -> Iterator[JsonValue | None]:
+    for listed in _listed(src, _NM_DIRS):
+        yield _file_row(listed, kind="networkmanager", keys=partial(_networkmanager_keys, src))
 
 
-def _ifupdown_rows(src: LinuxSource, directory: str, name: str) -> Iterator[JsonValue | None]:
-    # /etc/network also holds scripts and options; only its ``interfaces`` configures a NIC.
-    if directory == _IFUPDOWN_INCLUDES or name == "interfaces":
-        path = f"{directory}/{name}"
-        yield _file_row(path, "ifupdown", lambda: parse_ifupdown(src.read_text(path)))
+def _netplan_row(src: LinuxSource, listed: _Listed) -> JsonValue:
+    found = listed.refusal or ask(lambda: hashlib.sha256(src.read_bytes(listed.path)).hexdigest())
+    outcome: JsonObject = found.as_json() if isinstance(found, Refusal) else {"sha256": found.value}
+    return {"path": listed.path, "kind": "netplan", **outcome}
 
 
-def _rows(src: LinuxSource) -> Iterator[JsonValue | None]:
-    for directory in _NETWORKD_DIRS:
-        yield from _dir_rows(src, directory, "networkd", partial(_networkd_rows, src, directory))
-    for directory in _NM_DIRS:
-        yield from _dir_rows(src, directory, "networkmanager", partial(_networkmanager_rows, src, directory))
-    yield from _dir_rows(src, _NETPLAN_DIR, "netplan", partial(_netplan_rows, src))
-    for directory in (_IFUPDOWN_DIR, _IFUPDOWN_INCLUDES):
-        yield from _dir_rows(src, directory, "ifupdown", partial(_ifupdown_rows, src, directory))
+def _netplan_rows(src: LinuxSource) -> Iterator[JsonValue]:
+    for listed in _listed(src, (_NETPLAN_DIR,), (".yaml",)):
+        yield _netplan_row(src, listed)
+
+
+def _ifupdown_rows(src: LinuxSource) -> Iterator[JsonValue | None]:
+    for listed in _listed(src, (_IFUPDOWN_DIR, _IFUPDOWN_INCLUDES)):
+        # /etc/network also holds scripts and options; only its ``interfaces`` configures a NIC.
+        if listed.refusal or listed.path == _IFUPDOWN_FILE or listed.path.startswith(f"{_IFUPDOWN_INCLUDES}/"):
+            yield _file_row(listed, kind="ifupdown", keys=lambda path: parse_ifupdown(src.read_text(path)))
 
 
 def read_config_files(src: LinuxSource) -> JsonValue:
@@ -174,7 +157,8 @@ def read_config_files(src: LinuxSource) -> JsonValue:
     generated for a device it found is left out: it describes the device and binds none. A file
     only root may read, or a directory only root may list, is recorded with its error.
     """
-    return [row for row in _rows(src) if row is not None]
+    rows = chain(_networkd_rows(src), _networkmanager_rows(src), _netplan_rows(src), _ifupdown_rows(src))
+    return [row for row in rows if row is not None]
 
 
 __all__ = ["read_config_files", "read_naming_rules"]
