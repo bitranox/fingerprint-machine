@@ -24,7 +24,13 @@ each value comes from.
 - Make one VM look like another. For a VM that moved from VMware to Proxmox, each differing row names
   its source (an SMBIOS field, a PCI serial, a CPUID leaf), so the comparison is your list of values
   to adjust.
-- Keep a reading as a baseline and check the machine against it later for drift.
+- Detect unauthorized hardware and software changes across a fleet. Keep one baseline per machine and
+  run `check` on a schedule: it exits with 1 when a disk or network card was swapped, a device
+  added, firmware changed, or a Windows service, a driver or an update appeared.
+  [How to set it up](https://github.com/bitranox/fingerprint-machine/blob/main/docs/usage.md#watching-a-fleet-for-changes)
+- Bind a licence to a machine: use it as a Python library, pick the ids you want and accept the
+  machine while enough of them match.
+  [Library guide with an example](https://github.com/bitranox/fingerprint-machine/blob/main/docs/library.md)
 - Feed an inventory script: hardware and identity data as JSON instead of screen text.
 
 ## What it reads
@@ -73,6 +79,7 @@ errors, and the rest of the reading is unaffected.
 
 - [Install guide](https://github.com/bitranox/fingerprint-machine/blob/main/INSTALL.md): uv, pip, pipx, from source
 - [Usage](https://github.com/bitranox/fingerprint-machine/blob/main/docs/usage.md): commands, options, exit codes, JSON output
+- [Python library](https://github.com/bitranox/fingerprint-machine/blob/main/docs/library.md): the API, with examples
 - [What a reading holds](https://github.com/bitranox/fingerprint-machine/blob/main/docs/reading.md): every section, and what is never written
 - [How comparing works](https://github.com/bitranox/fingerprint-machine/blob/main/docs/comparing.md): what counts as a difference
 - [Configuration and logging](https://github.com/bitranox/fingerprint-machine/blob/main/CONFIG.md)

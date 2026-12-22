@@ -50,6 +50,26 @@ value is (`smbios type 1 system uuid`, `pci device serial number`, `cpuid 0x4000
 signature`). [How comparing works](comparing.md) says which fields count as a difference and how
 device lists are matched.
 
+## Watching a fleet for changes
+
+Take a baseline of each machine while you trust it, and keep it where the machine's own
+administrators cannot change it. Then run `check` on a schedule and alert on exit code 1:
+
+```bash
+# Linux, as root: the baseline once, then the check from cron or a systemd timer
+fingerprint-machine collect --out /var/lib/fingerprint/baseline.json
+fingerprint-machine check /var/lib/fingerprint/baseline.json --json --out /var/log/fingerprint-diff.json
+```
+
+On Windows run the same two commands from a scheduled task with the highest privileges. Run both
+with the same rights: a baseline taken as root differs from a check taken as an ordinary user.
+
+`differences` in the JSON names every changed field. It covers hardware, firmware, disks, network
+adapters, Windows services, drivers and updates, the Linux kernel, its modules and the guest agents.
+It does not list installed applications or packages, and it does not check the content of files, so
+it complements a package audit or a file integrity checker and does not replace one. Planned changes
+show up too: take a new baseline after an update.
+
 ## Commands
 
 ### `collect`

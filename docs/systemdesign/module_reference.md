@@ -127,6 +127,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/adapters/windows/kernel.py`  -  ctypes calls: the NUMA nodes (kernel32) and the Kernel DMA Protection state (`NtQuerySystemInformation`)
 - `src/fingerprint_machine/adapters/windows/vmgenid.py`  -  ctypes calls: the VM Generation ID through `IOCTL_VMGENCOUNTER_READ` on `\\.\VmGenerationCounter`; the rules that tell "no device" from a refusal
 - `src/fingerprint_machine/adapters/windows/registry.py`  -  `LibRegistrySource`: registry through lib_registry (fake_winreg off Windows)
+- `src/fingerprint_machine/adapters/live_reading.py`  -  `read_live`: a reading taken now, with label, time and tool version; `collect`, `check` and `read_machine` all use it
 - `src/fingerprint_machine/adapters/cpuid.py`  -  `NativeCpuid`: CPUID through a machine-code stub in an executable page (x86-64, Windows and Linux), every question pinned to the lowest-numbered allowed CPU; `CpuidOff` for `--no-cpuid`
 - `src/fingerprint_machine/adapters/linux/sysfs.py`  -  `FilesystemReader` (files under a root, typed failures; a pipe, a socket or a character device other than the null device is refused) and `SysfsLinuxSource`, the real `LinuxSource`
 - `src/fingerprint_machine/adapters/linux/oserror.py`  -  `typed_os_error`: an `OSError` as `NeedsRootError`, `MissingPathError` or `SourceError`
@@ -146,7 +147,7 @@ moves or removes a module, a CLI option or a public name.
 ### Entry Points
 - `src/fingerprint_machine/entry.py`  -  Console-script entry point; wires production services before invoking the CLI
 - `src/fingerprint_machine/__main__.py`  -  Thin shim for `python -m`
-- `src/fingerprint_machine/__init__.py`  -  Public API exports
+- `src/fingerprint_machine/__init__.py`  -  Public API exports, described in `docs/library.md`
 - `src/fingerprint_machine/__init__conf__.py`  -  Package metadata constants
 
 ### Configuration Defaults
@@ -191,6 +192,7 @@ moves or removes a module, a CLI option or a public name.
 - `tests/test_logging.py`  -  Logging configuration model
 - `tests/test_logging_dotenv_isolation.py`  -  Only `LOG_*` lines of a `.env` reach the environment; an invalid `[lib_log_rich]` section or `LOG_*` variable is a configuration failure that leaves logging running
 - `tests/test_memory_logging.py`  -  Testing-composition logging runtime and the per-test logging reset
+- `tests/test_library.py`  -  The public API; runs the examples of `docs/library.md` and requires every exported name on that page
 - `tests/test_machine_cli.py`  -  collect, compare and check end to end on a recorded machine; `--no-cpuid`; the refusal on an OS that is neither Windows nor Linux; the Linux sections `collect --help` names
 - `tests/test_metadata.py`  -  Package metadata and PEP 561 marker tests
 - `tests/test_metadata_sync.py`  -  `__init__conf__` constants stay in sync with `pyproject.toml`

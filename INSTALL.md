@@ -10,16 +10,17 @@ and pipx need one that is already installed.
 ### 1. Install uv
 
 ```bash
-# Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
+# Linux, through your distribution's pipx
+pipx install uv
 ```
 
 ```powershell
 # Windows (PowerShell)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+winget install --id=astral-sh.uv -e
 ```
 
-Open a new terminal afterwards so `uv` and `uvx` are on the PATH.
+The [uv installation page](https://docs.astral.sh/uv/getting-started/installation/) lists every other way,
+its standalone installer included. Open a new terminal afterwards so `uv` and `uvx` are on the PATH.
 
 ### 2. Install the tool, with a cooldown
 

@@ -1,0 +1,92 @@
+"""The library surface: reading this machine from Python, and the page that documents it."""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+import fingerprint_machine as fm
+from fingerprint_machine import __init__conf__
+from fingerprint_machine.adapters.live_reading import read_live
+from fingerprint_machine.composition import build_testing
+
+if TYPE_CHECKING:
+    from fingerprint_machine.domain.json_types import JsonObject, JsonValue
+
+_PAGE = Path(__file__).resolve().parents[1] / "docs" / "library.md"
+_READABLE = sys.platform == "win32" or sys.platform.startswith("linux")
+_EXAMPLE = re.compile(r"^```python\n(.*?)^```", re.MULTILINE | re.DOTALL)
+
+
+def _obj(value: JsonValue) -> JsonObject:
+    assert isinstance(value, dict)
+    return value
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.skipif(not _READABLE, reason="reading a machine needs Windows or Linux")
+def test_read_machine_reads_the_machine_it_runs_on() -> None:
+    reading = fm.read_machine(label="licence", sections=[fm.Section.SMBIOS], cpuid=False)
+    meta = _obj(reading["meta"])
+    assert meta["label"] == "licence"
+    assert meta["tool_version"] == __init__conf__.version
+    taken = dt.datetime.fromisoformat(str(meta["collected_at"]))
+    assert abs(dt.datetime.now(dt.UTC) - taken) < dt.timedelta(minutes=5)
+    assert set(reading) == {"meta", "summary", "smbios"}
+
+
+@pytest.mark.os_macos
+@pytest.mark.skipif(_READABLE, reason="this machine can be read")
+def test_read_machine_refuses_a_system_it_cannot_read() -> None:
+    with pytest.raises(fm.UnsupportedPlatformError):
+        fm.read_machine()
+
+
+@pytest.mark.os_agnostic
+def test_cpuid_false_leaves_the_cpuid_section_out() -> None:
+    sources = build_testing().machine_sources()
+    assert "cpuid" in read_live(sources)
+    assert "cpuid" not in read_live(sources, cpuid=False)
+    assert "cpuid" not in read_live(sources, sections=[fm.Section.CPUID], cpuid=False)
+
+
+@pytest.mark.os_agnostic
+def test_an_empty_section_list_reads_no_section() -> None:
+    assert set(read_live(build_testing().machine_sources(), sections=[])) == {"meta", "summary"}
+
+
+@pytest.mark.os_agnostic
+def test_a_saved_reading_checks_against_itself(tmp_path: Path) -> None:
+    reading = read_live(build_testing().machine_sources())
+    fm.save_json(tmp_path / "a.json", reading)
+    assert fm.check(fm.load_reading(tmp_path / "a.json"), reading).comparison.differences() == []
+
+
+@pytest.mark.os_agnostic
+def test_the_library_page_documents_every_exported_name() -> None:
+    page = _PAGE.read_text(encoding="utf-8")
+    assert [name for name in fm.__all__ if f"`{name}" not in page] == []
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.skipif(not _READABLE, reason="the examples read the machine")
+def test_the_examples_of_the_library_page_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The page is executed top to bottom; its licence example must accept the machine it was issued on."""
+    monkeypatch.chdir(tmp_path)
+    blocks = _EXAMPLE.findall(_PAGE.read_text(encoding="utf-8"))
+    assert len(blocks) >= 3
+    space: dict[str, object] = {}
+    for block in blocks:
+        exec(compile(block, str(_PAGE), "exec"), space)  # noqa: S102 - our own documentation page, run to prove it works
+    matches = space["matches"]
+    assert callable(matches)
+    issued = {"a": "1", "b": "2", "c": "3"}
+    assert matches(issued, issued, needed=2)
+    assert matches(issued, {"a": "1", "b": "2", "c": "changed"}, needed=2)
+    assert not matches(issued, {"a": "1", "b": "changed"}, needed=2)
+    assert not matches({}, {}, needed=2)

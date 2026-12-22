@@ -12,20 +12,15 @@ unwritable output).
 
 from __future__ import annotations
 
-import dataclasses
-import datetime as dt
-import platform
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import rich_click as click
 
-from fingerprint_machine import __init__conf__
-
-from ....adapters.cpuid import CpuidOff
-from ....application.collect import Section, collect, default_sections
+from ....application.collect import Section
 from ....application.readings import ComparisonResult, check, compare_files, load_reading, save_json
 from ....domain.machine_errors import NotAReadingError, UnsupportedPlatformError
+from ...live_reading import read_live
 from ..constants import CLICK_CONTEXT_SETTINGS
 from ..context import get_cli_context
 from ..machine_output import (
@@ -64,24 +59,9 @@ def _json_options(func: Callable[..., None]) -> Callable[..., None]:
     return option("--json", "as_json", is_flag=True, help="Print the JSON envelope {ok, command, data, skipped}.")(func)
 
 
-def _now() -> str:
-    return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
-
-
 def _read_machine(ctx: click.Context, label: str | None, sections: tuple[str, ...], *, cpuid: bool) -> JsonObject:
-    sources = get_cli_context(ctx).services.machine_sources()
-    chosen = [Section(s) for s in sections] or default_sections(sources)
-    if not cpuid:
-        # Out of the section list, and a CPU that refuses, so no reader can map executable memory.
-        chosen = [s for s in chosen if s != Section.CPUID]
-        sources = dataclasses.replace(sources, cpuid=CpuidOff())
-    return collect(
-        sources,
-        label=label or platform.node() or "this machine",
-        collected_at=_now(),
-        tool_version=__init__conf__.version,
-        sections=chosen,
-    )
+    chosen = [Section(name) for name in sections] or None
+    return read_live(get_cli_context(ctx).services.machine_sources(), label=label, sections=chosen, cpuid=cpuid)
 
 
 def _finish_comparison(

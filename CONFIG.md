@@ -560,13 +560,14 @@ This approach keeps your customizations separate and safe from updates while sti
 
 ## Library Use
 
-You can import the configuration system directly in Python:
+You can read the merged configuration from Python. For reading a machine from Python see
+[the library guide](docs/library.md).
 
 ```python
-import fingerprint_machine as btcli
+import fingerprint_machine
 
 # Get the merged configuration object
-config = btcli.get_config()
+config = fingerprint_machine.get_config()
 print(config.as_dict())
 
 # Access specific sections

@@ -16,6 +16,7 @@ from ..adapters.config.loader import get_config, get_default_config_path
 # Machine sources
 from ..adapters.cpuid import NativeCpuid
 from ..adapters.linux.sysfs import SysfsLinuxSource
+from ..adapters.live_reading import read_live
 
 # Logging services
 from ..adapters.logging.setup import check_logging_config, init_logging
@@ -27,8 +28,9 @@ from ..domain.machine_errors import UnsupportedPlatformError
 # Static conformance assertions - pyright verifies that each adapter function
 # structurally satisfies its corresponding Protocol at type-check time.
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
+    from ..application.collect import Section
     from ..application.machine_ports import CpuidSource, LinuxSource, PlatformSource, RegistrySource
     from ..application.ports import (
         CheckLoggingConfig,
@@ -38,6 +40,7 @@ if TYPE_CHECKING:
         GetDefaultConfigPath,
         InitLogging,
     )
+    from ..domain.json_types import JsonObject
 
     _assert_get_config: GetConfig = get_config
     _assert_get_default_config_path: GetDefaultConfigPath = get_default_config_path
@@ -84,6 +87,30 @@ def machine_sources(*, platform: str = sys.platform) -> MachineSources:
         return LinuxSources(system=SysfsLinuxSource(), cpuid=NativeCpuid())
     msg = f"reading a machine needs Windows or Linux; this is {platform}. 'compare' works everywhere."
     raise UnsupportedPlatformError(msg)
+
+
+def read_machine(
+    *, label: str | None = None, sections: Sequence[Section] | None = None, cpuid: bool = True
+) -> JsonObject:
+    """Read the machine this program runs on, as ``fingerprint-machine collect`` does.
+
+    Without administrator or root rights the values that need them are missing or recorded as
+    errors; the call itself does not fail for that.
+
+    Args:
+        label: a name for the reading; the computer name when None.
+        sections: the sections to read; every section of this OS when None. The summary holds
+            only what these sections supply.
+        cpuid: False leaves the CPUID section out and never runs CPUID, which needs a page of
+            executable memory that endpoint security may flag.
+
+    Returns:
+        ``meta``, ``summary`` and one key per section read.
+
+    Raises:
+        UnsupportedPlatformError: neither Windows nor Linux.
+    """
+    return read_live(machine_sources(), label=label, sections=sections, cpuid=cpuid)
 
 
 def build_production(*, platform: str = sys.platform) -> AppServices:
@@ -153,4 +180,5 @@ __all__ = [
     "get_default_config_path",
     "init_logging",
     "machine_sources",
+    "read_machine",
 ]
