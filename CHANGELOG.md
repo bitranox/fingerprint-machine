@@ -82,6 +82,7 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 - `meta.schema_version` is 5. A 0.2.3 reading (version 4) compared with a newer one marks the rows
   only the newer one collects as newer-probe-only instead of counting them as differences.
+- Runtime floors raised: `lib_layered_config>=9.2.1` and `pwshpy>=1.23.0`.
 
 ### Fixed
 

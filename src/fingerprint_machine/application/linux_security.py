@@ -8,6 +8,8 @@ thing (``firmware_type``, ``secure_boot``, ``tpm``, ``ek_certificates``):
 * the TPM as sysfs describes it, and its EK certificates read from the TPM's NV indices
   (``0x01C00002`` RSA, ``0x01C0000A`` ECC) through ``/dev/tpmrm0``, public fields only. The
   device is ``root:tss``: unprivileged, the certificates record ``NeedsRootError``;
+* the EK's public key hash, taken from the RSA EK certificate;
+* the ssh host keys, type and fingerprint of each public key file;
 * kernel lockdown, the active LSMs, SELinux and AppArmor state (profile counts per mode, never
   the profile names), IMA;
 * device-mapper volumes: dm-crypt (with the LUKS header's version, cipher and UUID, read as root,

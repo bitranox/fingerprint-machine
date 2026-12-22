@@ -1,8 +1,8 @@
-"""The Windows OS bindings: what Windows itself keyed to a disk, a network or a TPM.
+"""The Windows OS bindings: what Windows itself keyed to a disk or a network.
 
 These rows record the identities the installed OS remembered for the hardware it ran on. They
 are the part of a machine a move most often breaks without anyone noticing: a drive letter that
-moves, a network that turns Public, a key bound to the old TPM.
+moves, a network that turns Public.
 
 Contents:
     * :func:`read_mounted_devices` - ``disks.mounted_devices``, the mount manager's partition ids.

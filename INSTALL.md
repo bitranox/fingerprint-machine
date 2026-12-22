@@ -56,14 +56,16 @@ uv pip install fingerprint-machine
 ## Running it as root on Linux
 
 Most Linux values are readable by any user; the raw SMBIOS table, the ACPI tables, full PCI config
-space, permanent MAC addresses and the TPM's EK certificate need root. sudo resets the PATH, so
-hand it the installed command's full path:
+space, wake-on-LAN settings, I/O port and memory addresses, the TPM's EK
+certificate, LUKS headers and root-only netplan and NetworkManager files need root. sudo resets the
+PATH, so hand it the installed command's full path:
 
 ```bash
 sudo "$(command -v fingerprint-machine)" collect --out machine.json
 ```
 
-On Windows, run it from an elevated prompt instead.
+On Windows, run it from an elevated prompt instead: BitLocker and some other security sources, the
+VM Generation ID, the boot configuration and the network location profiles need one.
 
 ## Verify installation
 

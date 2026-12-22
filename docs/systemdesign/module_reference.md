@@ -69,8 +69,8 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/application/windows_values.py`  -  Registry and CIM reader helpers for the Windows sections: an absent key as None, reader factories
 - `src/fingerprint_machine/application/windows_pci.py`  -  The Windows `pci` section: every PCI function with its ids, place in the device tree, device properties, allocated ranges and interrupts; system interrupt, I/O, memory and DMA tables
 - `src/fingerprint_machine/application/windows_hardware.py`  -  Every processor's registry description, the NUMA nodes, the SCSI device map with decoded INQUIRY and VPD, every monitor's EDID
-- `src/fingerprint_machine/application/windows_os_bindings.py`  -  what Windows keyed to a disk, a network or a TPM: `MountedDevices`, the BCD device elements, the network location profiles
-- `src/fingerprint_machine/application/windows_security.py`  -  The Windows `security` section's items: Secure Boot, TPM, BitLocker, Device Guard, LSA, Kernel DMA Protection, Defender, firewall, UAC, SmartScreen, Windows Update, Hello, credential providers
+- `src/fingerprint_machine/application/windows_os_bindings.py`  -  what Windows keyed to a disk or a network: `MountedDevices`, the BCD device elements, the network location profiles
+- `src/fingerprint_machine/application/windows_security.py`  -  The Windows `security` section's items: Secure Boot, TPM, EK certificates and public key hash, BitLocker, Device Guard, LSA, Kernel DMA Protection, Defender, firewall, UAC, SmartScreen, Windows Update, Hello, credential providers
 - `src/fingerprint_machine/application/linux_values.py`  -  `optional` (an absent file is None, any other refusal an error), integer files, link names, numeric directory names
 - `src/fingerprint_machine/application/linux_pci.py`  -  The Linux `pci` section: every device with its parent chain, ids, config space and interrupts; system interrupts, I/O and memory maps, DMA
 - `src/fingerprint_machine/application/linux_devices.py`  -  The Linux `devices` section: devices of the pci, usb, virtio, vmbus, scsi, input, platform and acpi buses, loaded modules, display EDIDs
@@ -102,7 +102,7 @@ moves or removes a module, a CLI option or a public name.
   - `commands/logging.py`  -  logdemo command
   - `commands/machine.py`  -  collect, compare, check commands
   - `machine_output.py`  -  JSON envelope, `--json-bare`, rich tables and `MachineExit` codes for the machine commands
-- `src/fingerprint_machine/adapters/windows/platform.py`  -  `PwshpyPlatformSource`: WMI/CIM through pwshpy, firmware tables, UEFI variables
+- `src/fingerprint_machine/adapters/windows/platform.py`  -  `PwshpyPlatformSource`: WMI/CIM through pwshpy, firmware tables, UEFI variables, the VM Generation ID
 - `src/fingerprint_machine/adapters/windows/firmware.py`  -  ctypes calls: `GetSystemFirmwareTable` (RSMB, ACPI), `GetFirmwareType`, `Tbsi_GetDeviceInfo`
 - `src/fingerprint_machine/adapters/windows/uefi_vars.py`  -  ctypes calls: one UEFI variable through `GetFirmwareEnvironmentVariableExW`, with `SeSystemEnvironmentPrivilege` enabled for the call and restored; the buffer and error rules
 - `src/fingerprint_machine/adapters/windows/devnode.py`  -  ctypes calls into cfgmgr32: one device property of a device instance, present or not

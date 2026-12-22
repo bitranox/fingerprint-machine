@@ -80,10 +80,13 @@ replace or delete it.
 
 It runs without root or elevation too. What only root or an administrator may read is then
 recorded as `{"error": "NeedsRootError: ... needs root (EACCES)"}` (Linux) or an access-denied error (Windows), and listed
-under `skipped` in the `--json` output; the rest of the reading is unaffected. On Linux that is the
-raw SMBIOS table with the system serial and UUID, the ACPI tables, the full PCI config space with
-the Device Serial Numbers, a NIC's permanent MAC address, the I/O port and memory addresses, and
-the TPM's EK certificate. On Windows it is mainly BitLocker and some other security sources.
+under `skipped` in the `--json` output; the rest of the reading is unaffected. On Linux that is
+mainly the raw SMBIOS table with the system serial and UUID, the ACPI tables, the full PCI config
+space with the Device Serial Numbers, a NIC's wake-on-LAN setting, the
+I/O port and memory addresses, the TPM's EK certificate and the EK public key hash taken from it,
+the header of a LUKS volume, and the netplan and NetworkManager files that only root may read. On
+Windows it is mainly BitLocker and some other security sources, the VM Generation ID, the boot
+configuration and the network location profiles.
 
 ### 3. Compare
 
@@ -237,6 +240,14 @@ A question that cannot be answered (a missing WMI class, access denied) is recor
   itself.
 - LUKS (Linux): version, UUID, label, cipher and data segments from the header, never a key
   slot, the master key digest, the salt or a LUKS2 token.
+- Mount passwords (Linux): a password written into an fstab or crypttab line is replaced by
+  `<redacted>`; the user name and the rest of the line stay.
+- Network passwords (Linux): networkd, NetworkManager and ifupdown files are recorded with the few
+  keys that bind a NIC by MAC address or name, so a Wi-Fi, 802.1X or VPN password is left out. A
+  netplan file is recorded by the SHA-256 of the whole file, passwords included: the hash does not
+  show a password, but someone who knows the rest of the file can test guesses against it.
+- ssh host keys (Linux): type and fingerprint of each public key, never the private key or the
+  comment.
 
 A reading still identifies the machine exactly (serials, MACs, SIDs, the Windows device id), so
 handle it like any other inventory data.
