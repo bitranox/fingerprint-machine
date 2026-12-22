@@ -74,6 +74,7 @@ def _string(text: str) -> bytes:
 
 _PNP0A08 = _dword(0x080AD041)
 _PNP0A03 = _dword(0x030AD041)
+_INTEGER_IDS = [(b"_UID", "uid"), (b"_ADR", "adr")]
 
 
 def _objects(result: JsonObject, *, key: str = "objects") -> dict[str, JsonObject]:
@@ -128,7 +129,7 @@ def test_an_id_named_in_a_scope_that_is_no_device_is_recorded_for_that_scope() -
 def test_a_hid_computed_by_a_method_is_counted_and_never_stored() -> None:
     result = _scan(_device(b"DEV0", _method(b"_HID", 0, b"\xa4" + _string("ABC0001"))))
     assert _objects(result)["\\DEV0"]["hid"] is None
-    assert result["computed"] == {"hid": 1, "cid": 0, "uid": 0}
+    assert result["computed"] == {"hid": 1, "cid": 0, "uid": 0, "adr": 0}
 
 
 @pytest.mark.os_agnostic
@@ -157,11 +158,55 @@ def test_a_device_declared_both_inside_and_outside_an_if_is_unconditional() -> N
 
 
 @pytest.mark.os_agnostic
-def test_an_id_set_under_a_condition_on_a_device_that_always_exists_counts_as_computed() -> None:
-    body = _device(b"DEV0") + _scope(b"DEV0", _if(b"\x01", _name(b"_UID", b"\x0a\x07")))
+@pytest.mark.parametrize(("name", "key"), _INTEGER_IDS)
+def test_an_id_set_under_a_condition_on_a_device_that_always_exists_counts_as_computed(name: bytes, key: str) -> None:
+    body = _device(b"DEV0") + _scope(b"DEV0", _if(b"\x01", _name(name, b"\x0a\x07")))
     result = _scan(body)
-    assert _objects(result)["\\DEV0"]["uid"] is None
-    assert result["computed"] == {"hid": 0, "cid": 0, "uid": 1}
+    assert _objects(result)["\\DEV0"][key] is None
+    assert result["computed"] == {"hid": 0, "cid": 0, "uid": 0, "adr": 0, key: 1}
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(("name", "key"), _INTEGER_IDS)
+def test_a_conditional_value_leaves_the_unconditional_one_in_place(name: bytes, key: str) -> None:
+    body = _device(b"DEV0", _name(name, b"\x01") + _if(b"\x01", _name(name, b"\x0a\x02")))
+    result = _scan(body)
+    assert _objects(result)["\\DEV0"][key] == 1
+    assert result["computed"] == {"hid": 0, "cid": 0, "uid": 0, "adr": 0, key: 1}
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(("name", "key"), _INTEGER_IDS)
+def test_a_conditional_device_keeps_the_ids_its_own_body_sets(name: bytes, key: str) -> None:
+    result = _scan(_if(b"\x01", _device(b"DEV0", _name(name, b"\x0a\x02"))))
+    assert _objects(result, key="conditional_objects")["\\DEV0"][key] == 2
+    assert result["computed"] == {"hid": 0, "cid": 0, "uid": 0, "adr": 0}
+
+
+@pytest.mark.os_agnostic
+def test_an_address_a_method_or_an_expression_gives_is_counted() -> None:
+    by_method = _device(b"DEV0", _method(b"_ADR", 0))
+    by_expression = _device(b"DEV1", _name(b"_ADR", b"\x72\x01\x01\x00"))
+    by_store = _device(b"DEV2") + b"\x70\x0a\x03\x5c\x2e" + b"DEV2" + b"_ADR"
+    result = _scan(by_method + by_expression + by_store)
+    assert [o["adr"] for o in _objects(result).values()] == [None, None, None]
+    assert result["computed"] == {"hid": 0, "cid": 0, "uid": 0, "adr": 3}
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        pytest.param(b"_HID", b"\x0e" + b"\xff" * 8, id="a 64-bit _HID"),
+        pytest.param(b"_CID", b"\x0e" + b"\xff" * 8, id="a 64-bit _CID"),
+        pytest.param(b"_ADR", _string("1F"), id="a text _ADR"),
+    ],
+)
+def test_a_constant_that_cannot_be_that_id_is_counted_and_not_dropped_unseen(name: bytes, value: bytes) -> None:
+    result = _scan(_device(b"DEV0", _name(name, value)))
+    found = _objects(result)["\\DEV0"]
+    assert (found["hid"], found["cids"], found["adr"]) == (None, [], None)
+    assert result["computed"] == {"hid": 0, "cid": 0, "uid": 0, "adr": 0, name.decode().strip("_").lower(): 1}
 
 
 @pytest.mark.os_agnostic
@@ -192,7 +237,7 @@ def test_a_method_declared_in_a_later_scope_is_read_with_its_argument_count() ->
 @pytest.mark.os_agnostic
 def test_a_store_at_load_time_into_a_uid_counts_that_uid_as_computed() -> None:
     result = _scan(_device(b"DEV0") + b"\x70\x0a\x03\x5c\x2e" + b"DEV0" + b"_UID" + _device(b"DEV1"))
-    assert result["computed"] == {"hid": 0, "cid": 0, "uid": 1}
+    assert result["computed"] == {"hid": 0, "cid": 0, "uid": 1, "adr": 0}
     assert "\\DEV1" in _objects(result)
 
 

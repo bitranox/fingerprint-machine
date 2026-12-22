@@ -137,18 +137,26 @@ def test_every_device_opcode_in_the_bytes_is_a_scanned_device() -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "key", "unseen"),
-    # The unread parts of the physical DSDT hold these.
-    [(b"_HID", "hid", {"physical DSDT": 3}), (b"_CID", "cids", {"physical DSDT": 1}), (b"_UID", "uid", {})],
+    ("name", "key", "unseen", "more_computed"),
+    [
+        # The unread parts of the physical DSDT hold the unseen Names and one _ADR method, and it
+        # stores an _ADR twice while it loads: one computed value more than it has methods.
+        (b"_HID", "hid", {"physical DSDT": 3}, {}),
+        (b"_CID", "cids", {"physical DSDT": 1}, {}),
+        (b"_UID", "uid", {}, {}),
+        (b"_ADR", "adr", {}, {"physical DSDT": 1}),
+    ],
 )
-def test_every_id_in_the_bytes_is_stored_or_counted_as_computed(name: bytes, key: str, unseen: dict[str, int]) -> None:
+def test_every_id_in_the_bytes_is_stored_or_counted_as_computed(
+    name: bytes, key: str, unseen: dict[str, int], more_computed: dict[str, int]
+) -> None:
     missing: dict[str, int] = {}
     for table, (raw, scan) in _tables().items():
         methods = len(re.findall(_METHOD_OP + _PKG_LENGTH + name, raw, re.DOTALL))
         stored = sum(o[key] not in (None, []) for o in _scanned(scan))
         computed = scan["computed"]
         assert isinstance(computed, dict)
-        assert computed[name.decode().strip("_").lower()] == methods, table
+        assert computed[name.decode().strip("_").lower()] == methods + more_computed.get(table, 0), table
         missing[table] = raw.count(_NAME_OP + name) - stored
     assert {table: count for table, count in missing.items() if count} == unseen
 

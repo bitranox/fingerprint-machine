@@ -97,8 +97,6 @@ class _IdName(StrEnum):
 
 
 _ID_BY_SEGMENT: Final[Mapping[str, _IdName]] = MappingProxyType({name.value: name for name in _IdName})
-# The ids whose computed values are counted.
-_COUNTED_IDS: Final = (_IdName.HID, _IdName.CID, _IdName.UID)
 
 
 class _UnreadableError(Exception):
@@ -134,7 +132,7 @@ class _Scan:
     data: bytes
     ones: int
     objects: dict[str, _Object] = field(default_factory=dict[str, _Object])
-    computed: dict[_IdName, int] = field(default_factory=lambda: dict.fromkeys(_COUNTED_IDS, 0))
+    computed: dict[_IdName, int] = field(default_factory=lambda: dict.fromkeys(_IdName, 0))
     # Last segments of every method this table declares or names External. A name read as an
     # argument is a plain reference only if it is not a method call, whose arguments follow it
     # and cannot be counted without the method; one sharing a method's name stops the scope.
@@ -291,6 +289,28 @@ def _cid_list(scan: _Scan, pos: int, end: int) -> tuple[list[str] | None, int]:
     return ids, package.end
 
 
+def _count_computed(scan: _Scan, name: _IdName | None) -> None:
+    """Count one more declaration of the id ``name`` whose value the scan does not know."""
+    if name is not None:
+        scan.computed[name] += 1
+
+
+def _store_id(target: _Object, name: _IdName, value: int | str | list[str]) -> bool:
+    """Store ``value`` on ``target`` and return True, or return False when it cannot be that id."""
+    text = None if isinstance(value, list) else _id_text(value)
+    if name == _IdName.HID and text is not None:
+        target.hid = text
+    elif name == _IdName.CID and (text is not None or isinstance(value, list)):
+        target.cids = value if isinstance(value, list) else [str(text)]
+    elif name == _IdName.UID and not isinstance(value, list):
+        target.uid = value
+    elif name == _IdName.ADR and isinstance(value, int):
+        target.adr = value
+    else:
+        return False
+    return True
+
+
 def _assign(scan: _Scan, scope: _Scope, name: _IdName, value: int | str | list[str] | None) -> None:
     """Store a constant id on the object ``scope`` declares; count one the scan could not read.
 
@@ -298,31 +318,14 @@ def _assign(scan: _Scan, scope: _Scope, name: _IdName, value: int | str | list[s
     so it is counted as computed rather than stored.
     """
     target = _record(scan, scope.path, scope.kind, conditional=scope.conditional)
-    if scope.conditional and not target.conditional and name != _IdName.ADR:
-        value = None
-    if name == _IdName.ADR:
-        target.adr = value if isinstance(value, int) else target.adr
-        return
-    if value is None:
-        scan.computed[name] += 1
-    elif name == _IdName.HID and not isinstance(value, list):
-        target.hid = _id_text(value)
-    elif name == _IdName.UID and not isinstance(value, list):
-        target.uid = value
-    elif name == _IdName.CID:
-        cids = value if isinstance(value, list) else [_id_text(value)]
-        target.cids = [c for c in cids if c is not None]
+    depends = scope.conditional and not target.conditional
+    if value is None or depends or not _store_id(target, name, value):
+        _count_computed(scan, name)
 
 
 def _id_name(path: tuple[str, ...]) -> _IdName | None:
     """Return which id ``path`` names, or None when its last segment is no id."""
     return _ID_BY_SEGMENT.get(path[-1]) if path else None
-
-
-def _count_computed(scan: _Scan, name: _IdName | None) -> None:
-    """Count one more declaration of the id ``name`` whose value the scan does not know."""
-    if name is not None and name in scan.computed:
-        scan.computed[name] += 1
 
 
 def _name(scan: _Scan, pos: int, scope: _Scope) -> int:
@@ -572,8 +575,8 @@ def scan_aml_names(table: bytes) -> JsonObject:
         scope holding an id: ``path``, ``scope_kind``, ``hid``, ``cids``, ``uid``, ``adr``),
         ``conditional_objects`` (the same for one declared only inside an ``If`` or ``Else``, so
         it may not exist on the running machine), ``computed`` (ids a method or an expression
-        sets, by ``hid``, ``cid``, ``uid``), ``skipped_conditional``
-        (``While`` blocks, and ``If`` blocks whose condition the scan cannot step over, left
+        sets, or that depend on a condition, by ``hid``, ``cid``, ``uid`` and ``adr``),
+        ``skipped_conditional`` (``While`` blocks, and ``If`` blocks whose condition the scan cannot step over, left
         unread) and ``stops`` (scopes whose rest could not be read; a cut table counts one).
 
     Examples:
