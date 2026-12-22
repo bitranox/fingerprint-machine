@@ -96,6 +96,11 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   two readings, which all share one signature, are compared with their own counterparts.
 - `compare` no longer counts the checksum of the `BGRT` table (the boot logo) as a changed machine:
   the table holds the memory address of the image, which the firmware can move on every boot.
+- The tables `collect`, `compare` and `check` print for people show every value as it is. A value in
+  square brackets, such as the address in `[fe80::1]:/export`, was missing from the table, and one
+  that looked like a closing tag (`[/b]`) ended the command with an error, with `--json` too.
+- `collect`, `compare` and `check` with `--json` or `--json-bare` no longer lay out the table for
+  people first, which took seconds for a large comparison.
 
 ## [0.2.3] - 2026-12-13
 

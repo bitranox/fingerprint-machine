@@ -95,8 +95,9 @@ def _finish_comparison(
 ) -> None:
     if out is not None:
         save_json(out, result.document)
-    human = render_comparison(result, diff_only=diff_only)
-    emit_success(mode, command, result.document, skipped=[], human=human)
+    emit_success(
+        mode, command, result.document, skipped=[], human=lambda: render_comparison(result, diff_only=diff_only)
+    )
     ctx.exit(int(MachineExit.DIFFERENT if result.comparison.differences() else MachineExit.DONE))
 
 
@@ -157,7 +158,13 @@ def cli_collect(
     except _REFUSALS as exc:
         emit_failure(mode, MachineCommand.COLLECT, exc)
         ctx.exit(int(MachineExit.ERROR))
-    emit_success(mode, MachineCommand.COLLECT, reading, skipped=skipped_answers(reading), human=render_reading(reading))
+    emit_success(
+        mode,
+        MachineCommand.COLLECT,
+        reading,
+        skipped=skipped_answers(reading),
+        human=lambda: render_reading(reading),
+    )
 
 
 @click.command(MachineCommand.COMPARE.value, context_settings=CLICK_CONTEXT_SETTINGS)

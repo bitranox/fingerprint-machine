@@ -24,11 +24,14 @@ from typing import TYPE_CHECKING
 
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 
 from ...domain.compare import DIFFERING, flatten
 from . import safe_console
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from ...application.readings import ComparisonResult
     from ...domain.json_types import JsonObject, JsonValue
 
@@ -76,15 +79,19 @@ def _print_json(document: JsonValue) -> None:
 
 
 def emit_success(
-    mode: OutputMode, command: MachineCommand, data: JsonValue, *, skipped: list[JsonValue], human: str
+    mode: OutputMode, command: MachineCommand, data: JsonValue, *, skipped: list[JsonValue], human: Callable[[], str]
 ) -> None:
-    """Print a successful result in ``mode``; ``human`` is the text for people."""
+    """Print a successful result in ``mode``; ``human`` builds the text for people.
+
+    It is called only when the mode prints that text: laying out the table of a large comparison
+    takes seconds, which a caller asking for JSON must not wait for.
+    """
     if mode == OutputMode.JSON:
         _print_json({"ok": True, "command": command.value, "data": data, "skipped": skipped})
     elif mode == OutputMode.JSON_BARE:
         _print_json(data)
     else:
-        safe_console.echo(human, nl=False)
+        safe_console.echo(human(), nl=False)
 
 
 def emit_failure(mode: OutputMode, command: MachineCommand, exc: Exception) -> None:
@@ -108,13 +115,19 @@ def _short(value: JsonValue, limit: int = 70) -> str:
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
+def _add_row(table: Table, *cells: str) -> None:
+    # Text, not str: rich reads a str cell as markup, so an address in brackets would vanish from
+    # the table and a value such as "[/b]" would end the program.
+    table.add_row(*(Text(cell) for cell in cells))
+
+
 def render_reading(reading: JsonObject) -> str:
     """Return the summary of a reading as a two-column table, plus any skipped questions."""
     table = Table(title="Machine identity (summary)", show_lines=False)
     table.add_column("field")
     table.add_column("value")
     for path, value in flatten(reading.get("summary", {})):
-        table.add_row(path, _short(value))
+        _add_row(table, path, _short(value))
     text = _render(table)
     skipped = skipped_answers(reading)
     if skipped:
@@ -129,13 +142,14 @@ def render_comparison(result: ComparisonResult, *, diff_only: bool) -> str:
     between two machines reads as the thing to adjust; it is empty for an operating-system value.
     """
     labels, score = result.labels, result.score
-    table = Table(title=f"{labels.original} -> {labels.actual}")
+    table = Table(title=Text(f"{labels.original} -> {labels.actual}"))
     for column in ("field", "original", "actual", "status", "source"):
         table.add_column(column)
     for row in result.comparison.rows:
         if diff_only and row.status not in DIFFERING:
             continue
-        table.add_row(row.path, _short(row.original, 40), _short(row.actual, 40), row.status.value, row.source or "")
+        original, actual = _short(row.original, 40), _short(row.actual, 40)
+        _add_row(table, row.path, original, actual, row.status.value, row.source or "")
     summary = f"identical: {score.identical} of {score.scored} scored fields ({score.identical_pct} %)\n"
     return _render(table) + summary
 

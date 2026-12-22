@@ -12,6 +12,7 @@ import pytest
 from click.testing import CliRunner
 from machine_builder import NIC_GUID, PLANTED_KEY, PVSCSI_WWID, machine_document
 
+from fingerprint_machine.adapters.cli.machine_output import MachineCommand, OutputMode, emit_success, render_reading
 from fingerprint_machine.adapters.cli.root import cli
 from fingerprint_machine.adapters.fixture import FixtureSources
 from fingerprint_machine.application.machine_ports import WindowsSources
@@ -341,3 +342,75 @@ def test_reading_a_machine_on_an_unsupported_os_is_refused_with_exit_2(verb: str
     assert error["type"] == "UnsupportedPlatformError"
     assert "Windows or Linux" in str(error["message"])
     assert "darwin" in str(error["message"])
+
+
+#: Values rich would read as markup: a closing tag that opens nothing ends the program, an address in
+#: brackets vanishes from the table, and an emoji code turns into a symbol.
+_MARKUP_LIKE = ("[/b]", "[fe80::1]:/export", "[red]x", ":smile:")
+
+
+def _two_readings(
+    tmp_path: Path, original: str, actual: str, *, field_name: str = "name", label: str = "base"
+) -> list[str]:
+    files: list[str] = []
+    for name, value in (("original", original), ("actual", actual)):
+        reading: JsonObject = {"meta": {"label": label}, "disks": {field_name: value}}
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(reading), encoding="utf-8")
+        files.append(str(path))
+    return files
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("value", _MARKUP_LIKE)
+@pytest.mark.parametrize("mode", [[], ["--json"], ["--json-bare"]], ids=["human", "json", "json-bare"])
+def test_compare_exits_with_its_normal_code_whatever_a_value_looks_like(
+    tmp_path: Path, value: str, mode: list[str]
+) -> None:
+    files = _two_readings(tmp_path, value, "plain")
+    result = CliRunner().invoke(cli, ["compare", *files, *mode], obj=_machine())
+    assert result.exit_code == 1, repr(result.exception)
+    assert value in result.stdout
+
+
+@pytest.mark.os_agnostic
+def test_a_comparison_shows_both_bracketed_addresses(tmp_path: Path) -> None:
+    code, out = _run(["compare", *_two_readings(tmp_path, "[fe80::1]:/export", "[fe80::2]:/export")], _machine())
+    assert code == 1
+    assert "[fe80::1]:/export" in out
+    assert "[fe80::2]:/export" in out
+
+
+@pytest.mark.os_agnostic
+def test_a_comparison_shows_its_title_and_field_names_as_they_are(tmp_path: Path) -> None:
+    files = _two_readings(tmp_path, "a", "b", field_name="[red]field", label="[red]host")
+    code, out = _run(["compare", *files], _machine())
+    assert code == 1
+    assert "[red]host -> [red]host" in out
+    assert "disks.[red]field" in out
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("value", _MARKUP_LIKE)
+def test_the_summary_table_shows_a_value_as_it_is(value: str) -> None:
+    text = render_reading({"summary": {"name": value, "[red]field": 1}})
+    assert value in text
+    assert "[red]field" in text
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("mode", [OutputMode.JSON, OutputMode.JSON_BARE])
+def test_the_text_for_people_is_not_built_when_the_mode_prints_json(
+    mode: OutputMode, capsys: pytest.CaptureFixture[str]
+) -> None:
+    built: list[str] = []
+
+    def _human() -> str:
+        built.append("human")
+        return "text\n"
+
+    emit_success(mode, MachineCommand.COLLECT, {"a": 1}, skipped=[], human=_human)
+    assert built == []
+    assert '"a": 1' in capsys.readouterr().out
+    emit_success(OutputMode.HUMAN, MachineCommand.COLLECT, {"a": 1}, skipped=[], human=_human)
+    assert (built, capsys.readouterr().out) == (["human"], "text\n")
