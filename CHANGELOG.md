@@ -104,6 +104,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   field. The entries of `acpi.names` are matched the same way.
 - `compare` no longer counts the checksum of the `BGRT` table (the boot logo) as a changed machine:
   the table holds the memory address of the image, which the firmware can move on every boot.
+- `collect --help` says what a Linux reading holds. It said that only CPUID is read on Linux, while
+  the reading holds every Linux section, with serial numbers, MAC addresses and machine ids.
 - The tables `collect`, `compare` and `check` print for people show text that looks like
   markup as it is. A value in square brackets, such as the address in `[fe80::1]:/export`, was
   missing from the table, and one that looked like a closing tag (`[/b]`) ended the command with an

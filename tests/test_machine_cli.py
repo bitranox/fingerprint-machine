@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -16,6 +17,7 @@ from fingerprint_machine.adapters.cli.machine_output import MachineCommand, Outp
 from fingerprint_machine.adapters.cli.main import main
 from fingerprint_machine.adapters.cli.root import cli
 from fingerprint_machine.adapters.fixture import FixtureSources
+from fingerprint_machine.application.collect_linux import LINUX_SECTIONS
 from fingerprint_machine.application.machine_ports import WindowsSources
 from fingerprint_machine.composition import build_production, build_testing
 from fingerprint_machine.domain.cpuid import CpuidRegs
@@ -516,3 +518,12 @@ def test_json_carries_a_value_unchanged(tmp_path: Path, mode: str, char: str) ->
     code, out = _run(["compare", *_two_readings(tmp_path, f"EV{char}IL", "b"), mode], _machine())
     assert code == 1
     assert json.dumps(f"EV{char}IL", ensure_ascii=False) in out
+
+
+@pytest.mark.os_agnostic
+def test_the_collect_help_names_every_section_a_linux_reading_holds() -> None:
+    code, out = _run(["collect", "--help"], _machine())
+    assert code == 0
+    linux = " ".join(out.split()).partition("On Linux")[2].partition("Product keys")[0]
+    words = set(re.findall(r"[a-z]+", linux.lower()))
+    assert {section.value for section in LINUX_SECTIONS} - words == set()

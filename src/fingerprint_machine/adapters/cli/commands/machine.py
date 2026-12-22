@@ -137,8 +137,10 @@ def cli_collect(
 
     On Windows: SMBIOS, ACPI, firmware, CPU and CPUID, memory, disks, every network adapter with
     its PCI location and settings, every device, Windows ids and licensing, TPM and security
-    state. On Linux this version reads CPUID; the other sections follow. Product keys are masked
-    to their last five characters.
+    state. On Linux: SMBIOS, ACPI, UEFI variables, the platform (kernel, distribution, machine id,
+    hypervisor), CPU and CPUID, memory, disks, every network interface, PCI and other devices,
+    TPM and security state, and the guest agent services. A reading holds serial numbers, MAC
+    addresses and ids of this machine. Product keys are masked to their last five characters.
 
     \f
     Example:
