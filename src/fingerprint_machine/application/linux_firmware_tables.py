@@ -33,7 +33,7 @@ from .guard import Answer, ask
 from .linux_files import file_values, item_section, optional_dir
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from ..domain.json_types import JsonObject, JsonValue
     from ..domain.smbios_entry import SmbiosEntryPoint
@@ -124,15 +124,15 @@ def _table_files(src: LinuxSource) -> Iterator[str]:
             yield name
 
 
-def _table_header(src: LinuxSource, name: str) -> JsonObject:
-    # The header's fields, or the refusal, sit beside the file name.
-    header = ask(lambda: decode_acpi_header(src.read_bytes(f"{_ACPI}/{name}")))
-    return {"file": name, **(header.value if isinstance(header, Answer) else header.as_json())}
+def _table_row(src: LinuxSource, name: str, decode: Callable[[bytes], JsonObject]) -> JsonObject:
+    # What the decoder says of the table, or the refusal, sits beside the file name.
+    found = ask(lambda: decode(src.read_bytes(f"{_ACPI}/{name}")))
+    return {"file": name, **(found.value if isinstance(found, Answer) else found.as_json())}
 
 
 def _acpi_tables(src: LinuxSources) -> JsonValue:
     # One table read at a time: the DSDT alone can be a megabyte.
-    headers: list[JsonValue] = [_table_header(src.system, name) for name in _table_files(src.system)]
+    headers: list[JsonValue] = [_table_row(src.system, name, decode_acpi_header) for name in _table_files(src.system)]
     return headers
 
 
@@ -148,15 +148,10 @@ def _waet(src: LinuxSources) -> JsonValue:
     return decode_waet(src.system.read_bytes(f"{_ACPI}/WAET"))
 
 
-def _table_names(src: LinuxSource, name: str) -> JsonObject:
-    names = ask(lambda: definition_block_names(src.read_bytes(f"{_ACPI}/{name}")))
-    return {"file": name, **(names.value if isinstance(names, Answer) else names.as_json())}
-
-
 def _acpi_names(src: LinuxSources) -> JsonValue:
     # The kernel names a table file after its signature, a repeated one with a number behind it.
     files = (n for n in _table_files(src.system) if n.rpartition("/")[2].startswith(("DSDT", "SSDT")))
-    names: list[JsonValue] = [_table_names(src.system, name) for name in files]
+    names: list[JsonValue] = [_table_row(src.system, name, definition_block_names) for name in files]
     return names
 
 

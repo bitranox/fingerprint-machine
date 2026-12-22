@@ -138,18 +138,19 @@ def _acpi_names(src: WindowsSources) -> JsonValue:
     return names + refused
 
 
+def _firmware_table(src: WindowsSources, signature: bytes) -> bytes | None:
+    """The firmware's first table with this signature, or None when it has none."""
+    return next((table for table in src.platform.acpi_tables() if table[:4] == signature), None)
+
+
 def _waet(src: WindowsSources) -> JsonValue:
-    for table in src.platform.acpi_tables():
-        if table[:4] == b"WAET":
-            return decode_waet(table)
-    return {"present": False}
+    table = _firmware_table(src, b"WAET")
+    return {"present": False} if table is None else decode_waet(table)
 
 
 def _msdm(src: WindowsSources) -> JsonValue:
-    for table in src.platform.acpi_tables():
-        if table[:4] == b"MSDM":
-            return msdm_product_key(table)
-    return {"present": False, "product_key": None}
+    table = _firmware_table(src, b"MSDM")
+    return {"present": False, "product_key": None} if table is None else msdm_product_key(table)
 
 
 def _acpi_registry(src: WindowsSources) -> JsonValue:
