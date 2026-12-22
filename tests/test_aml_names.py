@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import reduce
 from typing import TYPE_CHECKING
 
 import pytest
@@ -11,19 +12,22 @@ from hypothesis import strategies as st
 from fingerprint_machine.domain.aml_names import scan_aml_names
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fingerprint_machine.domain.json_types import JsonObject
 
 _PKG_ONE_BYTE_MAX = 0x3F
-_PKG_TWO_BYTE_MAX = 0x0FFF
+# Deeper than the scan follows nested blocks or nested operands.
+_TOO_DEEP = 70
 
 
 def _pkg(body: bytes) -> bytes:
     """Prefix ``body`` with the PkgLength that counts itself (ACPI 20.2.4)."""
     if len(body) + 1 <= _PKG_ONE_BYTE_MAX:
         return bytes([len(body) + 1]) + body
-    total = len(body) + 2
-    assert total <= _PKG_TWO_BYTE_MAX
-    return bytes([0x40 | (total & 0x0F), total >> 4]) + body
+    follow = next(n for n in (1, 2, 3) if len(body) + 1 + n < 1 << (4 + 8 * n))
+    total = len(body) + 1 + follow
+    return bytes([follow << 6 | (total & 0x0F)]) + (total >> 4).to_bytes(follow, "little") + body
 
 
 def _table(body: bytes, *, signature: bytes = b"SSDT", revision: int = 2) -> bytes:
@@ -52,6 +56,10 @@ def _if(predicate: bytes, body: bytes) -> bytes:
 
 def _else(body: bytes) -> bytes:
     return b"\xa1" + _pkg(body)
+
+
+def _nested(level: Callable[[bytes], bytes], core: bytes, levels: int = _TOO_DEEP) -> bytes:
+    return reduce(lambda inner, _: level(inner), range(levels), core)
 
 
 def _dword(value: int) -> bytes:
@@ -231,6 +239,75 @@ def test_a_table_cut_short_counts_a_stop_and_keeps_what_it_read() -> None:
 @given(st.binary(max_size=400))
 def test_arbitrary_bytes_never_raise_and_name_only_well_formed_paths(body: bytes) -> None:
     result = scan_aml_names(_table(body))
-    for path in _objects(result):
+    for path in (*_objects(result), *_objects(result, key="conditional_objects")):
         assert path.startswith("\\")
         assert all(len(segment) == 4 for segment in path[1:].split(".") if segment)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    "level",
+    [
+        # Named from the root, so the nesting grows and the path does not.
+        pytest.param(lambda inner: _device(b"\\DEV0", inner), id="Device"),
+        pytest.param(lambda inner: _scope(b"\\\0", inner), id="Scope"),
+        pytest.param(lambda inner: _if(b"\x01", inner), id="If"),
+        pytest.param(_else, id="Else"),
+    ],
+)
+def test_blocks_nested_past_the_limit_cost_one_stop_and_nothing_after_them(level: Callable[[bytes], bytes]) -> None:
+    result = _scan(_nested(level, _device(b"\\DEEP")) + _device(b"DEVZ"))
+    assert result["stops"] == 1
+    assert "\\DEEP" not in {**_objects(result), **_objects(result, key="conditional_objects")}
+    assert "\\DEVZ" in _objects(result)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    "operand",
+    [
+        pytest.param(lambda inner: b"\x92" + inner, id="LNot"),
+        pytest.param(lambda inner: b"MTHD" + inner, id="method call"),
+    ],
+)
+def test_operands_nested_past_the_limit_stop_the_scope(operand: Callable[[bytes], bytes]) -> None:
+    store = b"\x70" + _nested(operand, b"\x01") + b"\x60"  # Store(LNot(LNot(...)), Local0)
+    assert _scan(_method(b"MTHD", 1) + store)["stops"] == 1
+
+
+@pytest.mark.os_agnostic
+def test_a_power_resource_s_body_starts_after_its_level_and_order() -> None:
+    power = b"\x5b\x84" + _pkg(b"PRS0" + b"\x01\x02\x03" + _name(b"_UID", b"\x0a\x07"))
+    result = _scan(power)
+    assert (_objects(result)["\\PRS0"]["uid"], result["stops"]) == (7, 0)
+
+
+@pytest.mark.os_agnostic
+def test_a_method_declared_external_is_called_with_its_argument_count() -> None:
+    external = b"\x15" + b"GBAS" + b"\x08\x01"  # External(GBAS, MethodObj, 1 argument)
+    region = b"\x5b\x80" + b"REG0" + b"\x00" + b"GBAS" + b"\x0a\x05" + b"\x0a\x10"
+    result = _scan(external + region + _device(b"DEV0"))
+    assert (set(_objects(result)), result["stops"]) == ({"\\DEV0"}, 0)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("counts", [(1, 2), (2, 1)])
+def test_a_call_whose_method_name_has_two_argument_counts_stops_the_scope(counts: tuple[int, int]) -> None:
+    methods = _device(b"DEVA", _method(b"GBAS", counts[0])) + _device(b"DEVB", _method(b"GBAS", counts[1]))
+    region = b"\x5b\x80" + b"REG0" + b"\x00" + b"GBAS" + b"\x0a\x05" * counts[1] + b"\x0a\x10"
+    result = _scan(methods + _device(b"DEVC", region))
+    assert (set(_objects(result)), result["stops"]) == ({"\\DEVA", "\\DEVB", "\\DEVC"}, 1)
+
+
+@pytest.mark.os_agnostic
+def test_a_create_field_is_stepped_over_with_its_buffer_index_and_size() -> None:
+    create = b"\x5b\x13" + b"BUF0" + b"\x0a\x08" + b"\x0a\x10" + b"FLD0"
+    result = _scan(create + _device(b"DEV0"))
+    assert (set(_objects(result)), result["stops"]) == ({"\\DEV0"}, 0)
+
+
+@pytest.mark.os_agnostic
+def test_a_while_block_is_skipped_and_counted() -> None:
+    loop = b"\xa2" + _pkg(b"\x01" + _device(b"DEVA"))
+    result = _scan(loop + _device(b"DEVB"))
+    assert (set(_objects(result)), result["skipped_conditional"], result["stops"]) == ({"\\DEVB"}, 1, 0)
