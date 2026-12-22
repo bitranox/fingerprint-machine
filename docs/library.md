@@ -77,13 +77,20 @@ def _hashes(part: str, values: list[str | None]) -> list[str]:
     return sorted(hmac.new(KEY, f"{part}={v}".encode(), hashlib.sha256).hexdigest() for v in clean)
 
 
+def can_issue(ids: dict[str, list[str]]) -> bool:
+    return len(ids) >= 3  # with two parts, one copied id would be enough
+
+
 def matches(issued: dict[str, list[str]], now: dict[str, list[str]]) -> bool:
     same = sum(bool(set(ids) & set(now.get(part, []))) for part, ids in issued.items())
     return same >= max(1, (len(issued) + 1) // 2)
 
 
 issued = machine_hashes()  # when you issue the licence
-print(matches(issued, machine_hashes()))  # at every start
+if can_issue(issued):
+    print(matches(issued, machine_hashes()))  # at every start
+else:
+    print("too few ids for a licence bound to this machine")
 ```
 
 `machine_id` is `/etc/machine-id` on Linux and `MachineGuid` on Windows. Before you rely on this:
@@ -94,7 +101,9 @@ print(matches(issued, machine_hashes()))  # at every start
   The binding stops a casual copy, not a determined user.
 - On Linux the UUID and the serials are readable by root only, and are `None` for an ordinary user.
   Issue and check the licence with the same rights.
-- Do not issue a licence when `machine_hashes()` has fewer than two parts: one id is no real binding.
+- Issue a licence only when `machine_hashes()` has at least three parts. With two, a copy that shares
+  one id would pass. An ordinary user on Linux can get only two, for example `os` and `nics`; such a
+  machine needs another check, for example activation on your server.
 - Cloned VMs often share `machine_id`, and moving a VM to another hypervisor can change every id
   but that one. Plan a way to issue a licence again.
 - These values can count as personal data. Store the hashes, not the reading.

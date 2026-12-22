@@ -6,6 +6,13 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-22
+
+### Changed
+
+- The licence example in the library guide and in the skill issues a licence only when at least three
+  parts of the machine can be read (`can_issue()`). It allowed two, and then a copy sharing one id passed.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

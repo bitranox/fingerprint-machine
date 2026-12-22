@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from fingerprint_machine.domain.json_types import JsonObject, JsonValue
 
 _PAGE = Path(__file__).resolve().parents[1] / "docs" / "library.md"
+_SKILL = Path(__file__).parents[1] / "skills" / "fingerprint-machine" / "SKILL.md"
 _READABLE = sys.platform == "win32" or sys.platform.startswith("linux")
 _EXAMPLE = re.compile(r"^```python\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
@@ -91,3 +92,16 @@ def test_the_examples_of_the_library_page_run(tmp_path: Path, monkeypatch: pytes
     assert matches(issued, {**issued, "board": ["u2", "s2", "b2"], "nics": ["m2"]})
     assert not matches(issued, {"os": ["o1"], "board": ["u2"], "disks": ["d2"], "nics": ["m2"]})
     assert not matches({}, {})
+    # Two parts would pass on one copied id, so no licence is issued for them.
+    can_issue = space["can_issue"]
+    assert callable(can_issue)
+    assert can_issue({part: issued[part] for part in ("os", "disks", "nics")})
+    assert not can_issue({part: issued[part] for part in ("os", "nics")})
+
+
+@pytest.mark.os_agnostic
+def test_the_skill_carries_the_licence_functions_of_the_library_page() -> None:
+    page, skill = (path.read_text(encoding="utf-8") for path in (_PAGE, _SKILL))
+    functions = page[page.index("def machine_hashes") : page.index("issued = machine_hashes()")].strip()
+    assert "def can_issue" in functions
+    assert functions in skill

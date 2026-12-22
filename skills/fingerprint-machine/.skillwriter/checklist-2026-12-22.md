@@ -86,3 +86,21 @@ Gaps declined:
 Tiers: opus x9, haiku x9 (3 scenarios x 3 rounds each).
 
 Decisions: none - new skill, no earlier rule to add to, remove or reject
+
+## Licence example: at least three parts
+
+- [x] User decision 2026-12-22: "Need three parts". The half rule in `matches()` stays.
+- [x] RED: opus and haiku, given the two-part text, both issue a licence for a machine with only `os`
+      and `nics`, quoting "fewer than two parts". Two repo tests fail: no `can_issue` on the page.
+- [x] GREEN: opus and haiku (2 cells) both refuse that machine, quoting "Issue only when `can_issue()`
+      is true: at least three parts."; both still issue for `os`, `disks`, `nics` and still fail that
+      licence when only `os` is unchanged. No RED answer was lost.
+- [x] The page's example is executed by `tests/test_library.py`, `can_issue()` with three and two parts
+      included; a second test requires the skill's functions to equal the page's.
+- [x] After GREEN, "often gets only two (`os` and `nics`)" became "can get only two, for example": an
+      ordinary user in a Linux container read `os` and `disks`. The rule itself did not change.
+- [x] Gaps declined: how to build the online activation, how to re-issue and how to treat an offline
+      customer are the vendor's design; a clone sharing two ids passes, which the clone bullet states;
+      a USB disk as the third part is named in the text above the bullets.
+- [x] Gap declined: "half" for three parts is settled by the code beside it, `(3 + 1) // 2` = 2.
+- Decisions: none - this repository keeps no decision ledger

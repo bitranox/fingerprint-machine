@@ -167,6 +167,10 @@ def _hashes(part: str, values: list[str | None]) -> list[str]:
     return sorted(hmac.new(KEY, f"{part}={v}".encode(), hashlib.sha256).hexdigest() for v in clean)
 
 
+def can_issue(ids: dict[str, list[str]]) -> bool:
+    return len(ids) >= 3  # with two parts, one copied id would be enough
+
+
 def matches(issued: dict[str, list[str]], now: dict[str, list[str]]) -> bool:
     same = sum(bool(set(ids) & set(now.get(part, []))) for part, ids in issued.items())
     return same >= max(1, (len(issued) + 1) // 2)
@@ -181,17 +185,18 @@ the ids are counted per part and not one by one.
   installer must start the hashing as the user who runs the program (on Linux for example
   `runuser -u USER -- ...`), or leave it to the program's first start. Otherwise a part that can
   never match counts against every Linux customer.
-- Refuse to issue a licence, or check online, when `machine_hashes()` has fewer than two parts:
-  one id is no real binding. With exactly two parts, one match is enough. A Linux VM's disks often
-  have no serial.
+- **Issue only when `can_issue()` is true: at least three parts.** With two, a copy that shares one
+  id would pass. An ordinary user on Linux can get only two, for example `os` and `nics`: only root
+  reads `board`, and a VM's disks often have no serial. Do not issue a machine-bound licence there:
+  use another check, for example activation on your server.
 - Sign the licence file (for example with Ed25519) on your own server and ship only the public key.
   `KEY` ships in your program and can be extracted: it only makes the ids harder to guess from the
   file. The signature is what proves a licence is yours.
 - An administrator can change these ids and a VM host can set all of them. This stops a casual
   copy, not a determined user.
 - Cloned VMs often share `machine_id`, sometimes disk serials too, and then pass the check. A move
-  to another hypervisor can change everything but `machine_id`, and then a licence with three or
-  four parts fails it. Plan how such a customer gets a new licence.
+  to another hypervisor can change everything but `machine_id`, and then the licence fails it. Plan
+  how such a customer gets a new licence.
 - The ids can be personal data: store the hashes, never the reading.
 
 The API also has `save_json`, `load_reading`, `check` and `compare_files`:
