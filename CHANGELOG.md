@@ -6,6 +6,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 ### Added
 
 - `platform.vm_generation_id`: the VM Generation ID, the id a hypervisor changes when a VM is

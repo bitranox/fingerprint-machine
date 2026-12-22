@@ -1,6 +1,6 @@
 [project]
 name = "fingerprint-machine"
-version = "0.2.3"
+version = "0.3.0"
 description = "Read a Windows or Linux machine's identity (SMBIOS, CPUID, PCI, NICs, serials, TPM) as JSON, compare readings"
 readme = "README.md"
 requires-python = ">=3.15"
