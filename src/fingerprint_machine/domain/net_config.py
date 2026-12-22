@@ -274,8 +274,9 @@ _NETWORKD_KEYS: Final = frozenset(
         "NetDev.Name",
     }
 )
-#: NetworkManager keys that bind a NIC (nm-settings-keyfile(5)). Every other key is dropped:
-#: a keyfile also holds Wi-Fi psk, 802.1X and VPN passwords.
+#: NetworkManager keys that bind a NIC (nm-settings-keyfile(5), nm-settings-nmcli(5)); the denylist is
+#: the newer name of the blacklist, and NetworkManager reads both. Every other key is dropped: a
+#: keyfile also holds Wi-Fi psk, 802.1X and VPN passwords.
 _NM_KEYS: Final = frozenset(
     {
         "connection.id",
@@ -284,9 +285,14 @@ _NM_KEYS: Final = frozenset(
         "ethernet.mac-address",
         "ethernet.cloned-mac-address",
         "ethernet.mac-address-blacklist",
+        "ethernet.mac-address-denylist",
+        "wifi.mac-address",
+        "wifi.cloned-mac-address",
+        "wifi.mac-address-blacklist",
+        "wifi.mac-address-denylist",
     }
 )
-_NM_ALIASES: Final = MappingProxyType({"802-3-ethernet": "ethernet"})
+_NM_ALIASES: Final = MappingProxyType({"802-3-ethernet": "ethernet", "802-11-wireless": "wifi"})
 #: Keywords that end the options of the iface before them: interfaces(5) for ifupdown, plus
 #: ifupdown2's "vlan" (its parser ends an iface at source, source-directory, allow-*, auto, iface
 #: and vlan, and reports any other line after them as an error, never as the iface's option).

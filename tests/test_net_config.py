@@ -213,6 +213,47 @@ def test_a_networkmanager_profile_records_its_mac_and_interface(tmp_path: Path) 
     ]
 
 
+def _wifi_profile(section: str) -> str:
+    return (
+        "[connection]\nid=Office\ntype=wifi\n\n"
+        f"[{section}]\nssid=Qx7ssid\nmac-address=02:00:00:00:00:0A\ncloned-mac-address=02:00:00:00:00:0B\n"
+        "mac-address-blacklist=02:00:00:00:00:0C;\nmac-address-denylist=02:00:00:00:00:0D;02:00:00:00:00:0E;\n\n"
+        f"[{section}-security]\nkey-mgmt=wpa-psk\npsk=Hj5kpw\nwep-key0=Mv2wpw\n"
+    )
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("section", ["wifi", "802-11-wireless"])
+def test_a_wifi_profile_records_every_mac_it_names_and_no_secret(tmp_path: Path, section: str) -> None:
+    rows = _config(tmp_path, {"etc/NetworkManager/system-connections/office.nmconnection": _wifi_profile(section)})
+    assert rows == [
+        {
+            "path": "/etc/NetworkManager/system-connections/office.nmconnection",
+            "kind": "networkmanager",
+            "keys": {
+                "connection.id": ["Office"],
+                "wifi.mac-address": ["02:00:00:00:00:0A"],
+                "wifi.cloned-mac-address": ["02:00:00:00:00:0B"],
+                "wifi.mac-address-blacklist": ["02:00:00:00:00:0C;"],
+                "wifi.mac-address-denylist": ["02:00:00:00:00:0D;02:00:00:00:00:0E;"],
+            },
+        }
+    ]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("section", ["ethernet", "802-3-ethernet"])
+def test_an_ethernet_denylist_is_recorded_like_the_blacklist_it_replaces(tmp_path: Path, section: str) -> None:
+    text = f"[{section}]\nmac-address-blacklist=02:00:00:00:00:0C\nmac-address-denylist=02:00:00:00:00:0D\n"
+    rows = _config(tmp_path, {"etc/NetworkManager/system-connections/wired.nmconnection": text})
+    assert [r["keys"] for r in rows if isinstance(r, dict)] == [
+        {
+            "ethernet.mac-address-blacklist": ["02:00:00:00:00:0C"],
+            "ethernet.mac-address-denylist": ["02:00:00:00:00:0D"],
+        }
+    ]
+
+
 @pytest.mark.os_agnostic
 def test_networkmanager_secrets_never_reach_the_reading(tmp_path: Path) -> None:
     files = {

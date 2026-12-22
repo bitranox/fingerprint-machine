@@ -54,8 +54,9 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   A match on `PROGRAM`, `IMPORT{program}` or another command records the key only, and
   assignments such as `RUN` are never recorded.
 - `network.config_files` (Linux): each network configuration file that binds a NIC by MAC address
-  or name. networkd `.network`, `.link` and `.netdev` files and NetworkManager keyfiles with their
-  MAC and name keys only, so Wi-Fi, 802.1X and VPN secrets in a keyfile are never recorded; each
+  or name. networkd `.network`, `.link` and `.netdev` files and NetworkManager keyfiles
+  (wired and Wi-Fi profiles) with their MAC and name keys only, so Wi-Fi, 802.1X and VPN secrets in
+  a keyfile are never recorded; each
   netplan YAML file by the SHA-256 of the whole file, as `sha256sum` prints it (the hash covers any
   password the file holds); ifupdown's `interfaces` files with their iface names and `hwaddress`.
 - `smbios.caches`, `smbios.port_connectors`, `smbios.system_boot` and `smbios.tpm_devices`: SMBIOS
