@@ -53,6 +53,10 @@ _ONES_32, _ONES_64 = 0xFFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF
 _INT64_REVISION = 2
 # Deeper than any firmware nests; a hostile table cannot exhaust the interpreter's stack.
 _MAX_DEPTH: Final = 64
+# The longest path read. Names are relative, so nested scopes add up to paths far longer than the
+# bytes that spell them, and every object keeps its own: unbounded, a table of a few
+# hundred KB can exhaust the memory. Real firmware stays below ten segments.
+_MAX_SEGMENTS: Final = 64
 _SEG_LEAD: Final = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ_")
 _SEG_REST: Final = _SEG_LEAD | frozenset(b"0123456789")
 _EISA_LETTER_BITS, _EISA_LETTER_BASE, _EISA_NUMBER = 0x1F, 0x40, 0xFFFF
@@ -208,6 +212,8 @@ def _name_string(scan: _Scan, pos: int, end: int, scope: tuple[str, ...]) -> tup
     if lead == _ZERO:
         return base, pos + 1
     count, pos = (2, pos + 1) if lead == _DUAL else (_byte(scan, pos + 1, end), pos + 2) if lead == _MULTI else (1, pos)
+    if len(base) + count > _MAX_SEGMENTS:
+        raise _UnreadableError
     segments = tuple(_segment(scan, pos + _SEG * i, end) for i in range(count))
     return base + segments, pos + _SEG * count
 

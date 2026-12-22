@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tracemalloc
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -399,3 +400,53 @@ def test_an_id_on_an_object_another_table_declares_is_listed_under_its_path(name
     result = _scan(_name(_OF_DEV1 + name, b"\x0a\x07"))
     found = _objects(result)["\\DEV1"]
     assert (found["scope_kind"], found[key]) == ("scope", 7)
+
+
+def _multi(segments: int) -> bytes:
+    return b"\x2f" + bytes([segments]) + b"SEG0" * segments
+
+
+def _peak(table: bytes) -> int:
+    tracemalloc.start()
+    try:
+        scan_aml_names(table)
+        return tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.mark.os_agnostic
+def test_a_path_longer_than_any_firmware_writes_stops_its_scope() -> None:
+    longest = _scope(_multi(63), _device(b"DEV0"))
+    longer = _scope(_multi(64), _device(b"DEV0") + _device(b"DEV1"))
+    result = _scan(longest + longer + _device(b"DEV2"))
+    assert (len(_objects(result)), result["stops"]) == (2, 1)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        # Scopes in scopes, each adding the most segments one name can hold.
+        pytest.param([_multi(255)] * 60, id="past the longest path"),
+        pytest.param([_multi(63)], id="at the longest path"),
+    ],
+)
+def test_the_memory_a_scan_takes_grows_with_the_table_and_not_with_its_paths(prefix: list[bytes]) -> None:
+    def table(devices: int) -> bytes:
+        body = _device(b"DEV0", _name(b"_UID", b"\x01")) * devices
+        for name in prefix:
+            body = _scope(name, body)
+        # Distinct names, so that every device is an object of its own.
+        return _table(b"".join(_numbered(body, devices)))
+
+    small, large = table(500), table(1000)
+    per_byte = [_peak(raw) / len(raw) for raw in (small, large)]
+    assert max(per_byte) < 200
+    assert _peak(large) < 2.5 * _peak(small)
+
+
+def _numbered(body: bytes, devices: int) -> list[bytes]:
+    parts = body.split(b"DEV0")
+    assert len(parts) == devices + 1
+    return [parts[0], *(f"D{i:03X}".encode() + part for i, part in enumerate(parts[1:]))]
