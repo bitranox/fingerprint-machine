@@ -120,7 +120,7 @@ def _gpt_device(part: str = _GUID, disk: str = _DISK_GUID, *, style: int = 0) ->
     return head + uuid.UUID(part).bytes_le + struct.pack("<II", style, 0) + uuid.UUID(disk).bytes_le + bytes(16)
 
 
-def _boot_configuration(elements: dict[str, JsonValue] | None, *, object_type: int = 0x10200003) -> JsonValue:
+def _boot_configuration(elements: dict[str, JsonValue] | None, *, object_type: JsonValue = 0x10200003) -> JsonValue:
     """The ``windows.boot_configuration`` row for one BCD object holding ``elements`` (None: no store)."""
     document = machine_document()
     if elements is not None:
@@ -224,6 +224,24 @@ def test_an_object_without_a_description_string_records_none() -> None:
     row = json_object(_boot_configuration({"21000001": {"hex": _gpt_device().hex()}}, object_type=0x10100002))
     assert json_object(row[_OS_LOADER])["type"] == "0x10100002"
     assert json_object(row[_OS_LOADER])["description"] is None
+
+
+@pytest.mark.os_agnostic
+def test_a_type_or_description_of_another_kind_is_kept_as_stored() -> None:
+    row = json_object(_boot_configuration({"12000004": 7}, object_type="0x10200003"))
+    assert json_object(row[_OS_LOADER]) == {
+        "type": {"kind": "unknown", "value": "0x10200003"},
+        "description": {"kind": "unknown", "value": 7},
+        "devices": {},
+    }
+
+
+@pytest.mark.os_agnostic
+def test_an_element_key_that_is_no_hex_id_costs_only_itself() -> None:
+    elements: dict[str, JsonValue] = {"21000001": {"hex": _gpt_device().hex()}, "zz": {"hex": "00"}}
+    devices = json_object(json_object(json_object(_boot_configuration(elements))[_OS_LOADER])["devices"])
+    assert json_object(devices["21000001"])["partition_guid"] == _GUID
+    assert devices["zz"] == {"error": "SourceError: zz is not a BCD element id"}
 
 
 @pytest.mark.os_agnostic

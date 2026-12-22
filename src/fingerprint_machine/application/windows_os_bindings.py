@@ -12,10 +12,12 @@ Contents:
 
 from __future__ import annotations
 
+import string
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from ..domain.bcd import decode_bcd_device, is_device_element
+from ..domain.machine_errors import SourceError
 from ..domain.mounted_devices import decode_mounted_device
 from .guard import Refusal, ask, guarded
 from .windows_values import optional_subkeys, registry_json, values
@@ -59,20 +61,33 @@ def _element(src: WindowsSources, key: str) -> RegistryData:
     return src.registry.values(key).get("Element")
 
 
-def _description(src: WindowsSources, elements_key: str) -> str | None:
+def _description(src: WindowsSources, elements_key: str) -> JsonValue:
     text = _element(src, rf"{elements_key}\{_DESCRIPTION_ELEMENT}")
-    return text if isinstance(text, str) else None
+    return text if text is None or isinstance(text, str) else _as_stored(text)
 
 
-def _device_element(src: WindowsSources, key: str) -> JsonObject:
-    data = _element(src, key)
+def _object_type(data: RegistryData) -> JsonValue:
+    if data is None:
+        return None
+    return f"0x{data:08x}" if isinstance(data, int) else _as_stored(data)
+
+
+def _is_element_id(name: str) -> bool:
+    return bool(name) and all(c in string.hexdigits for c in name)
+
+
+def _device_element(src: WindowsSources, elements_key: str, element_id: str) -> JsonObject:
+    if not _is_element_id(element_id):
+        raise SourceError(f"{element_id} is not a BCD element id")
+    data = _element(src, rf"{elements_key}\{element_id}")
     return decode_bcd_device(data) if isinstance(data, bytes) else _as_stored(data)
 
 
 def _bcd_object(src: WindowsSources, object_id: str) -> JsonObject:
     """One BCD object: its type, its description and its device elements decoded.
 
-    An element Windows refuses is recorded as that refusal in its own place.
+    An element Windows refuses is recorded as that refusal in its own place, and so is one whose
+    key is no element id, because nothing says what it holds.
 
     Raises:
         SourceError: the object's ``Description`` or its list of elements cannot be read.
@@ -82,12 +97,12 @@ def _bcd_object(src: WindowsSources, object_id: str) -> JsonObject:
     elements_key = key + r"\Elements"
     element_ids = src.registry.subkeys(elements_key)
     devices: JsonObject = {
-        element_id: guarded(lambda key=rf"{elements_key}\{element_id}": _device_element(src, key))
+        element_id: guarded(lambda name=element_id: _device_element(src, elements_key, name))
         for element_id in element_ids
-        if is_device_element(element_id)
+        if not _is_element_id(element_id) or is_device_element(element_id)
     }
     return {
-        "type": f"0x{object_type:08x}" if isinstance(object_type, int) else None,
+        "type": _object_type(object_type),
         "description": guarded(lambda: _description(src, elements_key))
         if _DESCRIPTION_ELEMENT in element_ids
         else None,
