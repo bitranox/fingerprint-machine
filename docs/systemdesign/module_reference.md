@@ -90,7 +90,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/adapters/cli/`  -  CLI adapter package:
   - `__init__.py`  -  Public facade
   - `constants.py`  -  Shared constants
-  - `safe_console.py`  -  Encode-safe terminal output; use `safe_console.echo` instead of `click.echo`
+  - `safe_console.py`  -  Encode-safe terminal output; use `safe_console.echo` instead of `click.echo`, and `safe_console.spell_unseen` for text from a reading or a file name, so no control or invisible character of it reaches the terminal
   - `exit_codes.py`  -  POSIX exit codes (ExitCode IntEnum)
   - `context.py`  -  Click context helpers (`CLIContext`) and the traceback preference state
   - `config_load.py`  -  Configuration load for the CLI; records a load failure, `require_config` refuses with exit 78, `check_logging` checks the logging settings of a configuration reloaded by `config --profile`, refusing them as the root does

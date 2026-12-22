@@ -25,6 +25,7 @@ Contents
 * :func:`ascii_fallback` - transliterate text for a target encoding
 * :func:`encode_safe` - degrade text only when the encoding rejects it
 * :func:`echo` - the :func:`click.echo` replacement every module uses
+* :func:`spell_unseen` - spell out the control and invisible characters of text from elsewhere
 * :func:`safe_stream` - the same protection for a writer this module does not
   own, such as the one a :class:`rich.console.Console` writes through
 """
@@ -33,6 +34,7 @@ from __future__ import annotations
 
 import codecs
 import sys
+import unicodedata
 from typing import IO, TYPE_CHECKING, Any, Final, TextIO
 
 import rich_click as click
@@ -75,6 +77,50 @@ _REGISTERED: dict[str, str] = {}
 #: Bytes a terminal reading 8-bit controls obeys (C1: 0x80-0x9F). A stream's own handler that would
 #: write one raw for an unencodable character gets ``?`` instead.
 _C1_CONTROL_BYTES: Final[range] = range(0x80, 0xA0)
+
+
+#: Unicode categories a terminal obeys or shows nothing for: controls (ESC, C1, line feed), format
+#: characters (bidi controls, zero-width space and joiners, tags), and line and paragraph separators.
+_UNSEEN_CATEGORIES: Final[frozenset[str]] = frozenset({"Cc", "Cf", "Zl", "Zp"})
+
+#: Characters of other categories that Unicode shows as nothing (Default_Ignorable_Code_Point):
+#: fillers, variation selectors and reserved code points. ``unicodedata`` has no property for them.
+_UNSEEN_RANGES: Final[tuple[range, ...]] = (
+    range(0x034F, 0x0350),  # combining grapheme joiner
+    range(0x115F, 0x1161),  # Hangul fillers
+    range(0x17B4, 0x17B6),  # Khmer inherent vowels
+    range(0x180B, 0x1810),  # Mongolian variation selectors
+    range(0x2065, 0x2066),  # reserved
+    range(0x3164, 0x3165),  # Hangul filler
+    range(0xFE00, 0xFE10),  # variation selectors
+    range(0xFFA0, 0xFFA1),  # halfwidth Hangul filler
+    range(0xFFF0, 0xFFF9),  # reserved
+    range(0xE0000, 0xE1000),  # tags and supplementary variation selectors
+)
+
+
+def _is_unseen(char: str) -> bool:
+    return unicodedata.category(char) in _UNSEEN_CATEGORIES or any(ord(char) in codes for codes in _UNSEEN_RANGES)
+
+
+def spell_unseen(text: str) -> str:
+    """Return `text` with each control or invisible character written as its Python escape.
+
+    For text this program did not write: a value, label or field name of a reading, or a file name.
+    Printed raw, an ESC in it sets the window title or clears the screen, and a bidi control or a
+    zero-width space makes two different values look the same. The character is spelled out, not
+    dropped, so the difference stays visible. Everything printable, in any script, is kept.
+
+    A line break is spelled out too, so call this on the piece of foreign text before laying it out,
+    never on finished output.
+
+    Examples:
+        >>> print(spell_unseen("EV" + chr(0x1B) + "]0;" + chr(0x202E) + "IL"))
+        EV\\x1b]0;\\u202eIL
+    """
+    if text.isascii() and text.isprintable():
+        return text
+    return "".join(char.encode("unicode_escape").decode("ascii") if _is_unseen(char) else char for char in text)
 
 
 def _streams_own_replacement(error: UnicodeEncodeError, stream_errors: str) -> str | bytes:
@@ -312,4 +358,5 @@ __all__ = [
     "echo",
     "encode_safe",
     "safe_stream",
+    "spell_unseen",
 ]

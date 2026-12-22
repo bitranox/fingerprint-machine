@@ -13,6 +13,7 @@ from click.testing import CliRunner
 from machine_builder import NIC_GUID, PLANTED_KEY, PVSCSI_WWID, machine_document
 
 from fingerprint_machine.adapters.cli.machine_output import MachineCommand, OutputMode, emit_success, render_reading
+from fingerprint_machine.adapters.cli.main import main
 from fingerprint_machine.adapters.cli.root import cli
 from fingerprint_machine.adapters.fixture import FixtureSources
 from fingerprint_machine.application.machine_ports import WindowsSources
@@ -414,3 +415,104 @@ def test_the_text_for_people_is_not_built_when_the_mode_prints_json(
     assert '"a": 1' in capsys.readouterr().out
     emit_success(OutputMode.HUMAN, MachineCommand.COLLECT, {"a": 1}, skipped=[], human=_human)
     assert (built, capsys.readouterr().out) == (["human"], "text\n")
+
+
+#: Characters that drive a terminal, break a line, or reorder or hide the text around them.
+_UNSEEN = (
+    *("\x1b", "\x07", "\x00", "\x7f", "\x9b", "\r", "\n", "\t"),
+    *map(chr, (0x202E, 0x2066, 0x200B, 0x200D, 0xFEFF, 0x2028, 0x3164, 0xFE0F, 0xE0001)),
+)
+
+#: What a file name can hold: everything above but the NUL.
+_UNSEEN_IN_A_FILE_NAME = tuple(char for char in _UNSEEN if char != "\x00")
+
+
+def _name_of(char: str) -> str:
+    return f"U+{ord(char):04X}"
+
+
+def _assert_only_spelled_out(text: str, char: str) -> None:
+    """`text` holds ``EV<char>IL`` with the character spelled out, and no unseen character itself."""
+    assert f"EV{char.encode('unicode_escape').decode('ascii')}IL" in text
+    assert [ascii(unseen) for unseen in _UNSEEN if unseen != "\n" and unseen in text] == []
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("char", _UNSEEN, ids=_name_of)
+@pytest.mark.parametrize("place", ["value", "field_name", "label"])
+def test_a_comparison_spells_out_what_a_terminal_would_obey_or_hide(tmp_path: Path, place: str, char: str) -> None:
+    texts = {"value": "a", "field_name": "name", "label": "base"} | {place: f"EV{char}IL"}
+    files = _two_readings(tmp_path, texts["value"], "b", field_name=texts["field_name"], label=texts["label"])
+    code, out = _run(["compare", *files], _machine())
+    assert code == 1
+    _assert_only_spelled_out(out, char)
+
+
+@pytest.mark.os_agnostic
+def test_two_values_that_differ_only_in_an_unseen_character_look_different(tmp_path: Path) -> None:
+    code, out = _run(["compare", *_two_readings(tmp_path, "host", f"ho{chr(0x200B)}st")], _machine())
+    assert code == 1
+    assert "host" in out
+    assert "ho\\u200bst" in out
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("char", _UNSEEN, ids=_name_of)
+def test_check_spells_out_what_the_baseline_file_holds(tmp_path: Path, char: str) -> None:
+    baseline, _ = _two_readings(tmp_path, f"EV{char}IL", "", label=f"EV{char}IL")
+    code, out = _run(["check", baseline], _machine())
+    # The fresh reading has no such field, so nothing counts as different; the row is shown anyway.
+    assert code == 0
+    _assert_only_spelled_out(out, char)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("char", _UNSEEN, ids=_name_of)
+def test_the_summary_table_spells_out_a_field_name_and_a_value(char: str) -> None:
+    text = render_reading({"summary": {"name": f"EV{char}IL", f"EV{char}IL": 1}})
+    _assert_only_spelled_out(text, char)
+    assert text.count("EV\\") == 2
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("char", _UNSEEN_IN_A_FILE_NAME, ids=_name_of)
+@pytest.mark.parametrize("command", ["compare", "check"])
+def test_a_refusal_spells_out_the_name_of_the_file(tmp_path: Path, command: str, char: str) -> None:
+    """A shell pattern can hand over a file name nobody typed. Windows allows no such name for some of these."""
+    junk = tmp_path / f"EV{char}IL"
+    try:
+        junk.write_text("{}", encoding="utf-8")
+    except OSError:
+        pytest.skip("this file system takes no such file name")
+    files = [str(junk)] * (2 if command == "compare" else 1)
+    result = CliRunner().invoke(cli, [command, *files], obj=_machine())
+    assert result.exit_code == 2
+    _assert_only_spelled_out(result.stderr, char)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("char", _UNSEEN_IN_A_FILE_NAME, ids=_name_of)
+def test_a_usage_error_spells_out_a_surplus_argument(
+    tmp_path: Path, char: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = _two_readings(tmp_path, "a", "b")
+    assert main(["compare", *files, f"EV{char}IL"], services_factory=_machine()) == 2
+    _assert_only_spelled_out(capsys.readouterr().err, char)
+
+
+@pytest.mark.os_agnostic
+def test_printable_text_of_any_script_is_shown_as_it_is(tmp_path: Path) -> None:
+    text = "".join(map(chr, (0xFC, 0xDF, 0x4E2D, 0x3000, 0x6587, 0xA0, 0x1F600))) + "\\x1b"
+    code, out = _run(["compare", *_two_readings(tmp_path, text, "b", label=text)], _machine())
+    assert code == 1
+    # The title twice, both cells of the label row, and the value itself.
+    assert out.count(text) == 5
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("char", _UNSEEN, ids=_name_of)
+@pytest.mark.parametrize("mode", ["--json", "--json-bare"])
+def test_json_carries_a_value_unchanged(tmp_path: Path, mode: str, char: str) -> None:
+    code, out = _run(["compare", *_two_readings(tmp_path, f"EV{char}IL", "b"), mode], _machine())
+    assert code == 1
+    assert json.dumps(f"EV{char}IL", ensure_ascii=False) in out

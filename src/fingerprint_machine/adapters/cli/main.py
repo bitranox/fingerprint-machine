@@ -64,7 +64,7 @@ def _run_cli(argv: Sequence[str] | None, *, services_factory: Callable[[], AppSe
         )
         return exit_code if isinstance(exit_code, int) else 0
     except click.ClickException as exc:
-        exc.show()
+        _printable(exc).show()
         return exc.exit_code
     except BaseException as exc:
         # Catch BaseException (not just Exception) to handle SystemExit, KeyboardInterrupt,
@@ -75,6 +75,18 @@ def _run_cli(argv: Sequence[str] | None, *, services_factory: Callable[[], AppSe
         length_limit = TRACEBACK_VERBOSE_LIMIT if tracebacks_enabled else TRACEBACK_SUMMARY_LIMIT
         lib_cli_exit_tools.print_exception_message(trace_back=tracebacks_enabled, length_limit=length_limit)
         return lib_cli_exit_tools.get_system_exit_code(exc)
+
+
+def _printable(exc: click.ClickException) -> click.ClickException:
+    """Return `exc` with the control and invisible characters of its message spelled out.
+
+    click quotes and escapes an argument in every error but one: a surplus argument, which it puts
+    into a plain ``UsageError`` as it is, and which can be a file name a shell pattern found. The
+    subclasses build their text themselves, line breaks included, so they are left alone.
+    """
+    if type(exc) is not click.UsageError:
+        return exc
+    return click.UsageError(safe_console.spell_unseen(exc.message), exc.ctx)
 
 
 def main(

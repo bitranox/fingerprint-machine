@@ -8,6 +8,9 @@ Machine output follows one contract for every command:
   caller parsing standard output always gets JSON.
 * Warnings and progress go to standard error, never into the parsed stream.
 
+Text for people spells out the control and invisible characters a reading or a file name holds
+(:func:`.safe_console.spell_unseen`); JSON carries every value unchanged.
+
 Contents:
     * :class:`MachineExit` - the exit codes.
     * :class:`OutputMode` - how a command prints.
@@ -97,7 +100,7 @@ def emit_success(
 def emit_failure(mode: OutputMode, command: MachineCommand, exc: Exception) -> None:
     """Print a failure: a JSON object in the JSON modes, one ``Error:`` line on stderr otherwise."""
     if mode == OutputMode.HUMAN:
-        safe_console.echo(f"Error: {exc}", err=True)
+        safe_console.echo(f"Error: {safe_console.spell_unseen(str(exc))}", err=True)
         return
     error: JsonObject = {"type": type(exc).__name__, "message": str(exc)}
     _print_json({"ok": False, "command": command.value, "error": error})
@@ -115,10 +118,15 @@ def _short(value: JsonValue, limit: int = 70) -> str:
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
+def _foreign(text: str) -> Text:
+    # Text, not str: rich reads a str as markup, so an address in brackets would vanish from the
+    # table and a value such as "[/b]" would end the program. Text still passes ESC and the C1
+    # controls on to the terminal, hence the spelling out.
+    return Text(safe_console.spell_unseen(text))
+
+
 def _add_row(table: Table, *cells: str) -> None:
-    # Text, not str: rich reads a str cell as markup, so an address in brackets would vanish from
-    # the table and a value such as "[/b]" would end the program.
-    table.add_row(*(Text(cell) for cell in cells))
+    table.add_row(*(_foreign(cell) for cell in cells))
 
 
 def render_reading(reading: JsonObject) -> str:
@@ -142,7 +150,7 @@ def render_comparison(result: ComparisonResult, *, diff_only: bool) -> str:
     between two machines reads as the thing to adjust; it is empty for an operating-system value.
     """
     labels, score = result.labels, result.score
-    table = Table(title=Text(f"{labels.original} -> {labels.actual}"))
+    table = Table(title=_foreign(f"{labels.original} -> {labels.actual}"))
     for column in ("field", "original", "actual", "status", "source"):
         table.add_column(column)
     for row in result.comparison.rows:
