@@ -18,8 +18,8 @@ Contents:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -127,6 +127,21 @@ class _Scope:
     # Inside an If or Else body: what is declared here exists only when the condition holds.
     conditional: bool = False
 
+    def child(self, path: tuple[str, ...], *, kind: str, end: int) -> _Scope:
+        """Return the scope a declaration at ``path`` opens inside this one, one level deeper."""
+        return replace(self, path=path, kind=kind, end=end, depth=self.depth + 1)
+
+    def inside_if(self, end: int) -> _Scope:
+        """Return this same scope inside an If or Else body, one level deeper."""
+        return replace(self, end=end, depth=self.depth + 1, conditional=True)
+
+
+class _Package(NamedTuple):
+    """Where a PkgLength's construct ends, and where its content starts after the length bytes."""
+
+    end: int
+    body: int
+
 
 def _byte(scan: _Scan, pos: int, end: int) -> int:
     if pos >= end:
@@ -134,8 +149,8 @@ def _byte(scan: _Scan, pos: int, end: int) -> int:
     return scan.data[pos]
 
 
-def _pkg_length(scan: _Scan, pos: int, end: int) -> tuple[int, int]:
-    """Return the end the PkgLength at ``pos`` names and the position after its bytes."""
+def _package(scan: _Scan, pos: int, end: int) -> _Package:
+    """Read the PkgLength at ``pos``, which may not reach past ``end``."""
     lead = _byte(scan, pos, end)
     count = lead >> _PKG_COUNT_SHIFT
     if count == 0:
@@ -147,7 +162,7 @@ def _pkg_length(scan: _Scan, pos: int, end: int) -> tuple[int, int]:
     stop = pos + length
     if length <= count or stop > end:
         raise _UnreadableError
-    return stop, pos + 1 + count
+    return _Package(end=stop, body=pos + 1 + count)
 
 
 def _segment(scan: _Scan, pos: int, end: int) -> str:
@@ -204,7 +219,7 @@ def _constant(scan: _Scan, pos: int, end: int) -> tuple[int | str | None, int]:
     if number is not None:
         return number
     if scan.data[pos] in (_BUFFER, _PACKAGE, _VAR_PACKAGE):
-        return None, _pkg_length(scan, pos + 1, end)[0]
+        return None, _package(scan, pos + 1, end).end
     raise _UnreadableError
 
 
@@ -238,16 +253,16 @@ def _record(scan: _Scan, path: tuple[str, ...], kind: str, *, conditional: bool)
 
 def _cid_list(scan: _Scan, pos: int, end: int) -> tuple[list[str] | None, int]:
     """Read a _CID Package of constant ids; None when any element is not a constant id."""
-    stop, pos = _pkg_length(scan, pos + 1, end)
-    count, pos = _byte(scan, pos, stop), pos + 1
+    package = _package(scan, pos + 1, end)
+    count, pos = _byte(scan, package.body, package.end), package.body + 1
     ids: list[str] = []
     for _ in range(count):
-        value, pos = _constant(scan, pos, stop)
+        value, pos = _constant(scan, pos, package.end)
         text = _id_text(value) if value is not None else None
         if text is None:
-            return None, stop
+            return None, package.end
         ids.append(text)
-    return ids, stop
+    return ids, package.end
 
 
 def _assign(scan: _Scan, scope: _Scope, name: str, value: int | str | list[str] | None) -> None:
@@ -304,27 +319,26 @@ _RECORDED_KINDS: Final = frozenset({"device", "processor", "power_resource", "th
 
 def _enter(scan: _Scan, pos: int, scope: _Scope, kind: str, fixed: int) -> int:
     """Walk one nested scope whose PkgLength starts at ``pos``; return the position after it."""
-    stop, pos = _pkg_length(scan, pos, scope.end)
-    path, pos = _name_string(scan, pos, stop, scope.path)
+    package = _package(scan, pos, scope.end)
+    path, pos = _name_string(scan, package.body, package.end, scope.path)
     if kind in _RECORDED_KINDS:
         _record(scan, path, kind, conditional=scope.conditional)
-    inner = _Scope(path=path, kind=kind, end=stop, depth=scope.depth + 1, conditional=scope.conditional)
-    _walk(scan, inner, pos + fixed)
-    return stop
+    _walk(scan, scope.child(path, kind=kind, end=package.end), pos + fixed)
+    return package.end
 
 
 def _method(scan: _Scan, pos: int, scope: _Scope) -> int:
-    stop, pos = _pkg_length(scan, pos + 1, scope.end)
-    path, at = _name_string(scan, pos, stop, scope.path)
+    package = _package(scan, pos + 1, scope.end)
+    path, at = _name_string(scan, package.body, package.end, scope.path)
     if path:
-        _note_method(scan, path[-1], _byte(scan, at, stop) & _METHOD_ARGS)
+        _note_method(scan, path[-1], _byte(scan, at, package.end) & _METHOD_ARGS)
     if path and path[-1] in _ID_NAMES and path[:-1] == scope.path:
         scan.computed[path[-1]] += 1
-    return stop
+    return package.end
 
 
 def _skip_package(scan: _Scan, pos: int, scope: _Scope) -> int:
-    return _pkg_length(scan, pos + 1, scope.end)[0]
+    return _package(scan, pos + 1, scope.end).end
 
 
 def _skip_counted(scan: _Scan, pos: int, scope: _Scope) -> int:
@@ -334,21 +348,21 @@ def _skip_counted(scan: _Scan, pos: int, scope: _Scope) -> int:
 
 def _if(scan: _Scan, pos: int, scope: _Scope) -> int:
     """Walk an If body as conditional; a predicate the scan cannot step over skips the block."""
-    stop, at = _pkg_length(scan, pos + 1, scope.end)
-    bounded = _Scope(path=scope.path, kind=scope.kind, end=stop, depth=scope.depth + 1, conditional=True)
+    package = _package(scan, pos + 1, scope.end)
+    inner = scope.inside_if(package.end)
     try:
-        at = _term_arg(scan, at, bounded)
+        body = _term_arg(scan, package.body, inner)
     except _UnreadableError:
         scan.conditional_skipped += 1
-        return stop
-    _walk(scan, bounded, at)
-    return stop
+        return package.end
+    _walk(scan, inner, body)
+    return package.end
 
 
 def _else(scan: _Scan, pos: int, scope: _Scope) -> int:
-    stop, at = _pkg_length(scan, pos + 1, scope.end)
-    _walk(scan, _Scope(path=scope.path, kind=scope.kind, end=stop, depth=scope.depth + 1, conditional=True), at)
-    return stop
+    package = _package(scan, pos + 1, scope.end)
+    _walk(scan, scope.inside_if(package.end), package.body)
+    return package.end
 
 
 def _alias(scan: _Scan, pos: int, scope: _Scope) -> int:
@@ -364,12 +378,11 @@ def _external(scan: _Scan, pos: int, scope: _Scope) -> int:
 
 
 def _scope_op(scan: _Scan, pos: int, scope: _Scope) -> int:
-    stop, at = _pkg_length(scan, pos + 1, scope.end)
-    path, at = _name_string(scan, at, stop, scope.path)
+    package = _package(scan, pos + 1, scope.end)
+    path, body = _name_string(scan, package.body, package.end, scope.path)
     kind = scan.objects[_record_text(path)].kind if _record_text(path) in scan.objects else "scope"
-    inner = _Scope(path=path, kind=kind, end=stop, depth=scope.depth + 1, conditional=scope.conditional)
-    _walk(scan, inner, at)
-    return stop
+    _walk(scan, scope.child(path, kind=kind, end=package.end), body)
+    return package.end
 
 
 def _record_text(path: tuple[str, ...]) -> str:
@@ -466,7 +479,7 @@ def _extended(scan: _Scan, pos: int, scope: _Scope) -> int:
         kind, fixed = _SCOPE_KINDS[op]
         return _enter(scan, pos + 2, scope, kind, fixed)
     if op in (_EXT_FIELD, _EXT_INDEX_FIELD, _EXT_BANK_FIELD):
-        return _pkg_length(scan, pos + 2, scope.end)[0]
+        return _package(scan, pos + 2, scope.end).end
     if op == _EXT_MUTEX:
         return _name_string(scan, pos + 2, scope.end, scope.path)[1] + 1
     if op == _EXT_EVENT:
