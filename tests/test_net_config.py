@@ -11,6 +11,7 @@ from linux_builder import write_linux_tree
 from linux_system_tree import Guest, system_answers, write_system_tree
 
 from fingerprint_machine.adapters.fixture import FixtureLinuxSource
+from fingerprint_machine.application.guard import guarded
 from fingerprint_machine.application.linux_net_config import read_config_files, read_naming_rules
 from fingerprint_machine.application.machine_ports import DEFAULT_MAX_BYTES
 from fingerprint_machine.domain.machine_errors import NeedsRootError
@@ -136,7 +137,7 @@ password=Fg6tpw
 
 
 class _RootOnly(FixtureLinuxSource):
-    """The fixture, except that one path refuses as a file only root may read."""
+    """The fixture, except that one file or directory refuses as one only root may read."""
 
     def __init__(self, root: Path, refused: str) -> None:
         super().__init__(root, system_answers(Guest.KVM))
@@ -153,6 +154,10 @@ class _RootOnly(FixtureLinuxSource):
     def read_bytes(self, path: str, *, max_bytes: int = DEFAULT_MAX_BYTES) -> bytes:
         self._check(path)
         return super().read_bytes(path, max_bytes=max_bytes)
+
+    def list_dir(self, path: str) -> list[str]:
+        self._check(path)
+        return super().list_dir(path)
 
 
 def _tree(tmp_path: Path, files: dict[str, str]) -> Path:
@@ -351,6 +356,64 @@ def test_a_file_only_root_may_read_is_recorded_with_its_error(tmp_path: Path) ->
     rows = read_config_files(_RootOnly(root, refused))
     assert isinstance(rows, list)
     assert rows[0] == {"path": refused, "kind": "networkmanager", "error": f"NeedsRootError: {refused}: needs root"}
+
+
+#: One binding file per place that is listed, so each refused listing has rows beside it to keep.
+_BINDING_FILES = {
+    "etc/systemd/network/lan.network": "[Match]\nName=lan0\n",
+    "etc/systemd/network/lan.network.d/mac.conf": "[Match]\nMACAddress=02:00:00:00:00:01\n",
+    "run/systemd/network/10-netplan-wan.link": "[Match]\nMACAddress=02:00:00:00:00:02\n[Link]\nName=wan0\n",
+    "etc/NetworkManager/system-connections/wired.nmconnection": "[connection]\nid=wired\n",
+    "run/NetworkManager/system-connections/netplan-eth3.nmconnection": "[connection]\nid=netplan-eth3\n",
+    "etc/netplan/50-cloud-init.yaml": "network: {}\n",
+    "etc/network/interfaces": "iface lan0 inet dhcp\n",
+    "etc/network/interfaces.d/wan": "iface wan0 inet dhcp\n",
+}
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    ("refused", "kind", "lost"),
+    [
+        ("/etc/systemd/network", "networkd", ["lan.network", "mac.conf"]),
+        ("/etc/systemd/network/lan.network.d", "networkd", ["mac.conf"]),
+        ("/run/systemd/network", "networkd", ["10-netplan-wan.link"]),
+        ("/etc/NetworkManager/system-connections", "networkmanager", ["wired.nmconnection"]),
+        ("/run/NetworkManager/system-connections", "networkmanager", ["netplan-eth3.nmconnection"]),
+        ("/etc/netplan", "netplan", ["50-cloud-init.yaml"]),
+        ("/etc/network", "ifupdown", ["interfaces"]),
+        ("/etc/network/interfaces.d", "ifupdown", ["wan"]),
+    ],
+)
+def test_a_directory_that_may_not_be_listed_costs_only_its_own_files(
+    tmp_path: Path, refused: str, kind: str, lost: list[str]
+) -> None:
+    root = _tree(tmp_path, _BINDING_FILES)
+    every = read_config_files(FixtureLinuxSource(root, system_answers(Guest.KVM)))
+    assert isinstance(every, list)
+    assert len(every) == len(_BINDING_FILES)
+    read = guarded(lambda: read_config_files(_RootOnly(root, refused)))
+    assert isinstance(read, list)
+    error = {"path": refused, "kind": kind, "error": f"NeedsRootError: {refused}: needs root"}
+    assert error in read
+    kept = [row for row in every if isinstance(row, dict) and str(row["path"]).rsplit("/", 1)[1] not in lost]
+    assert [row for row in read if row != error] == kept
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    ("refused", "kept"),
+    [("/etc/udev/rules.d", "/run/udev/rules.d/70-b.rules"), ("/run/udev/rules.d", "/etc/udev/rules.d/70-a.rules")],
+)
+def test_a_rules_directory_that_may_not_be_listed_costs_only_its_own_rules(
+    tmp_path: Path, refused: str, kept: str
+) -> None:
+    rule = 'SUBSYSTEM=="net", ATTR{address}=="02:00:00:00:00:01", NAME="lan0"\n'
+    root = _tree(tmp_path, {"etc/udev/rules.d/70-a.rules": rule, "run/udev/rules.d/70-b.rules": rule})
+    read = guarded(lambda: read_naming_rules(_RootOnly(root, refused)))
+    assert isinstance(read, list)
+    assert {"file": refused, "error": f"NeedsRootError: {refused}: needs root"} in read
+    assert [row["file"] for row in read if isinstance(row, dict) and "error" not in row] == [kept]
 
 
 @pytest.mark.os_agnostic
