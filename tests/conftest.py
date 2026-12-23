@@ -20,6 +20,7 @@ import lib_log_rich.runtime
 import pytest
 import rich_click.rich_click
 from click.testing import CliRunner
+from dotenv import load_dotenv
 from lib_layered_config import Config
 from posix_tree_guard import require_windows_safe_tmp_path, set_running_test
 
@@ -63,14 +64,9 @@ def pytest_runtest_call(item: pytest.Item) -> Iterator[None]:
 
 def _load_dotenv() -> None:
     """Load .env file when it exists for integration test configuration."""
-    try:
-        from dotenv import load_dotenv
-
-        env_file = Path(__file__).parent.parent / ".env"
-        if env_file.exists():
-            load_dotenv(env_file)
-    except ImportError:
-        pass
+    env_file = Path(__file__).parent.parent / ".env"
+    if env_file.exists():
+        load_dotenv(env_file)
 
 
 _load_dotenv()

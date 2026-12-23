@@ -37,7 +37,7 @@ def test_system_keeps_the_keys_a_baseline_reader_expects() -> None:
         "family": "Family Y",
     }
     # SMBIOS stores the first three UUID fields little-endian: bytes 01..10 read back swapped.
-    # Upper case, as the predecessor script wrote it, so its baselines still compare equal.
+    # Upper case: a Windows and a Linux reading of one machine write the UUID the same way.
     assert bytes(range(1, 17)) == SYSTEM_UUID_BYTES
     assert system["uuid"] == "04030201-0605-0807-090A-0B0C0D0E0F10"
 

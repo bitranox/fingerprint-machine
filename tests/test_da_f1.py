@@ -100,7 +100,6 @@ def test_traceback_snapshot_names_its_flags(managed_traceback_state: None) -> No
     state = snapshot_traceback_state()
 
     assert state == TracebackState(traceback=True, force_color=True)
-    assert state == (True, True)
 
 
 @pytest.mark.os_agnostic

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 import lib_cli_exit_tools
 
@@ -14,18 +14,17 @@ if TYPE_CHECKING:
     from fingerprint_machine.composition import AppServices
 
 
-class TracebackState(NamedTuple):
+@dataclass(frozen=True, slots=True)
+class TracebackState:
     """Captured traceback configuration, restored by :func:`restore_traceback_state`.
-
-    A NamedTuple so a snapshot still compares equal to the plain ``(bool, bool)`` pair.
 
     Attributes:
         traceback: Whether full tracebacks were enabled.
         force_color: Whether tracebacks were forced to colour.
 
     Example:
-        >>> TracebackState(traceback=True, force_color=False) == (True, False)
-        True
+        >>> TracebackState(traceback=True, force_color=False)
+        TracebackState(traceback=True, force_color=False)
     """
 
     traceback: bool
@@ -159,8 +158,8 @@ def snapshot_traceback_state() -> TracebackState:
         True
     """
     return TracebackState(
-        traceback=bool(getattr(lib_cli_exit_tools.config, "traceback", False)),
-        force_color=bool(getattr(lib_cli_exit_tools.config, "traceback_force_color", False)),
+        traceback=lib_cli_exit_tools.config.traceback,
+        force_color=lib_cli_exit_tools.config.traceback_force_color,
     )
 
 

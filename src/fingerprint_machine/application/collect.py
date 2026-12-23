@@ -13,7 +13,6 @@ one by forgetting to.
 
 Contents:
     * :class:`Section` - the sections a reading holds.
-    * :data:`SCHEMA_VERSION` - the layout version recorded in every reading.
     * :func:`collect` - read the machine.
 """
 
@@ -48,7 +47,7 @@ from .windows_hardware import read_cpus, read_displays, read_numa, read_scsi_map
 from .windows_os_bindings import read_boot_configuration, read_mounted_devices, read_network_list
 from .windows_pci import read_windows_pci
 from .windows_security import SECURITY_READERS
-from .windows_values import CIMV2, Reader, cim, optional_reg, optional_subkeys, reg, reg_value, registry_json, values
+from .windows_values import CIMV2, Reader, cim, optional_reg, optional_subkeys, reg, reg_value, values
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -479,18 +478,12 @@ def collect(
 
 __all__ = [
     "ITEM_SECTIONS",
-    "SCHEMA_VERSION",
     "WHOLE_SECTIONS",
-    "Reader",
     "Section",
-    "cim",
     "collect",
     "default_sections",
     "read_devices",
     "read_network",
     "read_section",
     "read_smbios",
-    "reg",
-    "reg_value",
-    "registry_json",
 ]

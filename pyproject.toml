@@ -9,9 +9,6 @@ dependencies = [
     # Imported directly (adapters/cli/main.py, commands/config.py), not only through rich-click.
     "click>=8.5.1",
     "lib_cli_exit_tools>=2.5.0",
-    # 6.4.2: validate_config, the check config --profile runs, refuses exactly what init() refuses.
-    # 8.1.2: on Windows with piped stderr a log line is written whole, so the CLI's own "Error:"
-    # line can no longer land in the middle of it.
     "lib_log_rich>=8.3.1",
     "python-dotenv>=1.2.4",
     "lib_layered_config>=9.2.1",
@@ -151,7 +148,7 @@ select = [
   "C4",          # comprehension simplification
   "C90",         # mccabe: cyclomatic complexity <= 10 (the house hard limit)
   "SIM",         # simplification
-  "TCH",         # type-checking imports
+  "TC",          # type-checking imports
   "RUF",         # ruff-specific
   "G",           # logging format (catches f-string in logger)
   "T20",         # print statements
