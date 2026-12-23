@@ -62,8 +62,8 @@ for path in result.comparison.differences():
 ```
 
 Read the same sections both times: a section that only one of the readings has counts as a
-difference. A baseline of another `schema_version` raises `NotAReadingError`: take a new baseline
-after such an upgrade.
+difference. `check()` and `compare_files()` read the current `schema_version` only: any other reading,
+on either side, raises `NotAReadingError`. Take a new baseline after an upgrade that raises it.
 
 ## Bind a licence to a machine
 

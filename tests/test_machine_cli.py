@@ -21,6 +21,7 @@ from fingerprint_machine.application.collect_linux import LINUX_SECTIONS
 from fingerprint_machine.application.machine_ports import WindowsSources
 from fingerprint_machine.composition import build_production, build_testing
 from fingerprint_machine.domain.cpuid import CpuidRegs
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -357,7 +358,7 @@ def _two_readings(
 ) -> list[str]:
     files: list[str] = []
     for name, value in (("original", original), ("actual", actual)):
-        reading: JsonObject = {"meta": {"label": label}, "disks": {field_name: value}}
+        reading: JsonObject = {"meta": {"schema_version": SCHEMA_VERSION, "label": label}, "disks": {field_name: value}}
         path = tmp_path / f"{name}.json"
         path.write_text(json.dumps(reading), encoding="utf-8")
         files.append(str(path))
@@ -462,10 +463,6 @@ def test_two_values_that_differ_only_in_an_unseen_character_look_different(tmp_p
 @pytest.mark.parametrize("char", _UNSEEN, ids=_name_of)
 def test_check_spells_out_what_the_baseline_file_holds(tmp_path: Path, char: str) -> None:
     baseline, _ = _two_readings(tmp_path, f"EV{char}IL", "", label=f"EV{char}IL")
-    saved = tmp_path / "original.json"
-    document = json.loads(saved.read_text(encoding="utf-8"))
-    document["meta"]["schema_version"] = 6
-    saved.write_text(json.dumps(document), encoding="utf-8")
     code, out = _run(["check", baseline], _machine())
     # The fresh reading lacks the baseline's fields, so they count as differences.
     assert code == 1
@@ -473,12 +470,16 @@ def test_check_spells_out_what_the_baseline_file_holds(tmp_path: Path, char: str
 
 
 @pytest.mark.os_agnostic
-def test_check_refuses_a_baseline_of_another_schema_version_with_exit_2(tmp_path: Path) -> None:
-    baseline = tmp_path / "old.json"
-    baseline.write_text(json.dumps({"meta": {"schema_version": 5}}), encoding="utf-8")
-    result = CliRunner().invoke(cli, ["check", str(baseline)], obj=_machine())
-    assert result.exit_code == 2
-    assert "take a new baseline" in result.output
+@pytest.mark.parametrize("meta", [{"schema_version": SCHEMA_VERSION - 1}, {}], ids=["old", "none"])
+def test_a_reading_of_another_schema_version_ends_with_exit_2(tmp_path: Path, meta: JsonObject) -> None:
+    current, old = tmp_path / "current.json", tmp_path / "old.json"
+    current.write_text(json.dumps({"meta": {"schema_version": SCHEMA_VERSION}}), encoding="utf-8")
+    old.write_text(json.dumps({"meta": meta}), encoding="utf-8")
+    pairs = [(old, old), (old, current), (current, old)]
+    for args in (["check", str(old)], *(["compare", str(a), str(b)] for a, b in pairs)):
+        result = CliRunner().invoke(cli, args, obj=_machine())
+        assert result.exit_code == 2, args
+        assert "take a new reading" in result.output
 
 
 @pytest.mark.os_agnostic

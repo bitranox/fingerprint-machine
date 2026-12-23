@@ -7,12 +7,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fingerprint_machine.domain.compare import FieldStatus, ReadingLabels, compare_readings, comparison_document, score
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 from fingerprint_machine.domain.sources import source_of
 
 if TYPE_CHECKING:
     from fingerprint_machine.domain.json_types import JsonObject, JsonValue
 
-_META: JsonObject = {"schema_version": 3}
+_META: JsonObject = {"schema_version": SCHEMA_VERSION}
 
 
 def _status(path: str, a: JsonObject, b: JsonObject) -> FieldStatus:

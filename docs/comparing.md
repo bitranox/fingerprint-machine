@@ -16,11 +16,12 @@ Fields are compared by path, for example `smbios.system.serial` or
 `compare` and `check` exit with 1 when a field is `diff`, `only-original` or `only-actual`. The
 score, "identical: N of M scored fields", is the share of `same` among the counted ones.
 
-## Readings from different versions
+## Readings from another version
 
-A reading records its layout version as `meta.schema_version`. `compare` and `check` compare
-readings of one schema version only; for two different ones they exit with 2 and ask for a new
-baseline. Take a new baseline after an upgrade that raises the schema version.
+A reading records its layout version as `meta.schema_version`. `compare` and `check` read only the
+schema version the installed release writes. For any other reading, and for one that records no
+version, they exit with 2 and ask for a new reading, also when both files have the same older
+version. Take a new baseline after an upgrade that raises the schema version.
 
 ## What is never counted
 

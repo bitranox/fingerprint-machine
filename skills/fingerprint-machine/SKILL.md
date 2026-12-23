@@ -33,7 +33,8 @@ uv tool install --compile-bytecode --exclude-newer "7 days" fingerprint-machine
 
 Take the first reading while the old machine still runs; it cannot be taken afterwards. Write the
 files into a directory only you can read (`mkdir -m 700`); under sudo they belong to root.
-Use the same version of the tool for both readings.
+Use one version of the tool for both readings and the comparison: a release reads only readings with
+the `meta.schema_version` it writes itself.
 
 ```bash
 # On the old machine, as root or administrator:
@@ -59,7 +60,8 @@ Start with the rows whose field begins with `summary.`: `summary.system.uuid`, `
 `.board_serial`, `summary.nics[0].mac`, `summary.disks[0].serial`, `summary.os.machine_id`. Then
 read the rest. `source` says what a value is (`smbios type 1 system uuid`). To repeat the
 comparison later, on any machine, macOS included:
-`fingerprint-machine compare before.json after.json --out diff.json`.
+`fingerprint-machine compare before.json after.json --out diff.json`. Keep `diff.json` too: a later
+release that writes a higher `meta.schema_version` refuses the two readings.
 
 To make the new VM look like the old one, set what the hypervisor lets you set: SMBIOS UUID and
 serials, MAC addresses, disk serials, CPU model. The old values are in `before.json`, so set them
@@ -93,8 +95,9 @@ sudo jq '.summary | {host: .os.hostname, cpu: .cpu.name, cores: .cpu.cores,
 - **Memory modules:** without root on Linux `modules` is 0 and `module_sizes` is empty, although
   `total_bytes` is right.
 - To find a part that was swapped since the last inventory, run `check` against the old file (see
-  above) with the version that wrote it: the rows are `summary.disks[0].serial`, `summary.graphics_cards[0].device_id`,
-  `summary.monitors[0].serial` and so on.
+  above): the rows are `summary.disks[0].serial`, `summary.graphics_cards[0].device_id`,
+  `summary.monitors[0].serial` and so on. `check` refuses a file with another `meta.schema_version`,
+  so run it once more before you upgrade the tool, and take a new inventory right after.
 
 ## Watch for unauthorized changes
 
@@ -167,25 +170,22 @@ exit "$rc"
 - **Monitors** count too: a replaced one gives `diff` rows, one that is not connected during the
   reading `only-original` rows. Two monitors of the same model without serial numbers look alike.
 - **To upgrade the tool:** run the check once more with the installed version and look at what it
-  reports, upgrade, then take a new baseline. A new version can write a higher
-  `meta.schema_version`. Two readings with different schema versions are not compared: `check` and
-  `compare` exit 2 and ask for a new baseline, and the script above logs that as CHECK DID NOT RUN.
-  If you already upgraded, take the new baseline with `collect --out`; to see what changed since
-  the old one, first run `check` with the version that wrote it.
-  The reading records that version in `meta.tool_version`:
-  `uvx --from fingerprint-machine==<version> fingerprint-machine check baseline.json` runs it (put
-  `sudo "$(command -v uvx)"` in place of `uvx` for a baseline taken as root).
+  reports, upgrade, then take a new baseline with the same `collect --out` command as the first one;
+  it replaces the old file. If you already upgraded, just take the new baseline. When a release
+  writes a higher `meta.schema_version`, its `check` and `compare` exit 2 for every older reading,
+  also when both files have the same older version, and ask for a new one. The script above logs
+  that as CHECK DID NOT RUN until the new baseline is there.
 - **Not covered:** installed applications and packages, and the content of files. Use a package
   audit and a file integrity checker for those. A new Windows service, driver or update shows up,
   and so does a new Linux kernel or loaded module.
 
 ## Output and exit codes
 
-| Exit | Meaning                                                                                                                   |
-|------|---------------------------------------------------------------------------------------------------------------------------|
-| 0    | done; for `check` and `compare`: no differences                                                                           |
-| 1    | `check` or `compare` found differences                                                                                    |
-| 2    | could not run: bad reading, other schema version, missing or unwritable file, wrong option, `collect` or `check` on macOS |
+| Exit | Meaning                                                                                                                                           |
+|------|---------------------------------------------------------------------------------------------------------------------------------------------------|
+| 0    | done; for `check` and `compare`: no differences                                                                                                   |
+| 1    | `check` or `compare` found differences                                                                                                            |
+| 2    | could not run: bad reading, a schema version this release does not write, missing or unwritable file, wrong option, `collect` or `check` on macOS |
 
 - `--json` prints `{"ok", "command", "data", "skipped"}`, or `{"ok": false, "command", "error"}`.
   A wrong option or a missing argument is the exception: plain text on standard error, no JSON.
@@ -206,9 +206,9 @@ comparison holds the same values.
 
 ## Bind a licence from Python
 
-`uv add "fingerprint-machine>=0.4.0"` (Python 3.15). When uv answers that a version "was published
-after the exclude newer time", a cooldown hides a new release or one of its dependencies: wait until
-it has passed.
+`uv add "fingerprint-machine>=0.5.0"` (Python 3.15). When uv finds no solution and its
+hint names `exclude-newer`, a cooldown in your uv settings hides a new release or one of its
+dependencies: the hint gives the publishing date, so wait until that is older than your cooldown.
 
 Store keyed hashes of the ids, grouped by the
 part they belong to, and accept the machine while at least half of the parts still match:

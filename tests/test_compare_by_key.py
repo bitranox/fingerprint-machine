@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fingerprint_machine.domain.compare import FieldStatus, compare_readings, is_volatile, score
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 from fingerprint_machine.domain.sources import path_shape, source_of
 
 if TYPE_CHECKING:
@@ -33,7 +34,7 @@ _RNG = _device("0x1af4", "0x1044", "0x00ff00", "0000:00:05.0")
 
 def _reading(*devices: JsonObject) -> JsonObject:
     listed: list[JsonValue] = list(devices)
-    return {"meta": {"schema_version": 3}, "pci": {"devices": listed}}
+    return {"meta": {"schema_version": SCHEMA_VERSION}, "pci": {"devices": listed}}
 
 
 @pytest.mark.os_agnostic
@@ -74,15 +75,15 @@ def test_a_driver_property_is_paired_by_its_keyword() -> None:
 
     def reading(*properties: JsonObject) -> JsonObject:
         listed: list[JsonValue] = list(properties)
-        return {"meta": {"schema_version": 3}, "network": {"adapters": [{"advanced_properties": listed}]}}
+        return {"meta": {"schema_version": SCHEMA_VERSION}, "network": {"adapters": [{"advanced_properties": listed}]}}
 
     assert compare_readings(reading(jumbo, rss), reading(rss, jumbo)).differences() == []
 
 
 @pytest.mark.os_agnostic
 def test_a_list_without_a_key_is_still_paired_by_position() -> None:
-    a: JsonObject = {"meta": {"schema_version": 3}, "cpu": {"wmi": [{"Name": "X"}, {"Name": "Y"}]}}
-    b: JsonObject = {"meta": {"schema_version": 3}, "cpu": {"wmi": [{"Name": "Y"}, {"Name": "X"}]}}
+    a: JsonObject = {"meta": {"schema_version": SCHEMA_VERSION}, "cpu": {"wmi": [{"Name": "X"}, {"Name": "Y"}]}}
+    b: JsonObject = {"meta": {"schema_version": SCHEMA_VERSION}, "cpu": {"wmi": [{"Name": "Y"}, {"Name": "X"}]}}
     assert compare_readings(a, b).differences() == ["cpu.wmi[0].Name", "cpu.wmi[1].Name"]
 
 
@@ -106,7 +107,7 @@ def _nested(path: str, entries: list[JsonValue]) -> JsonObject:
     for name in reversed(path.split(".")):
         node = {name: node}
     assert isinstance(node, dict)
-    return {"meta": {"schema_version": 3}, **node}
+    return {"meta": {"schema_version": SCHEMA_VERSION}, **node}
 
 
 _RESOURCE_LISTS = [
@@ -130,7 +131,10 @@ def test_a_resource_added_in_front_differs_only_in_its_own_rows(path: str, key: 
 
 def _profiles(*guids: str) -> JsonObject:
     listed: list[JsonValue] = [{"guid": g, "values": {"ProfileName": g[1:5], "Category": 1}} for g in guids]
-    return {"meta": {"schema_version": 5}, "windows": {"network_list": {"profiles": listed, "signatures": []}}}
+    return {
+        "meta": {"schema_version": SCHEMA_VERSION},
+        "windows": {"network_list": {"profiles": listed, "signatures": []}},
+    }
 
 
 @pytest.mark.os_agnostic

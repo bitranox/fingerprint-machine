@@ -20,6 +20,7 @@ from fingerprint_machine.domain.compare import FieldStatus, compare_readings, sc
 from fingerprint_machine.domain.firmware_tables import RefusedTable, table_signature
 from fingerprint_machine.domain.json_types import JsonValue
 from fingerprint_machine.domain.machine_errors import SourceError
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -106,7 +107,7 @@ def test_linux_records_an_unreadable_table_in_its_place_and_an_absent_waet(tmp_p
 
 def _refused_on_linux(tmp_path: Path, *files: str) -> JsonObject:
     acpi = _linux_acpi(tmp_path, dict.fromkeys(files, b"short"))
-    return {"meta": {"schema_version": 5}, "acpi": acpi}
+    return {"meta": {"schema_version": SCHEMA_VERSION}, "acpi": acpi}
 
 
 @pytest.mark.os_posix
@@ -248,7 +249,7 @@ def _names_reading(dsdt_body: bytes) -> JsonObject:
         "firmware": {"acpi_hex": [_table(b"DSDT", b"MAIN    ", dsdt_body).hex()]},
         "registry": _registry({}),
     }
-    return {"meta": {"schema_version": 5}, "acpi": {"names": _windows_item(document, "names")}}
+    return {"meta": {"schema_version": SCHEMA_VERSION}, "acpi": {"names": _windows_item(document, "names")}}
 
 
 @pytest.mark.os_agnostic
@@ -285,7 +286,7 @@ def test_a_device_only_one_machine_always_declares_is_a_difference() -> None:
 def _header_reading(**changed: JsonValue) -> JsonObject:
     boot_logo: JsonObject = {"signature": "BGRT", "oem_table_id": "A M I", "checksum": 1, "oem_revision": 1, **changed}
     fixed: JsonObject = {"signature": "APIC", "oem_table_id": "A M I", "checksum": 1}
-    return {"meta": {"schema_version": 5}, "acpi": {"tables": [boot_logo, fixed]}}
+    return {"meta": {"schema_version": SCHEMA_VERSION}, "acpi": {"tables": [boot_logo, fixed]}}
 
 
 @pytest.mark.os_agnostic
@@ -305,7 +306,7 @@ def test_compare_pairs_ssdts_by_table_id_and_objects_by_path() -> None:
             "registry": _registry(dict(zip(("DSDT", "SSDT", "SSD1"), tables, strict=True))),
         }
         section: JsonObject = {name: _windows_item(document, name) for name in ("tables", "names")}
-        return {"meta": {"schema_version": 5}, "acpi": section}
+        return {"meta": {"schema_version": SCHEMA_VERSION}, "acpi": section}
 
     swapped_dsdt = _table(b"DSDT", b"MAIN    ", _device(b"SLPB", 0x0E0CD041) + _device(b"PWRB", 0x0C0CD041))
     rows = compare_readings(reading([_DSDT, _SSDT_CPU, _SSDT_USB]), reading([swapped_dsdt, _SSDT_USB, _SSDT_CPU])).rows
@@ -320,7 +321,7 @@ def _entry(signature: str, table_id: str, **fields: JsonValue) -> JsonObject:
 
 def _acpi_reading(item: str, *entries: JsonObject) -> JsonObject:
     listed: list[JsonValue] = list(entries)
-    return {"meta": {"schema_version": 5}, "acpi": {item: listed}}
+    return {"meta": {"schema_version": SCHEMA_VERSION}, "acpi": {item: listed}}
 
 
 def _acpi_statuses(original: JsonObject, actual: JsonObject) -> dict[str, FieldStatus]:
@@ -366,7 +367,7 @@ def test_the_objects_of_a_dsdt_with_another_table_id_are_compared_path_by_path()
     def reading(table_id: bytes, second: bytes) -> JsonObject:
         table = _table(b"DSDT", table_id, _device(b"PWRB", 0x0C0CD041) + second)
         document: JsonObject = {"firmware": {"acpi_hex": [table.hex()]}, "registry": _registry({})}
-        return {"meta": {"schema_version": 5}, "acpi": {"names": _windows_item(document, "names")}}
+        return {"meta": {"schema_version": SCHEMA_VERSION}, "acpi": {"names": _windows_item(document, "names")}}
 
     statuses = _acpi_statuses(
         reading(b"OLDBOARD", _device(b"SLPB", 0x0E0CD041)), reading(b"NEWBOARD", _device(b"SLPB", 0x030AD041))

@@ -17,7 +17,7 @@ from dataclasses import fields
 from typing import TYPE_CHECKING, Any
 
 from .machine_errors import NotAReadingError
-from .schema import SCHEMA_VERSION, schema_version
+from .schema import require_current_schema
 from .summary_model import (
     CpuSummary,
     DiskSummary,
@@ -121,14 +121,13 @@ def typed_summary(reading: JsonObject) -> Summary:
             object, or it lacks a field, holds an unknown one, or holds a value of another type.
 
     Example:
+        >>> from fingerprint_machine.domain.schema import SCHEMA_VERSION
         >>> written = Summary(nics=(NicSummary(mac="00:00:5e:00:53:01"),))
         >>> summary = typed_summary({"meta": {"schema_version": SCHEMA_VERSION}, "summary": written.as_json()})
         >>> summary.nics[0].mac, summary.system.uuid
         ('00:00:5e:00:53:01', None)
     """
-    found = schema_version(reading)
-    if found != SCHEMA_VERSION:
-        raise NotAReadingError(f"meta.schema_version: expected {SCHEMA_VERSION}, found {found}")
+    require_current_schema(reading)
     given = _exact_fields(Summary, reading.get("summary"), "summary")
 
     def one[R: DataclassInstance](record: type[R], name: str) -> R:

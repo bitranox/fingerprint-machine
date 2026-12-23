@@ -17,6 +17,7 @@ from fingerprint_machine.application.machine_ports import LinuxSources, WindowsS
 from fingerprint_machine.application.uefi import read_linux_uefi, read_windows_uefi
 from fingerprint_machine.domain.compare import compare_readings
 from fingerprint_machine.domain.machine_errors import SourceError
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 from fingerprint_machine.domain.uefi_variables import EFI_GLOBAL_VARIABLE, EFI_IMAGE_SECURITY_DATABASE
 
 if TYPE_CHECKING:
@@ -234,7 +235,7 @@ def test_a_windows_bios_boot_has_no_variables() -> None:
 
 
 def _reading(section: JsonObject) -> JsonObject:
-    return {"meta": {"schema_version": 4}, "uefi": section}
+    return {"meta": {"schema_version": SCHEMA_VERSION}, "uefi": section}
 
 
 @pytest.mark.os_agnostic

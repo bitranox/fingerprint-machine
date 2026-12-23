@@ -8,7 +8,7 @@ List entries are paired by position, except in the lists
 are paired by what each entry describes, so one extra device on one side differs in its own rows
 only, instead of shifting every entry after it.
 
-Readings of two schema versions are refused (see :mod:`.schema`).
+Both readings must record the current schema version (see :mod:`.schema`).
 
 Volatile paths are shown but not scored, because their difference says nothing about the
 machine: mostly counters and clocks that change between two readings of the same machine
@@ -40,8 +40,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from .list_keys import LIST_KEYS, NO_KEYS, entry_labels
-from .machine_errors import NotAReadingError
-from .schema import schema_version
+from .schema import require_current_schema
 from .sources import path_shape, source_of
 from .uefi_variables import EFI_GLOBAL_VARIABLE, MTC_VENDOR, VariableId
 
@@ -312,23 +311,22 @@ def compare_readings(a: JsonObject, b: JsonObject) -> Comparison:
     """Compare two readings path by path.
 
     Raises:
-        NotAReadingError: the two readings record different schema versions.
+        NotAReadingError: a reading records another schema version than the current one, or none.
 
     Examples:
-        >>> c = compare_readings({"x": {"y": 1, "z": 2}}, {"x": {"y": 1, "z": 3, "w": 4}})
+        >>> from fingerprint_machine.domain.schema import SCHEMA_VERSION
+        >>> meta = {"schema_version": SCHEMA_VERSION}
+        >>> c = compare_readings({"meta": meta, "x": {"y": 1, "z": 2}}, {"meta": meta, "x": {"y": 1, "z": 3, "w": 4}})
         >>> [(r.path, r.status.value) for r in c.rows]
-        [('x.w', 'only-actual'), ('x.y', 'same'), ('x.z', 'diff')]
-        >>> compare_readings({"meta": {"schema_version": 5}}, {"meta": {"schema_version": 6}})  # doctest: +ELLIPSIS
+        [('meta.schema_version', 'volatile'), ('x.w', 'only-actual'), ('x.y', 'same'), ('x.z', 'diff')]
+        >>> compare_readings({"meta": {"schema_version": 1}}, {"meta": {"schema_version": 1}})  # doctest: +ELLIPSIS
         Traceback (most recent call last):
         ...
-        fingerprint_machine.domain.machine_errors.NotAReadingError: the readings have schema versions 5 and 6; ...
+        fingerprint_machine.domain.machine_errors.NotAReadingError: meta.schema_version: the original reading has 1, ...
     """
+    require_current_schema(a, name="the original reading")
+    require_current_schema(b, name="the actual reading")
     fa, fb = dict(flatten(a, keys=LIST_KEYS)), dict(flatten(b, keys=LIST_KEYS))
-    va_schema, vb_schema = schema_version(a), schema_version(b)
-    if va_schema != vb_schema:
-        raise NotAReadingError(
-            f"the readings have schema versions {va_schema} and {vb_schema}; take a new baseline with this version"
-        )
     out = Comparison()
     for path in sorted(set(fa) | set(fb)):
         va, vb = fa.get(path), fb.get(path)
@@ -375,7 +373,9 @@ def score(cmp: Comparison) -> Score:
     """Return the status counts, how many fields were scored, and the identical share.
 
     Examples:
-        >>> s = score(compare_readings({"a": 1, "b": 2}, {"a": 1, "b": 3}))
+        >>> from fingerprint_machine.domain.schema import SCHEMA_VERSION
+        >>> meta = {"schema_version": SCHEMA_VERSION}
+        >>> s = score(compare_readings({"meta": meta, "a": 1, "b": 2}, {"meta": meta, "a": 1, "b": 3}))
         >>> s.scored, s.identical, s.identical_pct
         (2, 1, 50.0)
     """
@@ -403,9 +403,11 @@ def comparison_document(cmp: Comparison, labels: ReadingLabels, *, summary: Scor
         The comparison document: labels, score fields, differing paths, then every row.
 
     Examples:
-        >>> cmp = compare_readings({"x": 1}, {"x": 2})
+        >>> from fingerprint_machine.domain.schema import SCHEMA_VERSION
+        >>> meta = {"schema_version": SCHEMA_VERSION}
+        >>> cmp = compare_readings({"meta": meta, "x": 1}, {"meta": meta, "x": 2})
         >>> doc = comparison_document(cmp, ReadingLabels("vmware", "kvm"), summary=score(cmp))
-        >>> doc["rows"], doc["differences"]
+        >>> doc["rows"][1:], doc["differences"]
         ([{'field': 'x', 'original': 1, 'actual': 2, 'status': 'diff', 'source': None}], ['x'])
     """
     rows: list[JsonValue] = [

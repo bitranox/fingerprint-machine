@@ -6,14 +6,14 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-23
+## [0.5.0] - 2026-12-24
 
 ### Changed
 
-- Breaking: readings of one schema version only. `compare` and `check` exit 2 and ask for a new
-  baseline when the two versions differ, and `typed_summary()` raises `NotAReadingError` for another
-  version or for a summary that lacks a field or holds an unknown one. The `newer-probe-only` status
-  is gone.
+- Breaking: only readings of the current schema version are read. `compare` and `check` exit 2 and ask
+  for a new reading when either file has another version or none, also when both have the same older
+  one, and `typed_summary()` raises `NotAReadingError` for such a reading or for a summary that lacks a
+  field or holds an unknown one. The `newer-probe-only` status is gone.
 
 ### Fixed
 

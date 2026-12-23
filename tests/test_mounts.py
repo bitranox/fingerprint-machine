@@ -17,12 +17,14 @@ from fingerprint_machine.application.linux_disks import read_linux_disks
 from fingerprint_machine.application.machine_ports import LinuxSources
 from fingerprint_machine.domain.compare import compare_readings
 from fingerprint_machine.domain.mount_credentials import redact_options, redact_spec
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from fingerprint_machine.domain.json_types import JsonObject, JsonValue
 
+_META: JsonObject = {"schema_version": SCHEMA_VERSION}
 _FSTAB = (
     "# /etc/fstab: static file system information.\n"
     "\n"
@@ -115,8 +117,8 @@ def test_a_line_with_one_field_is_recorded_as_an_error(tmp_path: Path) -> None:
 @pytest.mark.os_agnostic
 @pytest.mark.parametrize("name", ["fstab", "crypttab"])
 def test_a_comment_above_a_line_with_one_field_is_no_difference(tmp_path: Path, name: str) -> None:
-    old: JsonObject = {"disks": _disks(tmp_path / "a", {f"etc/{name}": "bad\n"})}
-    new: JsonObject = {"disks": _disks(tmp_path / "b", {f"etc/{name}": "# c\nbad\n"})}
+    old: JsonObject = {"meta": _META, "disks": _disks(tmp_path / "a", {f"etc/{name}": "bad\n"})}
+    new: JsonObject = {"meta": _META, "disks": _disks(tmp_path / "b", {f"etc/{name}": "# c\nbad\n"})}
     assert [path for path in compare_readings(old, new).differences() if name in path] == []
 
 
@@ -139,7 +141,7 @@ def _with_fstab(*lines: str) -> JsonObject:
         {"spec": spec, "reference": {"kind": "path", "value": spec}, "target": target, "type": "ext4", "options": None}
         for spec, target in (line.split() for line in lines)
     ]
-    return {"meta": {"schema_version": 5}, "disks": {"fstab": entries}}
+    return {"meta": _META, "disks": {"fstab": entries}}
 
 
 @pytest.mark.os_agnostic

@@ -18,6 +18,7 @@ from fingerprint_machine.adapters.fixture import FixtureLinuxSource, FixtureSour
 from fingerprint_machine.application.machine_ports import LinuxSources, WindowsSources
 from fingerprint_machine.composition import build_testing
 from fingerprint_machine.domain.compare import FieldRow, compare_readings
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -165,7 +166,7 @@ _EXPECTED_DIFFERENCES = {
 
 
 def _summary_reading(reading: JsonObject) -> JsonObject:
-    return {"meta": {"schema_version": 3}, "summary": reading["summary"]}
+    return {"meta": {"schema_version": SCHEMA_VERSION}, "summary": reading["summary"]}
 
 
 def _rows(root: Path) -> dict[str, FieldRow]:

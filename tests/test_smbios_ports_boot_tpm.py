@@ -8,6 +8,7 @@ import pytest
 from machine_builder import b, d, q, structure
 
 from fingerprint_machine.domain.compare import FieldStatus, compare_readings
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 from fingerprint_machine.domain.smbios import decode_smbios
 
 if TYPE_CHECKING:
@@ -63,7 +64,7 @@ def test_a_port_connector_is_decoded() -> None:
 def test_two_readings_pair_port_connectors_by_their_designators() -> None:
     # Same port type on both, so only the designators can tell the two ports apart.
     a, c = _port(0x800, "J1A1", "LAN 1", 0x1F), _port(0x801, "J2A1", "LAN 2", 0x1F)
-    meta: JsonValue = {"schema_version": 5}
+    meta: JsonValue = {"schema_version": SCHEMA_VERSION}
     first: JsonValue = decode_smbios(a + c + _END, "3.1")
     second: JsonValue = decode_smbios(c + a + _END, "3.1")
     rows = compare_readings({"meta": meta, "smbios": first}, {"meta": meta, "smbios": second}).rows

@@ -12,6 +12,8 @@ from fingerprint_machine.adapters.cli.machine_output import render_comparison
 from fingerprint_machine.application.readings import check
 from fingerprint_machine.domain import network
 from fingerprint_machine.domain.compare import (
+    Comparison,
+    FieldRow,
     FieldStatus,
     ReadingLabels,
     Score,
@@ -19,6 +21,7 @@ from fingerprint_machine.domain.compare import (
     comparison_document,
     score,
 )
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 from fingerprint_machine.domain.summary_linux import summarize_linux
 
 if TYPE_CHECKING:
@@ -31,7 +34,7 @@ _DISK_PATH = "../devices/pci0000:00/0000:00:04.0/virtio1/block/vda"
 
 def _reading(label: str, uuid: str, load: int) -> JsonObject:
     return {
-        "meta": {"schema_version": 3, "label": label},
+        "meta": {"schema_version": SCHEMA_VERSION, "label": label},
         "smbios": {"system": {"uuid": uuid, "serial": "S"}},
         "cpu": {"wmi": [{"LoadPercentage": load}]},
     }
@@ -52,12 +55,12 @@ def test_the_score_counts_by_status_member_in_first_occurrence_order() -> None:
 
 @pytest.mark.os_agnostic
 def test_nothing_scored_gives_a_zero_share_not_a_division_error() -> None:
-    assert score(compare_readings({}, {})) == Score(counts={}, scored=0, identical=0, identical_pct=0.0)
+    assert score(Comparison()) == Score(counts={}, scored=0, identical=0, identical_pct=0.0)
 
 
 @pytest.mark.os_agnostic
 def test_the_comparison_document_keeps_its_key_order_and_label_fields() -> None:
-    cmp = compare_readings({"x": 1}, {"x": 2})
+    cmp = Comparison([FieldRow("x", 1, 2, FieldStatus.DIFF)])
     doc = comparison_document(cmp, ReadingLabels(original="vmware", actual="kvm"), summary=score(cmp))
     assert list(doc) == ["original", "actual", "counts", "scored", "identical", "identical_pct", "differences", "rows"]
     assert json.dumps(doc) == (

@@ -11,10 +11,18 @@ from netlink_messages import message
 
 from fingerprint_machine.adapters.fixture import FixtureLinuxSource, FixtureSources
 from fingerprint_machine.application.readings import check
-from fingerprint_machine.domain.compare import ReadingLabels, compare_readings, comparison_document, score
+from fingerprint_machine.domain.compare import (
+    Comparison,
+    FieldRow,
+    FieldStatus,
+    ReadingLabels,
+    comparison_document,
+    score,
+)
 from fingerprint_machine.domain.cpuid import FEATURE_WORDS, CpuidQuery, CpuidRegs, FeatureWord, decode_cpuid
 from fingerprint_machine.domain.machine_errors import MissingKeyError, SourceError
 from fingerprint_machine.domain.netlink import DumpKind, address_row, link_row, neighbour_row, route_row
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -179,7 +187,7 @@ def test_an_unrecorded_registry_key_is_missing() -> None:
 
 @pytest.mark.os_agnostic
 def test_the_document_reports_the_score_it_is_handed() -> None:
-    cmp = compare_readings({"x": 1, "y": 2}, {"x": 1, "y": 3})
+    cmp = Comparison([FieldRow("x", 1, 1, FieldStatus.SAME), FieldRow("y", 2, 3, FieldStatus.DIFF)])
     doc = comparison_document(cmp, ReadingLabels("a", "b"), summary=score(cmp))
     assert json.dumps(doc) == (
         '{"original": "a", "actual": "b", "counts": {"same": 1, "diff": 1}, "scored": 2, "identical": 1, '
@@ -191,7 +199,9 @@ def test_the_document_reports_the_score_it_is_handed() -> None:
 
 @pytest.mark.os_agnostic
 def test_a_check_result_document_and_score_agree() -> None:
-    result = check({"meta": {"label": "base"}, "x": 1}, {"meta": {"label": "fresh"}, "x": 2})
+    baseline: JsonObject = {"meta": {"schema_version": SCHEMA_VERSION, "label": "base"}, "x": 1}
+    fresh: JsonObject = {"meta": {"schema_version": SCHEMA_VERSION, "label": "fresh"}, "x": 2}
+    result = check(baseline, fresh)
     assert result.document == comparison_document(result.comparison, result.labels, summary=result.score)
     assert result.score == score(result.comparison)
 

@@ -11,6 +11,7 @@ import pytest
 import fingerprint_machine as fm
 from fingerprint_machine.adapters.live_reading import read_live
 from fingerprint_machine.composition import build_testing
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -36,7 +37,7 @@ def _filled[R: DataclassInstance](record: type[R]) -> R:
 
 
 def _reading(summary: JsonValue) -> JsonObject:
-    return {"meta": {"schema_version": 6}, "summary": summary}
+    return {"meta": {"schema_version": SCHEMA_VERSION}, "summary": summary}
 
 
 def _full_summary() -> fm.Summary:
@@ -145,7 +146,7 @@ def test_a_value_of_the_wrong_type_is_refused_by_its_path(summary: JsonValue, pa
 @pytest.mark.os_agnostic
 def test_a_document_without_a_summary_is_refused() -> None:
     with pytest.raises(fm.NotAReadingError, match=r"^summary: "):
-        fm.typed_summary({"meta": {"schema_version": 6}})
+        fm.typed_summary({"meta": {"schema_version": SCHEMA_VERSION}})
 
 
 @pytest.mark.os_agnostic

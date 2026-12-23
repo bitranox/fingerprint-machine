@@ -29,7 +29,7 @@ Type: technique and reference skill, one self-contained SKILL.md (no reference p
 Not run:
 
 - [x] A scheduled task as SYSTEM, a Windows reading without elevation, and macOS.
-- [x] `uv add "fingerprint-machine>=0.4.0"`: PyPI has it only after the release.
+- [x] `uv add "fingerprint-machine>=0.5.0"`: PyPI has it only after the release.
 
 ## Probe
 
@@ -59,15 +59,31 @@ Decisions: none - this skill keeps no decision ledger
       no log; `summary.cpu.cores` changed: exit 1, "CHANGED: summary.cpu.cores"; baseline with
       schema version 5: exit 2, "CHECK DID NOT RUN (exit 2): Error: the readings have schema
       versions 5 and 6; take a new baseline with this version"; no baseline file: exit 2.
-- [x] `uvx --from fingerprint-machine==0.4.0 fingerprint-machine check` ran and reported the
-      changed field (exit 1).
-- [x] GREEN (opus and haiku): exit 2, CHECK DID NOT RUN, new baseline; old baseline checked with
-      the version that wrote it. Re-probe (haiku) after adding the `meta.tool_version` sentence
-      gave the pinned `uvx` command and quoted that sentence.
-- [x] Gaps closed: no command for running the version that wrote a baseline (added).
-- [x] Gaps declined: how to read a JSON field (general knowledge); a Windows form of the pinned
-      command (not run on Windows; the Windows section gives the interpreter options); exact stderr text of the refusal (the script logs
-      it verbatim); pausing the job during an upgrade (a run in between logs CHECK DID NOT RUN,
-      which names the remedy).
+- [x] GREEN (opus and haiku): exit 2, CHECK DID NOT RUN, new baseline.
+- [x] Gaps declined: how to read a JSON field (general knowledge); exact stderr text of the refusal
+      (the script logs it verbatim); pausing the job during an upgrade (a run in between logs CHECK
+      DID NOT RUN, which names the remedy).
+- [x] Version-history finder over SKILL.md: no history line.
+- [x] Decisions: none - the skill keeps no ledger; the behaviour decision is in the CHANGELOG
+
+## Only readings of the current schema version are read
+
+Changed text: two files of the same older version are refused too, after an upgrade the reader takes
+a new baseline or inventory, and the `uv add` floor and cooldown sentence.
+
+- [x] RED (opus and haiku, text only, four questions): on the earlier text both answered that two old
+      files of one schema version compare with exit 0 or 1, and both sent the reader with an old
+      baseline to a pinned earlier release. The tool exits 2.
+- [x] GREEN (opus and haiku): exit 2 for two old files; `collect --out` for a baseline from before the
+      upgrade; an old inventory is refused and a new one is taken; floor 0.5.0, wait for the cooldown.
+- [x] GREEN round 2 (opus and haiku) after the wording changes below: the same answers.
+- [x] Gaps closed: "refuses both files" did not say which files; the inventory section did not say to
+      run a last check before the upgrade; the wait for a cooldown had no end.
+- [x] Gaps declined: finding a part swapped before the upgrade with the new release (there is no
+      migration route; the text says to check before upgrading); a table of releases and schema
+      versions; exempting a package from the reader's own cooldown (their policy).
+- [x] uv 0.14.0 run with an `exclude-newer` older than the release: exit 1, "No solution found", and a
+      hint naming `exclude-newer` and the publishing date. The sentence describes that output.
+- [x] The refusals run in the tests: `tests/test_compare_and_join.py` and `tests/test_machine_cli.py`.
 - [x] Version-history finder over SKILL.md: no history line.
 - [x] Decisions: none - the skill keeps no ledger; the behaviour decision is in the CHANGELOG

@@ -8,6 +8,7 @@ import pytest
 from machine_builder import b, d, structure, w
 
 from fingerprint_machine.domain.compare import FieldStatus, compare_readings
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 from fingerprint_machine.domain.smbios import decode_smbios
 
 if TYPE_CHECKING:
@@ -108,7 +109,7 @@ def test_a_processor_too_short_for_cache_handles_records_none() -> None:
 def test_two_readings_pair_their_caches_by_handle_not_by_position() -> None:
     first = decode_smbios(_cache(0x10, config=0x80) + _cache(0x11, config=0x82) + _END, "3.1")
     second = decode_smbios(_cache(0x11, config=0x82) + _cache(0x10, config=0x80) + _END, "3.1")
-    meta: JsonValue = {"schema_version": 5}
+    meta: JsonValue = {"schema_version": SCHEMA_VERSION}
     rows = compare_readings({"meta": meta, "smbios": first}, {"meta": meta, "smbios": second}).rows
     cache_rows = [r for r in rows if r.path.startswith("smbios.caches")]
     assert cache_rows

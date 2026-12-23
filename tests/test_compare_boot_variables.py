@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fingerprint_machine.domain.compare import FieldStatus, compare_readings, score
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -45,7 +46,7 @@ def _reading(
     ]
     if reverse:
         rows.reverse()
-    return {"meta": {"schema_version": 5}, "uefi": {"variables": rows}}
+    return {"meta": {"schema_version": SCHEMA_VERSION}, "uefi": {"variables": rows}}
 
 
 def _boot1() -> JsonObject:

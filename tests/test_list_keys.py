@@ -9,6 +9,7 @@ import pytest
 
 from fingerprint_machine.domain.compare import FieldStatus, compare_readings
 from fingerprint_machine.domain.list_keys import KEY_MARK, LIST_KEYS, entry_labels
+from fingerprint_machine.domain.schema import SCHEMA_VERSION
 
 if TYPE_CHECKING:
     from fingerprint_machine.domain.json_types import JsonObject, JsonValue
@@ -90,7 +91,7 @@ def _reading(path: str, entries: list[JsonValue]) -> JsonObject:
     for name in reversed(path.split(".")):
         value = {name: value}
     assert isinstance(value, dict)
-    return {"meta": {"schema_version": 1}, **value}
+    return {"meta": {"schema_version": SCHEMA_VERSION}, **value}
 
 
 @pytest.mark.os_agnostic
