@@ -12,8 +12,6 @@ Contents:
 
 from __future__ import annotations
 
-import importlib
-from contextlib import suppress
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
@@ -57,27 +55,6 @@ def to_json(value: object) -> JsonValue:
     return str(value)
 
 
-def _load_com_client(question: str) -> None:
-    """Load the COM client pwshpy asks WMI through, so a client that does not load is a refusal.
-
-    pywin32 unpickles its cache (``dicts.dat``) while ``win32com.client`` is imported, and a damaged
-    pickle can raise nearly any exception, so every one is caught, around this import only: an
-    exception from the query itself that pwshpy did not map is still a defect and surfaces.
-
-    pwshpy should raise its own error here; its loader maps an ImportError and nothing else. Once
-    it maps the rest, this function can go, and ``except PwshPyError`` below is enough.
-
-    Raises:
-        SourceError: the client is there and does not load.
-    """
-    try:
-        # A machine without pywin32 is pwshpy's to report: it says what to install.
-        with suppress(ImportError):
-            importlib.import_module("win32com.client")
-    except Exception as exc:
-        raise SourceError(f"{question}: the Windows COM client does not load ({type(exc).__name__}: {exc})") from exc
-
-
 class PwshpyPlatformSource:
     """Answer CIM questions through pwshpy and firmware questions through ctypes."""
 
@@ -88,7 +65,6 @@ class PwshpyPlatformSource:
             SourceError: the class, namespace or query failed, or the COM client does not load.
         """
         question = f"{namespace}:{class_name}"
-        _load_com_client(question)
         try:
             rows = list(ps.get_cim_instance(class_name, where=where, namespace=namespace))
         except PwshPyError as exc:
@@ -118,7 +94,6 @@ class PwshpyPlatformSource:
             SourceError: pwshpy refused the method, WMI failed it, or the COM client does not load.
         """
         question = f"{namespace}:{class_name}.{method_name}"
-        _load_com_client(question)
         try:
             results = list(
                 ps.invoke_cim_method(class_name, method_name, where=where, namespace=namespace, arguments=arguments)

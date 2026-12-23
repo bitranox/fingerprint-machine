@@ -19,6 +19,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 - An unexpected error (a defect in the program) ends with exit code 2, "could not run", instead of 1. 1 means
   "differences found" here, so a script reading only the exit code took a crash for a result.
+- Windows: a damaged pywin32 COM cache (`dicts.dat`) is rebuilt and the WMI questions are answered. They
+  were refused for the whole reading until somebody deleted the file.
 
 ## [0.4.0] - 2026-12-23
 

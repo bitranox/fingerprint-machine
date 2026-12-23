@@ -270,7 +270,7 @@ moves or removes a module, a CLI option or a public name.
 - `tests/test_vm_generation_id.py`  -  The VM Generation ID: its value on Windows, its device on Linux, through the real collection
 - `tests/test_volatile_and_sources.py`  -  Counters that change between two readings of one machine, and where each compared value comes from
 - `tests/test_vpd_decode.py`  -  SCSI VPD pages 0x80 and 0x83 decoded from hand-built bytes (SPC-5 sections 7.7.3 and 7.7.18)
-- `tests/test_windows_com_client.py`  -  CIM questions on a machine whose COM client, `win32com.client`, does not load
+- `tests/test_windows_com_client.py`  -  CIM questions on a machine whose COM client, `win32com.client`, does not load, and on one whose COM cache is damaged
 - `tests/test_windows_os_bindings.py`  -  The Windows OS bindings: what Windows itself keyed to a disk, a network or a TPM
 - `tests/test_windows_uefi_vars.py`  -  Reading one UEFI variable on Windows: the buffer and error rules, the recorded form, the real call
 - `tests/toml_files.py`  -  Read a TOML file in the tests
