@@ -1,7 +1,5 @@
 """SMBIOS decoding from hand-built DSP0134 bytes: every decoded type, truncation, raw round trip."""
 
-from __future__ import annotations
-
 import struct
 import uuid
 from typing import TYPE_CHECKING

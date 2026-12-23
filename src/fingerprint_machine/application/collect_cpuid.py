@@ -9,8 +9,6 @@ Contents:
     * :func:`read_cpuid` - read the section.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.cpuid import (

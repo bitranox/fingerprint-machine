@@ -4,8 +4,6 @@ Every value here is invented. The serial numbers, UUIDs, MACs and the product ke
 no real machine.
 """
 
-from __future__ import annotations
-
 import datetime as dt
 import functools
 import struct

@@ -8,8 +8,6 @@ Contents:
     * :class:`LibRegistrySource` - the production :class:`RegistrySource`.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from lib_registry import Registry, RegistryError, RegistryKeyNotFoundError

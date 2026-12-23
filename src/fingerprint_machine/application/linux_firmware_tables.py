@@ -20,8 +20,6 @@ Contents:
     * :func:`read_linux_acpi` - the ``acpi`` section.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.acpi_tables import decode_waet, definition_block_names

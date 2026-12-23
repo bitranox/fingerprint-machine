@@ -8,8 +8,6 @@ Contents:
     * :func:`guarded` - ask one question, record a refusal as ``{"error": ...}``.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 

@@ -5,8 +5,6 @@ Contents:
     * :func:`read_crypttab` - ``disks.crypttab``, the encrypted volumes and their devices.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.mounts import parse_crypttab, parse_fstab

@@ -7,8 +7,6 @@ collection; without it pytest imports it a second time as module ``conftest`` an
 ``tests/conftest.py``.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

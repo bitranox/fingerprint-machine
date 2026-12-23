@@ -25,8 +25,6 @@ Contents:
     * :func:`read_windows_pci` - read the section.
 """
 
-from __future__ import annotations
-
 from collections import defaultdict
 from enum import StrEnum
 from types import MappingProxyType

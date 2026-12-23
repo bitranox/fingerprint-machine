@@ -17,8 +17,6 @@ Contents:
     * :func:`tpm_with_methods` - the TPM with its method values.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, NamedTuple
 
 from ..domain.cim_method import key_protector_name

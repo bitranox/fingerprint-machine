@@ -1,7 +1,5 @@
 """The disks and network sections of a Linux reading: synthetic VMware and KVM guests, and this machine."""
 
-from __future__ import annotations
-
 import json
 from typing import TYPE_CHECKING
 

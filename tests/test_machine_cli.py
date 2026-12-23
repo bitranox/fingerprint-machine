@@ -1,7 +1,5 @@
 """collect, compare and check end to end, through the CLI, on a recorded machine."""
 
-from __future__ import annotations
-
 import json
 import os
 import re

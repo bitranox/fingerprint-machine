@@ -15,8 +15,6 @@ Contents:
     * :func:`link_settings_words` - the size handshake of ``ETHTOOL_GLINKSETTINGS``.
 """
 
-from __future__ import annotations
-
 import struct
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum

@@ -26,8 +26,6 @@ Every dump has its request header:
     True
 """
 
-from __future__ import annotations
-
 import ipaddress
 import struct
 from enum import IntEnum

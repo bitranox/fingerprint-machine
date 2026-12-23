@@ -1,7 +1,5 @@
 """The TPM endorsement key's public key hash: one value both operating systems agree on."""
 
-from __future__ import annotations
-
 import hashlib
 import json
 from typing import TYPE_CHECKING

@@ -1,7 +1,5 @@
 """Click context helpers for CLI state management."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 

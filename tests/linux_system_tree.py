@@ -15,8 +15,6 @@ Contents:
     * :data:`LUKS_UUID`, :data:`MACHINE_ID`, :data:`EK_INDEX` - values the tests look for.
 """
 
-from __future__ import annotations
-
 import json
 import struct
 from enum import StrEnum

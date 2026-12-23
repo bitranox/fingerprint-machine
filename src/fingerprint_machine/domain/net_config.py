@@ -20,8 +20,6 @@ Contents:
     * :func:`networkd_keys` / :func:`networkmanager_keys` / :func:`parse_ifupdown` - per format.
 """
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from types import MappingProxyType

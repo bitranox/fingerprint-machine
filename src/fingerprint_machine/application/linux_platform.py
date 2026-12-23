@@ -15,8 +15,6 @@ Contents:
     * :func:`read_linux_platform` - the section.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.cpuid import CpuidDecoded, CpuidQuery, decode_cpuid

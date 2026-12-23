@@ -6,8 +6,6 @@ character's escape instead, and keeps the line breaks of a message that lists se
 The readings' side of the same rule is covered in ``test_machine_cli.py``.
 """
 
-from __future__ import annotations
-
 import dataclasses
 from pathlib import Path
 from typing import TYPE_CHECKING, Any

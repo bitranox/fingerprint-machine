@@ -9,8 +9,6 @@ Contents:
     * :func:`read_linux_memory` - the section.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.procfs import parse_choice, parse_meminfo

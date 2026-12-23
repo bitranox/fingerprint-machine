@@ -19,8 +19,6 @@ Contents:
     * :func:`emit_success` / :func:`emit_failure` - print the result.
 """
 
-from __future__ import annotations
-
 import json
 from enum import IntEnum, StrEnum
 from typing import TYPE_CHECKING

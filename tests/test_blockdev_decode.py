@@ -1,7 +1,5 @@
 """The small Linux text formats the disks section reads: scheduler line, udev database, sysfs paths."""
 
-from __future__ import annotations
-
 import pytest
 
 from fingerprint_machine.domain.blockdev import parse_scheduler, parse_udev_record, pci_addresses

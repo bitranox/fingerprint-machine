@@ -9,6 +9,4 @@ Contents:
     * :mod:`.cli` - Click CLI framework integration
 """
 
-from __future__ import annotations
-
 __all__: list[str] = []

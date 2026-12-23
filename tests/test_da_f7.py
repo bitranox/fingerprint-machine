@@ -1,7 +1,5 @@
 """Recorded CPUID leaves and registry keys as boundary records, typed feature words and netlink dumps."""
 
-from __future__ import annotations
-
 import json
 from types import MappingProxyType
 from typing import TYPE_CHECKING

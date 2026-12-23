@@ -21,8 +21,6 @@ Contents:
     * :func:`read_linux_security` - the section.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.certificates import describe_certificate

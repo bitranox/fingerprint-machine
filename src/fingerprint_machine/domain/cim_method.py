@@ -12,8 +12,6 @@ Contents:
     * :func:`key_protector_name` - the name of a BitLocker key protector type.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final

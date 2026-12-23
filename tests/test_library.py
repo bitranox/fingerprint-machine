@@ -1,7 +1,5 @@
 """The library surface: reading this machine from Python, and the page that documents it."""
 
-from __future__ import annotations
-
 import datetime as dt
 import re
 import sys

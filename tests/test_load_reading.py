@@ -1,7 +1,5 @@
 """Loading a saved reading: what is accepted, and what is refused before memory runs out."""
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
 

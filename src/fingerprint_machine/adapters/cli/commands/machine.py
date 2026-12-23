@@ -10,8 +10,6 @@ found differences, 2 refused (neither Windows nor Linux, a file that is not a re
 unwritable output).
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 from typing import TYPE_CHECKING
 

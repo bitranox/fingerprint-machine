@@ -1,7 +1,5 @@
 """Build EDID base blocks by hand, from the VESA E-EDID 1.4 layout. Every value is invented."""
 
-from __future__ import annotations
-
 import struct
 
 _HEADER = bytes([0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00])

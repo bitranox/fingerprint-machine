@@ -4,8 +4,6 @@ Every register value here is built from the documented layout (Intel SDM vol. 2A
 APM vol. 3 "CPUID"), not captured from a machine.
 """
 
-from __future__ import annotations
-
 import pytest
 
 from fingerprint_machine.domain.cpuid import (

@@ -10,8 +10,6 @@ Contents:
     * :func:`summarize` - the summary of a reading's sections, as JSON.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from .enums import MachineOs

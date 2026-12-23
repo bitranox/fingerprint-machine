@@ -4,8 +4,6 @@ Contents:
     * :class:`Section` - the section names, in document order after ``meta`` and ``summary``.
 """
 
-from __future__ import annotations
-
 from enum import StrEnum
 
 

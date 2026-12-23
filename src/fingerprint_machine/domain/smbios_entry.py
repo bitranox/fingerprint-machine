@@ -16,8 +16,6 @@ Contents:
     * :func:`decode_smbios_entry_point` - decode one.
 """
 
-from __future__ import annotations
-
 import struct
 from dataclasses import dataclass
 from enum import StrEnum

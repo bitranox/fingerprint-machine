@@ -17,8 +17,6 @@ Contents:
     * :func:`serial_number` - a PCI function's Device Serial Number as a number.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 

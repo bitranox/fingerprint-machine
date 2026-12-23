@@ -1,7 +1,5 @@
 """Domain enum tests: member values, string equality, and exhaustive member counts."""
 
-from __future__ import annotations
-
 import pytest
 
 from fingerprint_machine.domain.enums import DeployTarget, OutputFormat

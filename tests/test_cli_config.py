@@ -1,7 +1,5 @@
 """CLI config stories: display, JSON format, sections, deploy, profile, generate-examples, redaction."""
 
-from __future__ import annotations
-
 import json
 import os
 import sys

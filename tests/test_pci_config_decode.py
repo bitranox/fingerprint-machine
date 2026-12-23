@@ -1,7 +1,5 @@
 """The pure PCI configuration space decoder, fed images built from the documented layout."""
 
-from __future__ import annotations
-
 import pytest
 from pci_bytes import CAP_EXP, CAP_MSI, CAP_MSIX, CAP_PM, DSN_TEXT, DSN_VALUE, Config, endpoint_config, root_port_config
 

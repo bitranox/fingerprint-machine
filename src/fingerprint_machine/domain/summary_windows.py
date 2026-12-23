@@ -16,8 +16,6 @@ Contents:
     * :func:`summarize_windows` - the summary of a Windows reading's sections.
 """
 
-from __future__ import annotations
-
 import re
 from typing import TYPE_CHECKING, NamedTuple
 

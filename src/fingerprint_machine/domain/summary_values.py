@@ -25,8 +25,6 @@ Contents:
     * :func:`processor_id` - the Windows ``ProcessorId`` built from raw CPUID leaf 1.
 """
 
-from __future__ import annotations
-
 import re
 from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple

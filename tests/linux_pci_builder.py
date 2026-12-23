@@ -16,8 +16,6 @@ Contents:
     * :data:`PVSCSI_ADDRESS`, :data:`VIRTIO_NET_ADDRESS` - the endpoint of each guest.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING

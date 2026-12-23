@@ -1,7 +1,5 @@
 """The typed summary: a reading's ``summary`` dictionary as records with fixed, checked fields."""
 
-from __future__ import annotations
-
 import sys
 from dataclasses import fields
 from typing import TYPE_CHECKING, Any, cast
@@ -21,18 +19,18 @@ if TYPE_CHECKING:
     from fingerprint_machine.domain.json_types import JsonObject, JsonValue
 
 _READABLE = sys.platform == "win32" or sys.platform.startswith("linux")
-_SAMPLES: dict[str, object] = {
-    "str | None": "text",
-    "int | None": 7,
-    "int": 3,
-    "tuple[str, ...]": ("a", "b"),
-    "tuple[int | None, ...]": (1, None),
+_SAMPLES: dict[object, object] = {
+    str | None: "text",
+    int | None: 7,
+    int: 3,
+    tuple[str, ...]: ("a", "b"),
+    tuple[int | None, ...]: (1, None),
 }
 
 
 def _filled[R: DataclassInstance](record: type[R]) -> R:
     """A record whose every field holds a value other than its default."""
-    values: dict[str, Any] = {f.name: _SAMPLES[str(f.type)] for f in fields(record)}
+    values: dict[str, Any] = {f.name: _SAMPLES[f.type] for f in fields(record)}
     return record(**values)
 
 

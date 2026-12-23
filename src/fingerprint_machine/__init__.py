@@ -4,8 +4,6 @@
 internal and may change in any release.
 """
 
-from __future__ import annotations
-
 from .__init__conf__ import print_info
 from .application.collect import Section
 from .application.readings import ComparisonResult, check, compare_files, load_reading, save_json

@@ -12,8 +12,6 @@ Contents:
     * :func:`storage_net_answers` - the non-file answers of that guest.
 """
 
-from __future__ import annotations
-
 import struct
 from enum import StrEnum
 from typing import TYPE_CHECKING

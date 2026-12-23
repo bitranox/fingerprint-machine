@@ -7,8 +7,6 @@ a user reads as a crash. These tests go through ``main()`` itself, as a console 
 with the services replaced at the composition seam.
 """
 
-from __future__ import annotations
-
 import dataclasses
 import errno
 import subprocess

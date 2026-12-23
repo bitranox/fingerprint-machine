@@ -12,8 +12,6 @@ Contents:
     * :func:`read_linux_cpu` - the section.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.procfs import parse_cpuinfo

@@ -1,7 +1,5 @@
 """Module entry point for ``python -m fingerprint_machine``."""
 
-from __future__ import annotations
-
 from .adapters.cli.main import main
 from .composition import build_production
 

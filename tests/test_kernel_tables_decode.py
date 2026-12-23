@@ -6,8 +6,6 @@ Every table is written in the layout the kernel prints it in: ``/proc/iomem`` an
 (``drivers/pci/pci-sysfs.c`` ``resource_show``) and the target of a ``/sys/bus/pci/devices`` link.
 """
 
-from __future__ import annotations
-
 import pytest
 
 from fingerprint_machine.domain.kernel_tables import (

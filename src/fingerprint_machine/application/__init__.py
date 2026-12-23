@@ -7,8 +7,6 @@ Contents:
     * :mod:`.ports` - Callable Protocol definitions for adapter functions
 """
 
-from __future__ import annotations
-
 from .ports import (
     DeployConfiguration,
     DisplayConfig,

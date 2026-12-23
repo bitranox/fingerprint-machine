@@ -9,8 +9,6 @@ These tests load a real ``.env`` through the real loader, so a change in the lib
 shows up here rather than on a deployed host.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

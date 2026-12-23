@@ -8,8 +8,6 @@ callback's docstring through doctest with that module's globals, and refuses one
 output: an example made only of imports passes doctest while showing nothing.
 """
 
-from __future__ import annotations
-
 import doctest
 import sys
 

@@ -1,7 +1,5 @@
 """Counters that change between two readings of one machine, and where each compared value comes from."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

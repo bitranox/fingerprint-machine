@@ -17,8 +17,6 @@ Contents:
     * :func:`tbs_device_info` - the raw TPM_DEVICE_INFO structure.
 """
 
-from __future__ import annotations
-
 import ctypes
 import sys
 from types import MappingProxyType

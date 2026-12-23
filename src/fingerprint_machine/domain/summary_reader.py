@@ -11,8 +11,6 @@ Contents:
     * :func:`typed_summary` - the summary of a reading as a :class:`~.summary_model.Summary`.
 """
 
-from __future__ import annotations
-
 from dataclasses import fields
 from typing import TYPE_CHECKING, Any
 
@@ -72,12 +70,12 @@ def _items[T](value: JsonValue, path: str, read: Callable[[JsonValue, str], T]) 
     return tuple(read(item, f"{path}[{index}]") for index, item in enumerate(value))
 
 
-_READERS: dict[str, Callable[[JsonValue, str], object]] = {
-    "str | None": _optional_text,
-    "int | None": _optional_integer,
-    "int": _integer,
-    "tuple[str, ...]": lambda value, path: _items(value, path, _text),
-    "tuple[int | None, ...]": lambda value, path: _items(value, path, _optional_integer),
+_READERS: dict[object, Callable[[JsonValue, str], object]] = {
+    str | None: _optional_text,
+    int | None: _optional_integer,
+    int: _integer,
+    tuple[str, ...]: lambda value, path: _items(value, path, _text),
+    tuple[int | None, ...]: lambda value, path: _items(value, path, _optional_integer),
 }
 
 
@@ -102,8 +100,7 @@ def _exact_fields(record: type[DataclassInstance], value: JsonValue, path: str) 
 
 def _record[R: DataclassInstance](record: type[R], value: JsonValue, path: str) -> R:
     given = _exact_fields(record, value, path)
-    # The model's annotations are strings (postponed evaluation), so they key the readers as written.
-    checked: dict[str, Any] = {f.name: _READERS[str(f.type)](given[f.name], f"{path}.{f.name}") for f in fields(record)}
+    checked: dict[str, Any] = {f.name: _READERS[f.type](given[f.name], f"{path}.{f.name}") for f in fields(record)}
     return record(**checked)
 
 

@@ -8,8 +8,6 @@ Contents:
     * :mod:`.errors` - Domain exception types
 """
 
-from __future__ import annotations
-
 from .enums import DeployTarget, OutputFormat
 from .errors import ConfigurationError
 

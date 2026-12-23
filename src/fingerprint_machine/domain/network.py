@@ -13,8 +13,6 @@ Contents:
     * :func:`join_adapters` - one record per adapter.
 """
 
-from __future__ import annotations
-
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, NamedTuple
 

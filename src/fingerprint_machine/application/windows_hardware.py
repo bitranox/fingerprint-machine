@@ -17,8 +17,6 @@ Contents:
     * :func:`read_cpus`, :func:`read_numa`, :func:`read_scsi_map`, :func:`read_displays`.
 """
 
-from __future__ import annotations
-
 import re
 from typing import TYPE_CHECKING, NamedTuple
 

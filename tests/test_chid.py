@@ -10,8 +10,6 @@ read through the public functions, so the field offsets and the formatting are u
 only the hash.
 """
 
-from __future__ import annotations
-
 import base64
 from typing import TYPE_CHECKING
 

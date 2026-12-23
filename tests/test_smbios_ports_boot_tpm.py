@@ -1,7 +1,5 @@
 """SMBIOS types 8 (Port Connector), 32 (System Boot) and 43 (TPM Device), DSP0134 7.9, 7.33, 7.44."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

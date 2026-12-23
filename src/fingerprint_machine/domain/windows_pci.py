@@ -31,8 +31,6 @@ Contents:
     * :class:`WmiReference`, :func:`parse_wmi_reference` - one end of a WMI association.
 """
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from enum import IntFlag

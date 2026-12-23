@@ -1,7 +1,5 @@
 """UEFI variable decoding from hand-built bytes, laid out as EDK2's MdePkg headers declare them."""
 
-from __future__ import annotations
-
 import struct
 from typing import TYPE_CHECKING
 

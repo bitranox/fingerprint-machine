@@ -10,8 +10,6 @@ Contents:
     * :func:`device_transport` - a transport over the device.
 """
 
-from __future__ import annotations
-
 import contextlib
 import errno
 import os

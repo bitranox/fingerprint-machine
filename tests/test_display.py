@@ -5,8 +5,6 @@ The wrapper adds log flushing before display. Core display behavior is tested
 in lib_layered_config's test suite.
 """
 
-from __future__ import annotations
-
 import json
 import os
 import subprocess

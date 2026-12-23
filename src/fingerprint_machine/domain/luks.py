@@ -14,8 +14,6 @@ Contents:
     * :func:`decode_luks_header` - the public fields.
 """
 
-from __future__ import annotations
-
 import json
 import struct
 from typing import TYPE_CHECKING

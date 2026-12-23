@@ -5,8 +5,6 @@ cp1252) must never turn a successful command into a crash, and the guard that
 keeps the next output line someone adds covered by construction.
 """
 
-from __future__ import annotations
-
 import io
 import os
 import subprocess

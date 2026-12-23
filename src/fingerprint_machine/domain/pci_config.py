@@ -29,8 +29,6 @@ Contents:
     * :func:`serial_number_text` - a Device Serial Number as lspci writes it.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType

@@ -10,8 +10,6 @@ Contents:
     * Machine commands from :mod:`.machine`
 """
 
-from __future__ import annotations
-
 from .config import cli_config, cli_config_deploy, cli_config_generate_examples
 from .info import cli_fail, cli_info
 from .logging import cli_logdemo

@@ -19,8 +19,6 @@ Every property has its key and every property type its decoder:
     (True, True)
 """
 
-from __future__ import annotations
-
 import uuid
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum

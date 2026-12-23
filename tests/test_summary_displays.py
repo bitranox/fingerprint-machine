@@ -1,7 +1,5 @@
 """Graphics cards and monitors in the summary, from both per-OS builders and the Windows collector."""
 
-from __future__ import annotations
-
 import dataclasses
 from typing import TYPE_CHECKING
 

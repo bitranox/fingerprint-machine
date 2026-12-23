@@ -22,8 +22,6 @@ Contents:
     * :func:`is_generation_counter` - whether an ACPI modalias names a generation counter.
 """
 
-from __future__ import annotations
-
 from typing import Final
 
 from .windows_guid import windows_guid

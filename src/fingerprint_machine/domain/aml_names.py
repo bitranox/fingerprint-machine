@@ -17,8 +17,6 @@ Contents:
     * :func:`scan_aml_names` - the named objects of one table, and what the scan could not read.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from types import MappingProxyType

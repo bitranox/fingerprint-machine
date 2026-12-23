@@ -9,8 +9,6 @@ Contents:
     * :func:`read_linux_section` - read one section.
 """
 
-from __future__ import annotations
-
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 

@@ -5,8 +5,6 @@ adding log flush before output to prevent mixing log messages with
 configuration display.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, override
 
 import lib_log_rich.runtime

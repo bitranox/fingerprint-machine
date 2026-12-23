@@ -11,8 +11,6 @@ Contents:
     * :func:`describe_certificate` - the public fields of a DER certificate.
 """
 
-from __future__ import annotations
-
 import hashlib
 import struct
 from typing import TYPE_CHECKING

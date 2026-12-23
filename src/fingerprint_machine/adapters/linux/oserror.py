@@ -4,8 +4,6 @@ Contents:
     * :func:`typed_os_error` - the :class:`SourceError` an :class:`OSError` becomes.
 """
 
-from __future__ import annotations
-
 import errno
 
 from ...domain.machine_errors import MissingPathError, NeedsRootError, SourceError

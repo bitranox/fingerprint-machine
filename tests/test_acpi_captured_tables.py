@@ -1,7 +1,5 @@
 """The ACPI name scan on tables captured from real machines, against the device list the OS built from them."""
 
-from __future__ import annotations
-
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING

@@ -13,8 +13,6 @@ System Role:
     and remain insulated from internal module boundaries.
 """
 
-from __future__ import annotations
-
 from .commands import (
     cli_config,
     cli_config_deploy,

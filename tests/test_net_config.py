@@ -1,7 +1,5 @@
 """udev rules and network configuration files that bind a NIC by MAC address or give it a name."""
 
-from __future__ import annotations
-
 import hashlib
 import json
 import os

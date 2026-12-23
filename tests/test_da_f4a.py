@@ -6,8 +6,6 @@ view is a record. These tests pin that every enum covers its table, and that the
 record writes is the same, key for key and in the same order, as the dicts it replaces.
 """
 
-from __future__ import annotations
-
 import json
 import struct
 from typing import TYPE_CHECKING

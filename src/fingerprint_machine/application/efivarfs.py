@@ -10,8 +10,6 @@ Contents:
     * :func:`efivar_names` - the variable file names, refusing when there are none.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.efivars import EFIVARS, FirmwareType

@@ -1,7 +1,5 @@
 """CLI --env-file option: path passing, validation, and value override."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 

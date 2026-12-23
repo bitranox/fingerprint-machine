@@ -6,8 +6,6 @@ are pinned too. The socket is the kernel edge: the adapter's ``socket`` module i
 of the adapter itself.
 """
 
-from __future__ import annotations
-
 import errno
 import os
 from typing import Self

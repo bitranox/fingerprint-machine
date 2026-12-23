@@ -6,8 +6,6 @@ records it. The tests below drive the refusal paths through the CLI and check th
 records them exactly where and how it did.
 """
 
-from __future__ import annotations
-
 import json
 from types import MappingProxyType
 from typing import TYPE_CHECKING

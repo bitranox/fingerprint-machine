@@ -1,7 +1,5 @@
 """``/etc/resolv.conf`` parsed: resolver addresses, search domains, options (resolv.conf(5))."""
 
-from __future__ import annotations
-
 import pytest
 
 from fingerprint_machine.domain.resolv import parse_resolv_conf

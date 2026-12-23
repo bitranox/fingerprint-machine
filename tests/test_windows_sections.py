@@ -4,8 +4,6 @@ Each test collects a recorded VMware-like machine (:mod:`machine_builder`, :mod:
 and checks the reading under the key names a Linux reading uses where the value is the same.
 """
 
-from __future__ import annotations
-
 import json
 from typing import TYPE_CHECKING
 

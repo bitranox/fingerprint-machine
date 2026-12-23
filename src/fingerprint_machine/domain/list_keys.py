@@ -31,8 +31,6 @@ Contents:
     * :func:`entry_labels` - the label of each entry of one list.
 """
 
-from __future__ import annotations
-
 from collections import Counter
 from dataclasses import dataclass
 from types import MappingProxyType

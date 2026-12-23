@@ -82,8 +82,6 @@ Contents:
     * :func:`load_fixture` - read a Windows document from a file.
 """
 
-from __future__ import annotations
-
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, cast

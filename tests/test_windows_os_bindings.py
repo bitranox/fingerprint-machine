@@ -5,8 +5,6 @@ partition it belongs to - an MBR disk signature and byte offset, a GPT partition
 device path. A moved VM whose disks were rebuilt gets new letters for the same data.
 """
 
-from __future__ import annotations
-
 import json
 import struct
 import uuid

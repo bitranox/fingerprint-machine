@@ -1,7 +1,5 @@
 """Identity values of a Linux machine: the PVSCSI sasWWID, the ZFS hostid and the ssh host keys."""
 
-from __future__ import annotations
-
 import base64
 import hashlib
 import json

@@ -6,8 +6,6 @@ adapter's rules (which error means "no device") are tested on every OS through
 :func:`generation_id_from`.
 """
 
-from __future__ import annotations
-
 import json
 from typing import TYPE_CHECKING
 

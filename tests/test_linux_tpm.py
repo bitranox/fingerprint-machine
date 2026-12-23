@@ -4,8 +4,6 @@ The TPM is a small simulator that answers the two commands from a table of NV in
 the command layout in TPM 2.0 Part 3 (31.6, 31.13); it is the transport the real device would be.
 """
 
-from __future__ import annotations
-
 import struct
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING

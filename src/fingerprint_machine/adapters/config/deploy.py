@@ -1,7 +1,5 @@
 """Deploy default configuration to app/host/user target directories."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from lib_layered_config import DeployAction, deploy_config

@@ -1,7 +1,5 @@
 """The ``acpi`` section's WAET answer, its DSDT/SSDT name scan and the Windows table list, on both OSes."""
 
-from __future__ import annotations
-
 import struct
 from typing import TYPE_CHECKING
 

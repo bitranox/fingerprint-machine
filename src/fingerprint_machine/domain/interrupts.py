@@ -18,8 +18,6 @@ Contents:
     * :func:`parse_interrupts` - parse the table.
 """
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple

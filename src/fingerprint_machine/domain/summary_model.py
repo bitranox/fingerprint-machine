@@ -14,8 +14,6 @@ Contents:
     * :func:`fill_missing` - a record with its None fields taken from a fallback record.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from typing import TYPE_CHECKING, cast
 

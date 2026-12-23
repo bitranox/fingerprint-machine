@@ -1,7 +1,5 @@
 """Labelling the entries of a list by what each one describes instead of by its position."""
 
-from __future__ import annotations
-
 from collections import Counter
 from typing import TYPE_CHECKING
 

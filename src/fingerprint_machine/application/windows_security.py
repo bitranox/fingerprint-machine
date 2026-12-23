@@ -22,8 +22,6 @@ Contents:
     * :data:`SECURITY_READERS` - the section's items.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.certificates import der_from_store_blob, describe_certificate

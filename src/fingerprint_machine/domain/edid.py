@@ -14,8 +14,6 @@ Contents:
     * :func:`decode_edid` - decode a base block.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:

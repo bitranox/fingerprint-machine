@@ -1,7 +1,5 @@
 """Typed records behind the Linux devices, disks, PCI and network sections, and their pinned tables."""
 
-from __future__ import annotations
-
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 

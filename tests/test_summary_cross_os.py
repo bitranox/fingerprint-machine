@@ -1,7 +1,5 @@
 """One VMware guest read under Windows and under Linux: the summaries agree on the hardware."""
 
-from __future__ import annotations
-
 import json
 from typing import TYPE_CHECKING
 

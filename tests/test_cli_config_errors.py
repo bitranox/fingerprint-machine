@@ -19,8 +19,6 @@ blocks it, whatever its options; a permission setting the library refuses exits 
 spelling.
 """
 
-from __future__ import annotations
-
 import dataclasses
 import logging
 import os

@@ -18,8 +18,6 @@ Contents:
     * :class:`CrypttabEntry` / :func:`parse_crypttab` - the encrypted-volume lines.
 """
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final

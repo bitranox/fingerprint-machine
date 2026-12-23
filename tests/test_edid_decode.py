@@ -1,7 +1,5 @@
 """The pure EDID decoder, fed base blocks built from the VESA E-EDID 1.4 layout."""
 
-from __future__ import annotations
-
 import pytest
 from edid_bytes import edid_block
 

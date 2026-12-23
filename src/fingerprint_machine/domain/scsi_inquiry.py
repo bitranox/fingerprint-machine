@@ -9,8 +9,6 @@ Contents:
     * :class:`Inquiry`, :func:`decode_inquiry` - the decoded answer.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 

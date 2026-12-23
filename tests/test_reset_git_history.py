@@ -7,8 +7,6 @@ package out publishes a repository without its source. These tests drive the rea
 a scratch repository with a bare repository as its remote.
 """
 
-from __future__ import annotations
-
 import os
 import shutil
 import subprocess

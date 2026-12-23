@@ -26,8 +26,6 @@ Contents:
     * :func:`describe_variable` - the record of one variable in a reading.
 """
 
-from __future__ import annotations
-
 import hashlib
 import struct
 import uuid

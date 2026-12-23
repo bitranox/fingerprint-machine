@@ -1,7 +1,5 @@
 """The real CPUID adapter: machine code in an executable page, called through ctypes."""
 
-from __future__ import annotations
-
 import ctypes
 import os
 import platform

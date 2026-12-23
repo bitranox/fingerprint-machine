@@ -6,8 +6,6 @@ redirect over. Imported by bare name: ``pythonpath`` in pyproject puts ``tests/`
 before any conftest loads, so the rootdir conftest and the tests share this one module.
 """
 
-from __future__ import annotations
-
 __all__ = ["SYSTEM_LAYER_ROOT_VARIABLES", "USER_LAYER_ROOT_VARIABLES"]
 
 #: The variables lib_layered_config reads the app and host layers' root from, one per platform.

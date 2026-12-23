@@ -1,7 +1,5 @@
 """SCSI VPD pages 0x80 and 0x83 decoded from hand-built bytes (SPC-5 sections 7.7.3 and 7.7.18)."""
 
-from __future__ import annotations
-
 import pytest
 
 from fingerprint_machine.domain.vpd import decode_vpd_page80, decode_vpd_page83

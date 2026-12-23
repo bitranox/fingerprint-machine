@@ -8,8 +8,6 @@ appears, and what a refused answer withholds from the rest of the reading (a con
 slot name, a joined row, a decoded leaf).
 """
 
-from __future__ import annotations
-
 import shutil
 import struct
 from typing import TYPE_CHECKING

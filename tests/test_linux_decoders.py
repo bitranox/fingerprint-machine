@@ -1,7 +1,5 @@
 """The pure decoders behind the Linux system sections, fed hand-built bytes and text."""
 
-from __future__ import annotations
-
 import json
 import struct
 

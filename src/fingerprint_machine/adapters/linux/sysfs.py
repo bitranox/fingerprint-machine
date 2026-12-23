@@ -12,8 +12,6 @@ Contents:
     * :class:`SysfsLinuxSource` - the real machine's :class:`LinuxSource`.
 """
 
-from __future__ import annotations
-
 import errno
 import os
 import stat

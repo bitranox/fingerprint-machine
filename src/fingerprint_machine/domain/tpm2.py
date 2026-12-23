@@ -17,8 +17,6 @@ Contents:
     * :func:`nv_read_auth` - the handle a read authorizes as.
 """
 
-from __future__ import annotations
-
 import struct
 from dataclasses import dataclass
 from typing import Final

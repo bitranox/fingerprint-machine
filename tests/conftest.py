@@ -6,8 +6,6 @@ Centralizes test infrastructure following clean architecture principles:
 - Fixtures use descriptive names that read as plain English
 """
 
-from __future__ import annotations
-
 import logging
 import re
 import sys

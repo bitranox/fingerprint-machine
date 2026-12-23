@@ -23,8 +23,6 @@ Every storage class names the leaves it publishes:
     True
 """
 
-from __future__ import annotations
-
 import re
 from enum import StrEnum
 from types import MappingProxyType

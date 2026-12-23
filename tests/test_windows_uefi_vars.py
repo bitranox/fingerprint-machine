@@ -6,8 +6,6 @@ the API. The real call runs only on an elevated Windows host that boots UEFI (th
 stage's host).
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

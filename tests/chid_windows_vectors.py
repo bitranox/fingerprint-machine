@@ -10,8 +10,6 @@ list; ``tool_baseboard_ids`` the ids the tool listed from the baseboard combinat
 Windows' list never holds.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 

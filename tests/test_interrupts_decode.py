@@ -5,8 +5,6 @@ then one row per interrupt (``<irq>:``, one count per CPU, chip name, ``<hwirq>-
 the actions) and the architecture's named counters (``NMI:``, ``LOC:``, ...).
 """
 
-from __future__ import annotations
-
 import pytest
 
 from fingerprint_machine.domain.interrupts import parse_interrupts

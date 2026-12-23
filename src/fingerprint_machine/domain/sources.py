@@ -14,8 +14,6 @@ Contents:
     * :func:`source_of` - the hardware field a compared path comes from, or None.
 """
 
-from __future__ import annotations
-
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 

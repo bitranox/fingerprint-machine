@@ -12,8 +12,6 @@ Contents:
     * :func:`kernel_dma_protection` - whether the DMA guard policy is enabled.
 """
 
-from __future__ import annotations
-
 import ctypes
 import sys
 from ctypes import wintypes

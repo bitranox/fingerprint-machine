@@ -15,8 +15,6 @@ Contents:
     * :func:`cim`, :func:`reg`, :func:`reg_value`, :func:`optional_reg` - reader factories.
 """
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 

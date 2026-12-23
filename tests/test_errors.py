@@ -1,7 +1,5 @@
 """Domain error types: instantiation and message preservation."""
 
-from __future__ import annotations
-
 import pytest
 
 from fingerprint_machine.domain.errors import ConfigurationError

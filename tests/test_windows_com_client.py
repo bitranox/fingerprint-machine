@@ -5,8 +5,6 @@ cache makes the import raise whatever unpickling raises. pwshpy removes the cach
 more. Every case runs in a process of its own, because a module can be loaded only once per process.
 """
 
-from __future__ import annotations
-
 import json
 import os
 import subprocess

@@ -13,8 +13,6 @@ Contents:
     * :func:`numeric_names` - the numeric names in a directory, in numeric order.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.machine_errors import MissingPathError

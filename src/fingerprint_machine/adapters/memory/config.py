@@ -5,8 +5,6 @@ production adapters but operate entirely in memory -- no filesystem,
 no lib_layered_config.
 """
 
-from __future__ import annotations
-
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING

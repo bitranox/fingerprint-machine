@@ -1,7 +1,5 @@
 """Identity helpers: PVSCSI sasWWID, product-key masking, MSDM, TBS, machine SID, certificates."""
 
-from __future__ import annotations
-
 import json
 import struct
 from typing import TYPE_CHECKING

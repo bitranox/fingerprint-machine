@@ -7,8 +7,6 @@ gain types: a refused device property takes its place in the output and decides 
 volume with no ``DeviceID`` is recorded in the words the guard writes.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

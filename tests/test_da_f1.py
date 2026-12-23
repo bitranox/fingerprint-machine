@@ -1,7 +1,5 @@
 """Named records the CLI and config adapters return instead of bare tuples, and the dotenv layer."""
 
-from __future__ import annotations
-
 import dataclasses
 import os
 from typing import TYPE_CHECKING, Any

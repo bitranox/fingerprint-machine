@@ -1,7 +1,5 @@
 """Parse and apply ``--set SECTION.KEY=VALUE`` CLI overrides to Config."""
 
-from __future__ import annotations
-
 import math
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass

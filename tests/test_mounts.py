@@ -1,7 +1,5 @@
 """fstab and crypttab: what each line refers to, recorded so a moved machine shows what changed."""
 
-from __future__ import annotations
-
 import json
 import time
 from typing import TYPE_CHECKING

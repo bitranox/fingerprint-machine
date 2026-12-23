@@ -17,8 +17,6 @@ Contents:
     * :func:`slot_address` - the address a ``/sys/bus/pci/slots`` entry names a device by.
 """
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass
 from enum import StrEnum

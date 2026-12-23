@@ -10,8 +10,6 @@ Contents:
     * :class:`PwshpyPlatformSource` - the production :class:`PlatformSource`.
 """
 
-from __future__ import annotations
-
 from functools import partial
 from typing import TYPE_CHECKING, cast
 

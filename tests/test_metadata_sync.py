@@ -5,8 +5,6 @@ in config path resolution when LAYEREDCONF_* values don't match the
 actual project metadata.
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import pytest

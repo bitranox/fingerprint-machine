@@ -5,8 +5,6 @@ Two root readings of one Linux VM, one per boot, differ in exactly two ``uefi.va
 still compared.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

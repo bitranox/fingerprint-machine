@@ -4,8 +4,6 @@ Tests that ``get_config()`` and ``get_default_config_path()`` return
 correct and consistent data across multiple calls.
 """
 
-from __future__ import annotations
-
 from concurrent.futures import Future, ThreadPoolExecutor
 
 import pytest

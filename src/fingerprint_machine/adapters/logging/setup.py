@@ -20,8 +20,6 @@ System Role:
     consistent runtime behavior across invocation paths.
 """
 
-from __future__ import annotations
-
 import os
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager

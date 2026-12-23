@@ -14,8 +14,6 @@ Contents:
     * :func:`code_for_an_unhandled_exception` - the code for an exception no command handled.
 """
 
-from __future__ import annotations
-
 from enum import IntEnum
 from typing import Final
 

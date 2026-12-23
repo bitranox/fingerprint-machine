@@ -1,7 +1,5 @@
 """What the reading says when the endorsement key is there and cannot be read or decoded."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

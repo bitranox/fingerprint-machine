@@ -1,8 +1,6 @@
 """The decoders the Windows readers use: PCI ids and locations, WMI object paths, device properties,
 INQUIRY answers and NUMA nodes. Every value is invented."""
 
-from __future__ import annotations
-
 import time
 import uuid
 

@@ -4,8 +4,6 @@ smbios, acpi, platform, cpu, memory, security and services, each read through th
 VMware-like and a KVM-like tree, then (where this is Linux) from this machine.
 """
 
-from __future__ import annotations
-
 import json
 import os
 import sys

@@ -8,8 +8,6 @@ System Role:
     the adapters layer without violating clean architecture layer constraints.
 """
 
-from __future__ import annotations
-
 from .adapters.cli.main import main as cli_main
 from .composition import build_production
 

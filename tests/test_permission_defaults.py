@@ -13,8 +13,6 @@ A bare integer mode is refused because it is DECIMAL: TOML ``user_file = 400``,
 ``0o620`` (group-writable), not the owner-read-only mode the digits suggest.
 """
 
-from __future__ import annotations
-
 import dataclasses
 import os
 import stat

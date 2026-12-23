@@ -9,8 +9,6 @@ Contents:
     * :func:`ethtool_ioctl` - ask one question.
 """
 
-from __future__ import annotations
-
 import ctypes
 import socket
 import struct

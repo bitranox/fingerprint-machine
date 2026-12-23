@@ -1,7 +1,5 @@
 """The shipped Claude Code skill and its plugin manifests match the package they describe."""
 
-from __future__ import annotations
-
 import ast
 import json
 import re

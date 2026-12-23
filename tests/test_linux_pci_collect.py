@@ -4,8 +4,6 @@ The synthetic guests (:mod:`linux_pci_builder`) use symbolic links and colons in
 sysfs does, so those tests need a POSIX filesystem. The last tests read this machine for real.
 """
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING

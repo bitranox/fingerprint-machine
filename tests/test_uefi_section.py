@@ -4,8 +4,6 @@ One table of variables is written both as a recorded Linux efivarfs tree and as 
 ``uefi_variables`` block, so the two readers are checked against the same bytes.
 """
 
-from __future__ import annotations
-
 import struct
 import uuid
 from typing import TYPE_CHECKING, NamedTuple

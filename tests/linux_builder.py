@@ -8,8 +8,6 @@ Contents:
     * :func:`linux_answers` - the non-file answers, as :class:`FixtureLinuxSource` takes them.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from machine_builder import cpuid_document

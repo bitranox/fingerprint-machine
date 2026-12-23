@@ -24,8 +24,6 @@ Contents:
     * :func:`decode_bcd_device` - one device element's data as a reading records it.
 """
 
-from __future__ import annotations
-
 import struct
 from typing import TYPE_CHECKING, Final
 

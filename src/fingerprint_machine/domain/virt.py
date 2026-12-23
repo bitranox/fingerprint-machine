@@ -15,8 +15,6 @@ Contents:
     * :func:`detect_virt` - decide.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING

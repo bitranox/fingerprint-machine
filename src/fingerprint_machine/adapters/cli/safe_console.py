@@ -31,8 +31,6 @@ Contents
   own, such as the one a :class:`rich.console.Console` writes through
 """
 
-from __future__ import annotations
-
 import codecs
 import sys
 import unicodedata

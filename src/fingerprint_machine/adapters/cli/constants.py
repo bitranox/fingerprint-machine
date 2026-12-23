@@ -8,8 +8,6 @@ Contents:
     * :data:`TRACEBACK_VERBOSE_LIMIT` - Character budget for verbose tracebacks.
 """
 
-from __future__ import annotations
-
 from typing import Final
 
 #: Shared Click context flags so help output stays consistent across commands.

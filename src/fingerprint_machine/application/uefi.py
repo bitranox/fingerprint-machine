@@ -22,8 +22,6 @@ Contents:
     * :func:`read_linux_uefi`, :func:`read_windows_uefi` - the section.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.efivars import EFIVARS, FirmwareType, decode_efivar_file, variable_from_file_name

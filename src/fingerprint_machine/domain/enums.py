@@ -1,7 +1,5 @@
 """Type-safe domain enums: output formats, deployment targets, the OS a reading was taken on."""
 
-from __future__ import annotations
-
 from enum import StrEnum
 
 

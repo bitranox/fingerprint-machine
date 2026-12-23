@@ -5,8 +5,6 @@ Contents:
     * :func:`parse_resolv_conf` - read one file's text.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 

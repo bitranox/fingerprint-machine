@@ -7,8 +7,6 @@ so the pci section is checked for shape, and the configuration-manager adapter i
 device every machine has.
 """
 
-from __future__ import annotations
-
 import json
 import platform
 from typing import TYPE_CHECKING

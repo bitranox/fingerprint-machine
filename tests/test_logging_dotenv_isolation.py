@@ -13,8 +13,6 @@ The end-to-end tests run the real CLI in a subprocess with every configuration l
 ``tmp_path``.
 """
 
-from __future__ import annotations
-
 import logging
 import os
 import subprocess

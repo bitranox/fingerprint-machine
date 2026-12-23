@@ -13,8 +13,6 @@ Contents:
     * :func:`msdm_product_key` - the masked product key an ACPI MSDM table carries.
 """
 
-from __future__ import annotations
-
 import re
 import struct
 from enum import IntEnum

@@ -9,8 +9,6 @@ Contents:
     * :class:`NotAReadingError` - a file given as a reading is not one.
 """
 
-from __future__ import annotations
-
 
 class SourceError(Exception):
     """A source could not answer one question: a class, key or table it cannot read.

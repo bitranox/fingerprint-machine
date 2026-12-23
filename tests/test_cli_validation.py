@@ -5,8 +5,6 @@ Validates length limits, character restrictions, Windows reserved names, and
 path traversal prevention.
 """
 
-from __future__ import annotations
-
 import pytest
 
 

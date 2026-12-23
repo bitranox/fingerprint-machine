@@ -11,8 +11,6 @@ Contents:
     * :func:`read_linux_services` - the section.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.guest_agents import GUEST_AGENTS, agents_running

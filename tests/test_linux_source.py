@@ -4,8 +4,6 @@ The real source and the fixture read files the same way (the fixture under a dir
 mirrors ``/``), so these run against a temporary tree on any POSIX machine.
 """
 
-from __future__ import annotations
-
 import os
 import sys
 from pathlib import Path

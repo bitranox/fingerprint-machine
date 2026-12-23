@@ -4,8 +4,6 @@ LoggingConfigModel validation is tested here. The init_logging function
 is tested via CLI integration tests in test_cli_core.py.
 """
 
-from __future__ import annotations
-
 import pytest
 
 from fingerprint_machine.adapters.logging.setup import LoggingConfigModel

@@ -4,8 +4,6 @@ Starts a quiet, minimal ``lib_log_rich`` runtime, so a command run under the tes
 composition has a live runtime to log and bind against.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import lib_log_rich.runtime

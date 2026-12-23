@@ -1,7 +1,5 @@
 """Composition root wiring adapters to application ports."""
 
-from __future__ import annotations
-
 import sys
 from dataclasses import dataclass
 from functools import partial

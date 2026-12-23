@@ -4,8 +4,6 @@ Tests cover parsing, value coercion, nest-override mechanics, and full
 apply_overrides integration with the Config class.
 """
 
-from __future__ import annotations
-
 import json
 from typing import Any
 

@@ -14,8 +14,6 @@ installs nothing. The stand-in is a ``/bin/sh`` script, which is why the tests n
 POSIX host; the notebook job in CI runs on ubuntu.
 """
 
-from __future__ import annotations
-
 import json
 import runpy
 import shutil

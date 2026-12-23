@@ -30,8 +30,6 @@ Contents:
     * :func:`firmware_variable` - one variable of this machine.
 """
 
-from __future__ import annotations
-
 import contextlib
 import ctypes
 import sys

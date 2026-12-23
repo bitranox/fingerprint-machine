@@ -6,8 +6,6 @@ on Windows fails when it writes a colon-named file into its ``tmp_path`` or asks
 for a tree, while the same test marked ``os_posix`` passes.
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import pytest

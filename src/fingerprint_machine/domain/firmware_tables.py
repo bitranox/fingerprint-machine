@@ -6,8 +6,6 @@ Contents:
     * :func:`table_signature` - the four characters naming either.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from .machine_errors import SourceError

@@ -1,7 +1,5 @@
 """The ethtool ioctl structures built and decoded from hand-built bytes (``include/uapi/linux/ethtool.h``)."""
 
-from __future__ import annotations
-
 import struct
 
 import pytest

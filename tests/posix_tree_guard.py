@@ -25,8 +25,6 @@ Contents:
     * :func:`require_windows_safe_tmp_path` - fail a Windows-capable test that wrote such a name.
 """
 
-from __future__ import annotations
-
 import os
 from itertools import islice
 from pathlib import Path

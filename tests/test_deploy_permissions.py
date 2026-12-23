@@ -4,8 +4,6 @@ Verifies that permission parameters are correctly parsed, passed through
 the CLI, and delivered to deploy_configuration.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 

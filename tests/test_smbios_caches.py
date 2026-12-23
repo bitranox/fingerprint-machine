@@ -1,7 +1,5 @@
 """SMBIOS type 7 (Cache Information) and the cache handles a type 4 processor names (DSP0134 7.5, 7.8)."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

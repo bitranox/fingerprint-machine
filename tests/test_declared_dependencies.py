@@ -6,8 +6,6 @@ metadata never mentioned. Imports under ``if TYPE_CHECKING:`` are not counted: t
 run in an installed package.
 """
 
-from __future__ import annotations
-
 import ast
 import re
 import sys

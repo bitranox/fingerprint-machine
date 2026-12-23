@@ -1,7 +1,5 @@
 """Domain-specific exceptions for typed error handling at boundaries."""
 
-from __future__ import annotations
-
 
 class ConfigurationError(Exception):
     """Missing, invalid, or incomplete configuration.

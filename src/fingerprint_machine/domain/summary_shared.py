@@ -14,8 +14,6 @@ Contents:
     * :func:`card_order`, :func:`monitor_order` - the order both OSes list them in.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from .summary_model import CpuSummary, GraphicsCardSummary, MemorySummary, MonitorSummary, SystemSummary

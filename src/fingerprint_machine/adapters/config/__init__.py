@@ -9,8 +9,6 @@ Contents:
     * :mod:`.overrides` - CLI ``--set`` override parsing and application
 """
 
-from __future__ import annotations
-
 from .deploy import deploy_configuration
 from .display import display_config
 from .loader import get_config, get_default_config_path

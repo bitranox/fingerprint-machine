@@ -14,8 +14,6 @@ Contents:
     * :func:`item_section` - a section of independent items, each guarded.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from ..domain.machine_errors import MissingPathError

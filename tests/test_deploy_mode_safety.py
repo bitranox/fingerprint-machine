@@ -10,8 +10,6 @@ reach ``chmod(-1)`` and leave the directory at 0o7777. Every refusal is a click 
 ``DeployMode``, the one the library applies to configured modes too.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, Any
 
 import pytest

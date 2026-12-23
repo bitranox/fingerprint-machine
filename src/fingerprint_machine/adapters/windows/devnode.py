@@ -12,8 +12,6 @@ Contents:
     * :func:`device_property` - one property of one device instance.
 """
 
-from __future__ import annotations
-
 import ctypes
 import sys
 import uuid

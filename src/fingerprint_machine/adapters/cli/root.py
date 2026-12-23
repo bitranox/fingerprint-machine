@@ -7,8 +7,6 @@ Contents:
     * :func:`cli` - Root command group with global options.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import rich_click as click

@@ -6,8 +6,6 @@ Contents:
     * :func:`definition_block_names` - the names one DSDT or SSDT declares, with the table's id.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, Final
 
 from .aml_names import scan_aml_names

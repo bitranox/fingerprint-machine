@@ -1,7 +1,5 @@
 """CLI core stories: traceback, main entry, help, fail, info, unknown command."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, Any
 
 import lib_cli_exit_tools

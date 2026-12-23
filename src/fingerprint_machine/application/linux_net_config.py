@@ -13,8 +13,6 @@ Not read, so an empty ``network.config_files`` does not say that nothing binds a
   ``/etc/network/interfaces.d``.
 """
 
-from __future__ import annotations
-
 import hashlib
 from functools import partial
 from itertools import chain

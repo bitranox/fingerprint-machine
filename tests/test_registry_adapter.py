@@ -5,8 +5,6 @@ adapter for real on Linux and macOS. On Windows the same code would write the li
 so they are kept off it.
 """
 
-from __future__ import annotations
-
 import uuid
 from typing import TYPE_CHECKING
 

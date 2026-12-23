@@ -17,8 +17,6 @@ Contents:
     * :func:`decode_mounted_device` - one value's data as a reading records it.
 """
 
-from __future__ import annotations
-
 import struct
 from typing import TYPE_CHECKING, Final
 

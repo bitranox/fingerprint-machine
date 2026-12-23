@@ -16,8 +16,6 @@ Contents:
     * :func:`variable_from_file_name` - the name and vendor GUID a file name holds.
 """
 
-from __future__ import annotations
-
 import re
 from enum import StrEnum
 from types import MappingProxyType

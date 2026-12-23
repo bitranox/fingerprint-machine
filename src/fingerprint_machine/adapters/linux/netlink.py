@@ -8,8 +8,6 @@ Contents:
     * :func:`netlink_dump` - yield every message of one dump.
 """
 
-from __future__ import annotations
-
 import os
 import socket
 import sys

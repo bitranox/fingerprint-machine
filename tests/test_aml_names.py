@@ -1,7 +1,5 @@
 """The static name scan of an ACPI DSDT/SSDT: one hand-built AML snippet per construct it must read or count."""
 
-from __future__ import annotations
-
 import tracemalloc
 from functools import partial
 from typing import TYPE_CHECKING

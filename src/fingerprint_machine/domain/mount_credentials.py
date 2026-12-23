@@ -30,8 +30,6 @@ Contents:
     * :func:`redact_spec` - a source field with every password replaced.
 """
 
-from __future__ import annotations
-
 import re
 from typing import Final
 

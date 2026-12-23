@@ -19,8 +19,6 @@ Contents:
     * :func:`split_raw_smbios` - the table and version from Windows' RawSMBIOSData block.
 """
 
-from __future__ import annotations
-
 import struct
 from dataclasses import dataclass
 from enum import IntEnum

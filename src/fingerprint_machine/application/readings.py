@@ -8,8 +8,6 @@ Contents:
     * :func:`check` - compare a saved baseline with a fresh reading of this machine.
 """
 
-from __future__ import annotations
-
 import json
 import os
 import secrets

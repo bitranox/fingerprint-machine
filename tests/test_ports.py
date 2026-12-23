@@ -4,8 +4,6 @@ Tests exercise in-memory adapters only - production adapters are tested
 via CLI integration tests. Static type conformance is enforced by pyright.
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 from typing import TYPE_CHECKING
 

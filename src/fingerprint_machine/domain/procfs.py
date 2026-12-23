@@ -14,8 +14,6 @@ Contents:
     * :func:`parse_apparmor_modes` - how many AppArmor profiles run in each mode.
 """
 
-from __future__ import annotations
-
 import shlex
 from typing import TYPE_CHECKING
 

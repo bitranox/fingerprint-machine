@@ -23,8 +23,6 @@ Contents:
     * :class:`CpuidOff` - a CPU that refuses every question (``--no-cpuid``).
 """
 
-from __future__ import annotations
-
 import ctypes
 import mmap
 import os

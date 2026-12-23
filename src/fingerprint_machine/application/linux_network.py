@@ -17,8 +17,6 @@ Contents:
     * :func:`read_linux_network` - read the section.
 """
 
-from __future__ import annotations
-
 from enum import StrEnum
 from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple

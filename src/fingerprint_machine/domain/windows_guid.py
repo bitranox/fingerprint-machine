@@ -8,8 +8,6 @@ Contents:
     * :func:`windows_guid` - the 16 bytes as an upper-case GUID string.
 """
 
-from __future__ import annotations
-
 import uuid
 
 

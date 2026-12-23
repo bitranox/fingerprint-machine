@@ -1,7 +1,5 @@
 """Configuration loader with caching and profile/override support."""
 
-from __future__ import annotations
-
 from functools import lru_cache
 from pathlib import Path
 from typing import Final, Protocol, cast

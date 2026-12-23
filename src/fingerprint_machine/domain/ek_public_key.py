@@ -17,8 +17,6 @@ Contents:
     * :func:`ek_public_key_from_certificate` - from a DER EK certificate.
 """
 
-from __future__ import annotations
-
 import hashlib
 import struct
 from dataclasses import dataclass

@@ -23,8 +23,6 @@ Contents:
     * :func:`echo_load_traceback` - the loader's traceback alone, for a caller with its own line.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from traceback import format_exception
 from typing import TYPE_CHECKING

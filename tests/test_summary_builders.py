@@ -1,7 +1,5 @@
 """The per-OS summary builders on the inputs the cross-OS fixture does not reach."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

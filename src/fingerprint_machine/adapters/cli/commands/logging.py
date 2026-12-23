@@ -6,8 +6,6 @@ Contents:
     * :func:`cli_logdemo` - Run a logging demonstration.
 """
 
-from __future__ import annotations
-
 import rich_click as click
 from lib_log_rich.domain import ConsoleTheme
 

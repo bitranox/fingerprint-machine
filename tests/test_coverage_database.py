@@ -6,8 +6,6 @@ of them. So this runs a real pytest session with a database planted there, and
 requires it to survive the run.
 """
 
-from __future__ import annotations
-
 import os
 import subprocess
 import sys

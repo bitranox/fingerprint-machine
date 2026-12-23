@@ -5,8 +5,6 @@ Express Base Specification (chapter 7, capability structures). Every identifier 
 here is invented.
 """
 
-from __future__ import annotations
-
 import struct
 
 #: The capability IDs and extended capability IDs these images use.

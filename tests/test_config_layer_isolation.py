@@ -9,8 +9,6 @@ lib_layered_config where those layers live, with the code its deploy and its rea
 than inspecting the environment variables the conftest sets.
 """
 
-from __future__ import annotations
-
 import json
 import os
 import subprocess

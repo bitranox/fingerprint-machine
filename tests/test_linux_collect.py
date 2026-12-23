@@ -1,7 +1,5 @@
 """Collecting a Linux machine: a synthetic tree on every OS, and this machine where it is Linux."""
 
-from __future__ import annotations
-
 import json
 import platform
 from pathlib import Path

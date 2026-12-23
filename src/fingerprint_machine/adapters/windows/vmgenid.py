@@ -25,8 +25,6 @@ Contents:
     * :func:`vm_generation_id` - the id of this machine.
 """
 
-from __future__ import annotations
-
 import ctypes
 import sys
 from typing import Final, NamedTuple

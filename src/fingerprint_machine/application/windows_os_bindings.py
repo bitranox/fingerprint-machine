@@ -10,8 +10,6 @@ Contents:
     * :func:`read_network_list` - ``windows.network_list``, the network location profiles.
 """
 
-from __future__ import annotations
-
 import string
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final

@@ -8,8 +8,6 @@ mutates) is process-global, so the suite restores both after every test; the
 reset within one test instead of relying on test order.
 """
 
-from __future__ import annotations
-
 import logging
 import os
 from pathlib import Path

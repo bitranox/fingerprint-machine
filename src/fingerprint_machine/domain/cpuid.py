@@ -32,8 +32,6 @@ Contents:
     * :func:`decode_cpuid` - decode the answers.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType

@@ -6,8 +6,6 @@ answers (NUMA, DMA guard). Every value is invented; the machine is VMware-like, 
 controller whose instance id is its Device Serial Number and a vmxnet3 NIC whose is not.
 """
 
-from __future__ import annotations
-
 from edid_bytes import edid_block
 
 from fingerprint_machine.domain.json_types import JsonObject, JsonValue

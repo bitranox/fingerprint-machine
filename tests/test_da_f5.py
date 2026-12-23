@@ -7,8 +7,6 @@ for, with the exception type and message it always had: a wrong-typed entry is o
 lacks, bad hex fails where it is decoded, and a method entry that cannot match a call never fails.
 """
 
-from __future__ import annotations
-
 import json
 from typing import TYPE_CHECKING
 

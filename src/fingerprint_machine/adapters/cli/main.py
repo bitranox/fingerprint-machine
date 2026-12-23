@@ -7,8 +7,6 @@ Contents:
     * :func:`main` - Primary entry point for CLI execution.
 """
 
-from __future__ import annotations
-
 import sys
 import threading
 from typing import TYPE_CHECKING

@@ -4,8 +4,6 @@ The command line and :func:`fingerprint_machine.read_machine` both take their re
 the two cannot drift apart.
 """
 
-from __future__ import annotations
-
 import dataclasses
 import datetime as dt
 import platform

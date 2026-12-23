@@ -1,7 +1,5 @@
 """Comparing readings whose lists hold the same entries in another order, or one entry more."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

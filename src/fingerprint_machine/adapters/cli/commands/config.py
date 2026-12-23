@@ -8,8 +8,6 @@ Contents:
     * :func:`cli_config_generate_examples` - Generate example configuration files.
 """
 
-from __future__ import annotations
-
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass

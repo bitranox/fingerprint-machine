@@ -1,7 +1,5 @@
 """Typed comparison score and labels, the immutable network join tables, and the Linux partition-table type."""
 
-from __future__ import annotations
-
 import json
 from types import MappingProxyType
 from typing import TYPE_CHECKING

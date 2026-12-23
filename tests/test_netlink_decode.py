@@ -1,7 +1,5 @@
 """rtnetlink dump messages decoded from hand-built bytes (``include/uapi/linux/rtnetlink.h``)."""
 
-from __future__ import annotations
-
 import struct
 
 import pytest

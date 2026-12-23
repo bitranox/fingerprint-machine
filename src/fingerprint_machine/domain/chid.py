@@ -47,8 +47,6 @@ Contents:
     * :func:`computer_hardware_ids` - all fifteen CHIDs as reading JSON.
 """
 
-from __future__ import annotations
-
 import uuid
 from dataclasses import dataclass
 from enum import StrEnum
