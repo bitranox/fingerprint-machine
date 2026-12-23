@@ -43,6 +43,8 @@ def _full_summary() -> fm.Summary:
         nics=(_filled(fm.NicSummary), fm.NicSummary(mac="00:00:5e:00:53:01")),
         scsi_controllers=(_filled(fm.ScsiControllerSummary),),
         disks=(_filled(fm.DiskSummary),),
+        graphics_cards=(_filled(fm.GraphicsCardSummary),),
+        monitors=(_filled(fm.MonitorSummary),),
         os=_filled(fm.OsSummary),
         windows=_filled(fm.WindowsSummary),
         security=_filled(fm.SecuritySummary),
@@ -64,7 +66,7 @@ def test_a_field_an_older_reading_lacks_takes_its_default() -> None:
 
 @pytest.mark.os_agnostic
 def test_a_field_a_newer_reading_adds_is_ignored() -> None:
-    newer: JsonObject = {"summary": {"os": {"name": "Debian", "flavour": 1}, "gpus": [{"name": "x"}]}}
+    newer: JsonObject = {"summary": {"os": {"name": "Debian", "flavour": 1}, "printers": [{"name": "x"}]}}
     assert fm.typed_summary(newer) == fm.Summary(os=fm.OsSummary(name="Debian"))
 
 
@@ -80,6 +82,7 @@ _WRONG_TYPES: list[tuple[JsonValue, str]] = [
     ({"nics": [{}, {"mac": []}]}, "summary.nics[1].mac"),
     ({"nics": {}}, "summary.nics"),
     ({"disks": [None]}, "summary.disks[0]"),
+    ({"monitors": [{"year": "2020"}]}, "summary.monitors[0].year"),
     ({"windows": None}, "summary.windows"),
     ([], "summary"),
     (None, "summary"),

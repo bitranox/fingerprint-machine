@@ -107,7 +107,7 @@ fingerprint-machine --traceback config-deploy --target user
 
 ### View Configuration
 
-Display the merged configuration from all sources (defaults -> app -> host -> user -> .env -> env vars).
+Display the merged configuration from all sources (defaults -> app -> host -> user -> .env -> env vars -> `--set`).
 
 #### Options Reference
 
@@ -159,13 +159,13 @@ Deploy bundled default configuration to platform-specific directories.
 fingerprint-machine config-deploy --target user
 
 # Deploy to system-wide location (requires privileges)
-sudo fingerprint-machine config-deploy --target app
+sudo "$(command -v fingerprint-machine)" config-deploy --target app
 
 # Deploy host-specific configuration
-sudo fingerprint-machine config-deploy --target host
+sudo "$(command -v fingerprint-machine)" config-deploy --target host
 
-# Deploy to multiple locations at once
-fingerprint-machine config-deploy --target user --target host
+# Deploy to multiple locations at once (the host file requires privileges)
+sudo "$(command -v fingerprint-machine)" config-deploy --target app --target host
 
 # Overwrite existing configuration
 fingerprint-machine config-deploy --target user --force
@@ -210,13 +210,13 @@ sudo -u serviceaccount fingerprint-machine config-deploy --target user --profile
 
 ```bash
 # System admin deploying app-wide config (all users)
-sudo fingerprint-machine config-deploy --target app
+sudo "$(command -v fingerprint-machine)" config-deploy --target app
 
 # System admin deploying for a service account
 sudo -u myservice fingerprint-machine config-deploy --target user
 
 # System admin deploying host-specific config
-sudo fingerprint-machine config-deploy --target host
+sudo "$(command -v fingerprint-machine)" config-deploy --target host
 
 # Regular user deploying their own config (no sudo needed)
 fingerprint-machine config-deploy --target user
@@ -312,7 +312,7 @@ replaces a destination that carries a bad value, or does not parse at all, witho
 
 ### Generate Example Configuration Files
 
-Create example TOML files showing all available options with default values and documentation comments. Useful for learning the configuration structure or creating initial configuration files.
+Create placeholder TOML files that show where each configuration layer is read. They hold a generic example section, not this tool's own settings.
 
 #### Options Reference
 

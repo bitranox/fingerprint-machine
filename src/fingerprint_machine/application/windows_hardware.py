@@ -30,7 +30,7 @@ from .guard import Answer, ask, guarded
 from .windows_values import optional_subkeys, values
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Container, Mapping
 
     from ..domain.json_types import JsonObject, JsonValue
     from .machine_ports import WindowsSources
@@ -157,24 +157,30 @@ def _edid(src: WindowsSources, key: str) -> JsonValue:
     return decode_edid(data) if isinstance(data, bytes) else None
 
 
-def _display(src: WindowsSources, instance_id: str) -> JsonObject:
+def _display(src: WindowsSources, instance_id: str, *, present: bool) -> JsonObject:
     key = rf"HKLM\SYSTEM\CurrentControlSet\Enum\{instance_id}"
     found = values(src, key)
     return {
         "instance_id": instance_id,
+        "present": present,
         "name": found.get("FriendlyName") or found.get("DeviceDesc"),
         "driver": found.get("Driver"),
         "edid": guarded(lambda: _edid(src, key)),
     }
 
 
-def read_displays(src: WindowsSources) -> JsonValue:
-    """Read every monitor Windows has an instance for, present or not, its EDID decoded."""
+def read_displays(src: WindowsSources, *, present: Container[str]) -> JsonValue:
+    """Read every monitor Windows has an instance for, present or not, its EDID decoded.
+
+    Args:
+        src: where the registry is read.
+        present: the instance ids, upper case, of the devices present now.
+    """
     out: list[JsonValue] = []
     for model in optional_subkeys(src, _DISPLAY):
         for inst in optional_subkeys(src, rf"{_DISPLAY}\{model}"):
             instance_id = rf"DISPLAY\{model}\{inst}"
-            out.append(guarded(lambda i=instance_id: _display(src, i)))
+            out.append(guarded(lambda i=instance_id: _display(src, i, present=i.upper() in present)))
     return out
 
 

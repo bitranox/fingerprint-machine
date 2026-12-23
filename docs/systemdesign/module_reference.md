@@ -40,7 +40,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/domain/summary.py`  -  The `summary` block of a reading: picks the Windows or the Linux builder
 - `src/fingerprint_machine/domain/summary_model.py`  -  The summary as frozen records, the same fields on both OSes, and `fill_missing`
 - `src/fingerprint_machine/domain/summary_reader.py`  -  `typed_summary`: the `summary` dictionary of a reading, live or from a file, checked and turned back into those records
-- `src/fingerprint_machine/domain/summary_shared.py`  -  Summary fields read the same way on both OSes: decoded SMBIOS (system, BIOS, board, chassis, type 17 modules) and the `cpuid` section
+- `src/fingerprint_machine/domain/summary_shared.py`  -  Summary fields read the same way on both OSes: decoded SMBIOS (system, BIOS, board, chassis, type 17 modules), the `cpuid` section, a display-class PCI function and a monitor's EDID
 - `src/fingerprint_machine/domain/summary_windows.py`  -  The summary of a Windows reading (SMBIOS and CPUID first, then WMI, the registry and the `pci` section)
 - `src/fingerprint_machine/domain/summary_linux.py`  -  The summary of a Linux reading (SMBIOS and CPUID first, then `/sys/class/dmi/id`, sysfs and procfs; hardware only)
 - `src/fingerprint_machine/domain/summary_values.py`  -  Tree walking and the canonical forms of MAC, UUID, PCI serial and address, VMBus channel instance id, disk identifier, DIMM size and ProcessorId; the device order (PCI, then VMBus) of the summary's lists
@@ -259,8 +259,10 @@ moves or removes a module, a CLI option or a public name.
 - `tests/test_resolv_decode.py`  -  `/etc/resolv.conf` parsed: resolver addresses, search domains, options (resolv.conf(5))
 - `tests/test_rf_netlink_dump.py`  -  What `netlink_dump` yields and raises for the batches a kernel sends, pinned over a fake socket
 - `tests/test_settings_dotenv_numbers.py`  -  Digit-only `.env` values reach every text setting as the text the operator wrote
+- `tests/test_skill_files.py`  -  The shipped Claude Code skill and its plugin manifests match the package they describe
 - `tests/test_summary_builders.py`  -  The per-OS summary builders on the inputs the cross-OS fixture does not reach
 - `tests/test_summary_cross_os.py`  -  One VMware guest read under Windows and under Linux: the summaries agree on the hardware
+- `tests/test_summary_displays.py`  -  Graphics cards and monitors in the summary, on both OSes
 - `tests/test_typed_summary.py`  -  The typed summary: every field comes back, older and newer readings load, a wrong type is refused by its path
 - `tests/test_uefi_section.py`  -  The `uefi` section: the allowlisted variables read on both OSes, and the efivarfs listing on Linux
 - `tests/test_uefi_variables.py`  -  UEFI variable decoding from hand-built bytes, laid out as EDK2's MdePkg headers declare them
@@ -278,17 +280,22 @@ moves or removes a module, a CLI option or a public name.
 
 ### Layer Assignments
 
-| Directory/Module       | Layer       | Responsibility                                |
-|------------------------|-------------|-----------------------------------------------|
-| `domain/`              | Domain      | Pure logic  -  no I/O, logging, or frameworks |
-| `application/ports.py` | Application | Protocol definitions for adapters             |
-| `adapters/config/`     | Adapters    | Configuration loading, deployment, display    |
-| `adapters/logging/`    | Adapters    | lib_log_rich initialization                   |
-| `adapters/cli/`        | Adapters    | Click CLI framework integration               |
-| `adapters/memory/`     | Adapters    | In-memory implementations for testing         |
-| `adapters/windows/`    | Adapters    | Windows sources: WMI, firmware, registry      |
-| `adapters/fixture.py`  | Adapters    | Recorded-machine source for tests             |
-| `composition/`         | Composition | Wires adapters to ports                       |
+| Directory/Module               | Layer       | Responsibility                                           |
+|--------------------------------|-------------|----------------------------------------------------------|
+| `domain/`                      | Domain      | Pure logic  -  no I/O, logging, or frameworks            |
+| `application/ports.py`         | Application | Protocol definitions for adapters                        |
+| `application/machine_ports.py` | Application | The ports a machine reading is collected through         |
+| `application/` (the rest)      | Application | Collecting each section of a reading, per OS             |
+| `adapters/config/`             | Adapters    | Configuration loading, deployment, display               |
+| `adapters/logging/`            | Adapters    | lib_log_rich initialization                              |
+| `adapters/cli/`                | Adapters    | Click CLI framework integration                          |
+| `adapters/memory/`             | Adapters    | In-memory implementations for testing                    |
+| `adapters/windows/`            | Adapters    | Windows sources: WMI, firmware, registry                 |
+| `adapters/linux/`              | Adapters    | Linux sources: sysfs, netlink, ethtool, TPM              |
+| `adapters/cpuid.py`            | Adapters    | The CPUID instruction, run from Python                   |
+| `adapters/live_reading.py`     | Adapters    | Takes a reading now, stamped with host, time and version |
+| `adapters/fixture.py`          | Adapters    | Recorded-machine source for tests                        |
+| `composition/`                 | Composition | Wires adapters to ports                                  |
 
 ### Import Enforcement
 

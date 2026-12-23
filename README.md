@@ -40,6 +40,21 @@ each value comes from.
 - the system: Windows ids, licensing and security settings, or the Linux kernel, modules, guest
   agents and disk encryption
 
+For a hardware inventory check, the short summary at the top of every reading holds the parts you
+would list by hand, under the same names on Windows and Linux:
+
+| Part           | In the summary                                                                                        |
+|----------------|-------------------------------------------------------------------------------------------------------|
+| CPU            | vendor, name, processor id, sockets, cores, logical processors, hypervisor                            |
+| Memory         | total size, number of modules, size of each module                                                    |
+| Hard disks     | model, serial number, size, unique id, partition table id (MBR signature or GPT GUID), controller     |
+| Graphics cards | name (Windows only), vendor, device and subsystem ids, PCI address, driver                            |
+| Monitors       | manufacturer, product code, name, serial number, year and week of manufacture, connector (Linux only) |
+
+`fingerprint-machine check` compares a new reading with a saved one and lists what changed, so a
+swapped disk or graphics card or a removed memory module shows up. Run both as root or administrator:
+without root, Linux hides the memory modules and the system and board serial numbers.
+
 It works on physical machines and VMs, and a Windows reading can be compared with a Linux one.
 Product keys are cut to their last five characters, and BitLocker recovery keys, disk encryption
 keys, private keys and the passwords in mount and network settings are never written. A reading

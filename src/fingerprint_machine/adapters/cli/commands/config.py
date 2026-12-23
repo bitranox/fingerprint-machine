@@ -535,12 +535,11 @@ def _report_generated_examples(paths: list[Path]) -> None:
 @option("--force", is_flag=True, default=False, help="Overwrite existing files")
 @click.pass_context
 def cli_config_generate_examples(ctx: click.Context, destination: str, force: bool) -> None:
-    """Generate example configuration files in a target directory.
+    """Generate placeholder configuration files in a target directory.
 
-    Creates example TOML configuration files showing all available options
-    with their default values and documentation comments. Useful for learning
-    the configuration structure, creating initial configuration files, or
-    documenting available settings.
+    Creates one placeholder file per configuration layer, in the directory
+    layout each layer is read from. They show where a file belongs, not which
+    settings exist: the 'config' command prints every setting with its value.
 
     By default, existing files are not overwritten. Use --force to overwrite.
 

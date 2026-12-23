@@ -31,6 +31,6 @@ This project employs the following security measures in CI:
 ## Dependency Policy
 
 - Production dependencies use minimum version constraints (`>=`) and are audited
-  on every CI run via `pip-audit`.
+  by `pip-audit` in `make test`, which fails on a finding, and on every CI run, which only warns.
 - Known CVEs in transitive dependencies are pinned in `pyproject.toml` with
   inline comments referencing the CVE identifier.

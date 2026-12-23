@@ -9,6 +9,9 @@ Storage controllers are the PCI functions the ``disks`` section names, plus one 
 that carries a SCSI host (storvsc), as Windows lists its Hyper-V SCSI controller. NICs and
 controllers on PCI come first in address order, then those on VMBus in channel instance order.
 
+A graphics card is a PCI function of the display class, or the VMBus channel of the synthetic
+video device; a monitor is a display connector whose status is ``connected``.
+
 Contents:
     * :func:`summarize_linux` - the summary of a Linux reading's sections.
 """
@@ -22,7 +25,9 @@ from .identity import TPM_VERSION_NAMES, vmware_pvscsi_sas_wwid_from_dsn
 from .summary_model import (
     CpuSummary,
     DiskSummary,
+    GraphicsCardSummary,
     MemorySummary,
+    MonitorSummary,
     NicSummary,
     OsSummary,
     ScsiControllerSummary,
@@ -31,7 +36,16 @@ from .summary_model import (
     SystemSummary,
     fill_missing,
 )
-from .summary_shared import cpuid_cpu, smbios_memory, smbios_system
+from .summary_shared import (
+    card_order,
+    cpuid_cpu,
+    is_graphics_card,
+    monitor_order,
+    monitor_summary,
+    pci_graphics_card,
+    smbios_memory,
+    smbios_system,
+)
 from .summary_values import (
     canonical_disk_id,
     canonical_dsn,
@@ -56,6 +70,9 @@ if TYPE_CHECKING:
 _VIRTUAL = "/virtual/"
 # SCSI peripheral device type 5 (CD/DVD): Windows lists optical drives apart from its disk drives.
 _OPTICAL = 5
+# The VMBus class of the synthetic video device (HV_SYNTHVID_GUID in include/linux/hyperv.h).
+_SYNTHETIC_VIDEO = "{da0a7802-e377-4aac-8e77-0558eb1073f8}"
+_CONNECTED = "connected"
 
 
 def _system(body: JsonObject) -> SystemSummary:
@@ -260,6 +277,21 @@ def _disk(record: JsonObject, channels: frozenset[str]) -> DiskSummary:
     )
 
 
+def _graphics_cards(body: JsonObject) -> list[GraphicsCardSummary]:
+    cards = [pci_graphics_card(row) for row in rows(body, "pci", "devices") if is_graphics_card(row)]
+    cards.extend(
+        GraphicsCardSummary(vmbus_instance=canonical_uuid(row.get("name")), driver=text(row.get("driver")))
+        for row in rows(body, "devices", "instances")
+        if (text(obj(row, "ids").get("class_id")) or "").lower() == _SYNTHETIC_VIDEO
+    )
+    return cards
+
+
+def _monitors(body: JsonObject) -> list[MonitorSummary]:
+    connected = (d for d in rows(body, "devices", "displays") if text(d.get("status")) == _CONNECTED)
+    return [monitor_summary(obj(d, "edid"), connector=text(d.get("connector"))) for d in connected]
+
+
 def _is_optical(record: JsonObject) -> bool:
     return integer(obj(record, "device").get("type")) == _OPTICAL
 
@@ -317,6 +349,8 @@ def summarize_linux(body: JsonObject) -> Summary:
             sorted(controllers, key=lambda c: device_order(c.pci_address, vmbus_instance=c.vmbus_instance))
         ),
         disks=tuple(_disk(r, channels) for r in disks),
+        graphics_cards=tuple(sorted(_graphics_cards(body), key=card_order)),
+        monitors=tuple(sorted(_monitors(body), key=monitor_order)),
         os=_os(body),
         security=_security(body),
     )

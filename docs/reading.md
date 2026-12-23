@@ -31,6 +31,8 @@ field:
     }
   ],
   "disks": [{ "model": "Virtual disk", "serial": "DISK-0001", "unique_id": "naa.6000c29aaaaaaaaaaaaaaaaaaaaaaa" }],
+  "graphics_cards": [{ "name": "VMware SVGA 3D", "vendor_id": "0x15ad", "device_id": "0x0405", "pci_address": "0000:00:0f.0" }],
+  "monitors": [{ "manufacturer": "AAA", "product_code": "0x0102", "name": "Example Panel", "serial": "77", "year": 2020 }],
   "os": { "name": "Windows 11 Pro", "hostname": "TESTBOX", "machine_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" },
   "windows": { "edition": "Professional", "build": "26100.1000", "partial_product_key": "JK7LZ" },
   "security": { "firmware_type": "UEFI", "secure_boot": 1, "tpm_version": "2.0", "vbs_status": 0 }
@@ -42,7 +44,8 @@ The values above are made up, and each group is shortened. The summary also has 
 PCI serial. System, BIOS, board and chassis values come from the SMBIOS table and CPU values from
 CPUID on both OSes. A value the reading does not hold is `null`: the `windows` group on Linux, the
 TPM manufacturer and VBS status on Linux, a disk's controller when it hangs on no PCI
-controller. The OS facts (names,
+controller. Memory modules are the exception: when the SMBIOS table could not be read (on Linux without
+root), `memory.modules` is 0 and `module_sizes` is empty. The OS facts (names,
 interface numbers, `os`) differ between the two OSes by nature.
 
 A NIC or storage controller on VMBus (Hyper-V's netvsc and storvsc) has no PCI address; its
@@ -50,6 +53,13 @@ A NIC or storage controller on VMBus (Hyper-V's netvsc and storvsc) has no PCI a
 disk on such a controller names it the same way, in `controller_vmbus_instance`. In
 `nics` and `scsi_controllers` the devices on PCI come first in address order, then the devices on
 VMBus by instance id, so a Windows and a Linux reading of one machine list them in the same order.
+`graphics_cards` follows the same order.
+
+`graphics_cards` holds every PCI function of the display class and the video device of a Hyper-V
+guest. The name comes from Windows, so it is `null` in a Linux reading; compare cards by their ids.
+`monitors` holds the monitors connected when the reading was taken, read from the EDID block each
+one sends. `connector` is the Linux name of the port (`card0-HDMI-A-1`) and `null` on Windows. Some
+monitors send no serial number, and then `serial` is `null` too.
 
 The full sections follow the summary. `--section` reads any of them alone:
 

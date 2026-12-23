@@ -42,7 +42,7 @@ Before opening a PR, confirm the following:
 
 ## 6. Security & Configuration
 
-- Never commit secrets. Tokens (Codecov, PyPI) belong in `.env` (ignored by git) or CI secrets.
+- Never commit secrets. Tokens (Codecov, GitHub) belong in `.env` (ignored by git) or CI secrets.
 - Log through the standard `logging` module: `lib_log_rich` scrubs sensitive keys from every event. For a new kind of secret, add a scrub pattern to the `[lib_log_rich]` configuration instead of redacting at the call site.
 
 Happy hacking!

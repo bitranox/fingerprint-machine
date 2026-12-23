@@ -29,8 +29,11 @@ def summarize(body: JsonObject, *, machine_os: MachineOs) -> JsonObject:
         >>> s = summarize({"cpu": {"wmi": [{"Name": "Xeon", "NumberOfCores": 4}]}}, machine_os=MachineOs.WINDOWS)
         >>> s["cpu"]["name"], s["cpu"]["cores"], s["nics"], s["system"]["uuid"]
         ('Xeon', 4, [], None)
-        >>> list(summarize({}, machine_os=MachineOs.LINUX))
-        ['system', 'cpu', 'memory', 'nics', 'scsi_controllers', 'disks', 'os', 'windows', 'security']
+        >>> groups = list(summarize({}, machine_os=MachineOs.LINUX))
+        >>> groups[:6]
+        ['system', 'cpu', 'memory', 'nics', 'scsi_controllers', 'disks']
+        >>> groups[6:]
+        ['graphics_cards', 'monitors', 'os', 'windows', 'security']
     """
     builder = summarize_windows if machine_os == MachineOs.WINDOWS else summarize_linux
     return builder(body).as_json()

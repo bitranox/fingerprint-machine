@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 @click.command("info", context_settings=CLICK_CONTEXT_SETTINGS)
 def cli_info() -> None:
-    """Print resolved metadata so users can inspect installation details.
+    """Print the project's details: name, version, homepage and author.
 
     \f
     Example:

@@ -114,6 +114,36 @@ class DiskSummary:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class GraphicsCardSummary:
+    """One graphics card: on PCI (``pci_address``) or on VMBus (``vmbus_instance``).
+
+    ``name`` is the one Windows shows; Linux has none, so there the PCI ids name the card.
+    """
+
+    name: str | None = None
+    vendor_id: str | None = None
+    device_id: str | None = None
+    subsystem_vendor_id: str | None = None
+    subsystem_id: str | None = None
+    pci_address: str | None = None
+    vmbus_instance: str | None = None
+    driver: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MonitorSummary:
+    """One connected monitor, as its EDID describes it; ``connector`` is None on Windows."""
+
+    manufacturer: str | None = None
+    product_code: str | None = None
+    name: str | None = None
+    serial: str | None = None
+    year: int | None = None
+    week: int | None = None
+    connector: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class OsSummary:
     """The operating system and the identifiers it gives the machine."""
 
@@ -184,6 +214,8 @@ class Summary:
     nics: tuple[NicSummary, ...] = ()
     scsi_controllers: tuple[ScsiControllerSummary, ...] = ()
     disks: tuple[DiskSummary, ...] = ()
+    graphics_cards: tuple[GraphicsCardSummary, ...] = ()
+    monitors: tuple[MonitorSummary, ...] = ()
     os: OsSummary = field(default_factory=OsSummary)
     windows: WindowsSummary = field(default_factory=WindowsSummary)
     security: SecuritySummary = field(default_factory=SecuritySummary)
@@ -201,7 +233,9 @@ class Summary:
 __all__ = [
     "CpuSummary",
     "DiskSummary",
+    "GraphicsCardSummary",
     "MemorySummary",
+    "MonitorSummary",
     "NicSummary",
     "OsSummary",
     "ScsiControllerSummary",

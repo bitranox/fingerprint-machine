@@ -1,6 +1,6 @@
 ---
 name: fingerprint-machine
-description: Use when a script or a person needs a Windows or Linux machine's hardware and firmware identity as JSON (SMBIOS UUID and serials, MAC addresses, disk serials, PCI devices, CPUID, TPM, Secure Boot, machine-id, MachineGuid); when a licence, activation or driver broke after a VM migration, V2V, P2V, clone or hardware swap and somebody must find which id changed; when one VM must look like another; when a baseline and a scheduled check must report hardware drift or unauthorized changes (a swapped disk or network card, new firmware, a new Windows service or driver) on one machine or a fleet; when a Python program binds a licence to a machine; or when about to parse dmidecode, lshw, wmic, Get-CimInstance or /sys/class/dmi/id by hand for any of these.
+description: Use when a script or a person needs a Windows or Linux machine's hardware id, machine fingerprint or firmware identity as JSON (SMBIOS UUID and serials, MAC addresses, disk serials, PCI devices, CPUID, TPM, Secure Boot, machine-id, MachineGuid); when a licence, activation or driver broke after a VM migration, V2V, P2V, clone or hardware swap and somebody must find which id changed; when one VM must look like another; when a baseline and a scheduled check must report hardware drift or unauthorized changes (a swapped disk or network card, new firmware, a new Windows service or driver) on one machine or a fleet; when somebody needs a hardware inventory (CPU, memory, disks, graphics cards, monitors); when a Python program binds a licence to a machine or node-locks it; or when about to parse dmidecode, lshw, wmic, Get-CimInstance or /sys/class/dmi/id by hand for any of these.
 ---
 
 # fingerprint-machine
@@ -33,20 +33,32 @@ uv tool install --compile-bytecode --exclude-newer "7 days" fingerprint-machine
 
 Take the first reading while the old machine still runs; it cannot be taken afterwards. Write the
 files into a directory only you can read (`mkdir -m 700`); under sudo they belong to root.
+Use the same version of the tool for both readings.
 
 ```bash
-# On the old machine:
+# On the old machine, as root or administrator:
 fingerprint-machine collect --label before --out before.json
-# On the new machine:
+# Copy before.json to the new machine. There, with the same rights:
 fingerprint-machine check before.json --save after.json --out diff.json --diff-only
 jq -r '.rows[] | select(.status == "diff" or .status == "only-original" or .status == "only-actual")
        | [.field, .original, .actual, .source] | map(tostring) | join(" | ")' diff.json
 ```
 
+On Windows without `jq`, in PowerShell:
+
+```powershell
+(Get-Content diff.json -Raw -Encoding UTF8 | ConvertFrom-Json).rows |
+    Where-Object { $_.status -in 'diff', 'only-original', 'only-actual' } |
+    Select-Object field, original, actual, source
+```
+
+That works for a comparison. `ConvertFrom-Json` refuses a whole reading, because a reading holds an
+empty key: add `-AsHashtable` in PowerShell 7, or read the summary table that `collect` prints.
+
 Start with the rows whose field begins with `summary.`: `summary.system.uuid`, `.serial` and
 `.board_serial`, `summary.nics[0].mac`, `summary.disks[0].serial`, `summary.os.machine_id`. Then
 read the rest. `source` says what a value is (`smbios type 1 system uuid`). To repeat the
-comparison later, on any Windows or Linux machine:
+comparison later, on any machine, macOS included:
 `fingerprint-machine compare before.json after.json --out diff.json`.
 
 To make the new VM look like the old one, set what the hypervisor lets you set: SMBIOS UUID and
@@ -54,6 +66,35 @@ serials, MAC addresses, disk serials, CPU model. The old values are in `before.j
 before the first boot when licensed software starts with the VM. Power the VM off and on (a reboot
 inside the guest does not apply new VM settings) and run `check` again. The tool only shows the
 values; it never sets them, and it cannot tell which id a licence is bound to: ask the vendor.
+
+## List the hardware for an inventory
+
+Run `collect` once per machine and gather the files with whatever already runs commands on your
+machines (ssh, Ansible, a scheduled task). On Windows leave out the `sudo ...` part and use an
+elevated prompt.
+
+```bash
+sudo "$(command -v fingerprint-machine)" collect --out pc01.json
+sudo jq '.summary | {host: .os.hostname, cpu: .cpu.name, cores: .cpu.cores,
+    memory_bytes: .memory.total_bytes, memory_modules: .memory.module_sizes,
+    disks: [.disks[] | {model, serial, size}],
+    graphics_cards: [.graphics_cards[] | {name, vendor_id, device_id, driver}],
+    monitors: [.monitors[] | {manufacturer, product_code, name, serial, year}]}' pc01.json
+```
+
+- `disks`, `graphics_cards` and `monitors` are lists and can be empty; a value the machine does not
+  give is `null`. Sizes are in bytes.
+- `cores` counts physical cores; `.cpu.logical_processors` counts threads.
+- **Graphics cards:** both systems give `vendor_id` and `device_id`, so identify a card by them
+  (`lspci -nn` shows the same ids with names). Only Windows gives a `name`; on Linux it is `null`.
+- **Monitors:** only those the system reports as connected while the reading is taken; one that is
+  switched off can be missing. Some send no serial number. Only Linux gives the `connector`
+  (`card0-HDMI-A-1`).
+- **Memory modules:** without root on Linux `modules` is 0 and `module_sizes` is empty, although
+  `total_bytes` is right.
+- To find a part that was swapped since the last inventory, run `check` against the old file (see
+  above) with the version that wrote it: the rows are `summary.disks[0].serial`, `summary.graphics_cards[0].device_id`,
+  `summary.monitors[0].serial` and so on.
 
 ## Watch for unauthorized changes
 
@@ -66,16 +107,21 @@ where the machine's own administrators cannot change it:
 # As root, from cron or a systemd timer. Replace logger with your own alert.
 # Needs jq. Install the tool as root (uv puts it in /root/.local/bin), so only root can change it.
 FP=/root/.local/bin/fingerprint-machine
-DIR=/var/lib/fingerprint             # only root can write here; holds baseline.json
+DIR=/var/lib/fingerprint             # install -d -m 700 /var/lib/fingerprint; holds baseline.json
 rm -f "$DIR/diff.json"
 "$FP" check "$DIR/baseline.json" --out "$DIR/diff.json" >/dev/null 2>"$DIR/error.txt"
 rc=$?
-if [ "$rc" -eq 0 ]; then
+old=$(jq -r '.counts["newer-probe-only"] // 0' "$DIR/diff.json" 2>/dev/null)
+if [ "$rc" -eq 0 ] && [ "$old" = 0 ]; then
     exit 0
+elif [ "$rc" -eq 0 ] && [ -n "$old" ]; then
+    logger -t fingerprint "BASELINE TOO OLD: $old fields not compared, take a new baseline"
+    exit 3
 elif [ "$rc" -eq 1 ] && [ -s "$DIR/diff.json" ]; then
     logger -t fingerprint "CHANGED: $(jq -r '.differences[:20] | join(", ")' "$DIR/diff.json")"
 else
     logger -t fingerprint "CHECK DID NOT RUN (exit $rc): $(tail -n 3 "$DIR/error.txt")"
+    [ "$rc" -ne 0 ] || rc=2          # jq is missing or failed
 fi
 exit "$rc"
 ```
@@ -99,23 +145,56 @@ exit "$rc"
 
 - **Windows:** run the same `check ... --out ...` from a scheduled task as SYSTEM with highest
   privileges, and take the baseline through a task with that same account. The task's last result
-  is the exit code: alert on 1 and, differently, on anything else but 0.
+  is the exit code: 1 means changed, any other number but 0 means the check did not run. A 0 with
+  `counts.newer-probe-only` above 0 in the comparison means that the baseline is too old.
+- **Windows, where to install it for that task:** the default place belongs to one user, who could
+  replace the program that SYSTEM runs. In an elevated PowerShell, install it where only
+  administrators can change it, and point the task at `bin\fingerprint-machine.exe` there:
+
+  ```powershell
+  $env:UV_TOOL_DIR = "$env:ProgramFiles\fingerprint-machine\tools"
+  $env:UV_TOOL_BIN_DIR = "$env:ProgramFiles\fingerprint-machine\bin"
+  $env:UV_PYTHON_INSTALL_DIR = "$env:ProgramFiles\fingerprint-machine\python"
+  uv tool install --managed-python --python 3.15 --compile-bytecode --exclude-newer "7 days" fingerprint-machine
+  ```
+
+  Set the three variables again before `uv tool upgrade fingerprint-machine`. Keep the baseline and the comparison in a
+  folder that only administrators and SYSTEM can open:
+
+  ```powershell
+  $dir = "$env:ProgramData\fingerprint"
+  mkdir $dir
+  icacls $dir /inheritance:r /grant "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
+  ```
+
 - A machine whose job never starts sends no alert, so also watch that every machine reports.
 - After a planned change or an update, look at the differences, then take a new baseline. Until
   then every run alerts again.
+- **Monitors** count too: a replaced one gives `diff` rows, one that is not connected during the
+  reading `only-original` rows. Two monitors of the same model without serial numbers look alike.
+- **To upgrade the tool:** run the check once more with the installed version, upgrade, then take a
+  new baseline. A new version can read more fields and then writes a higher `meta.schema_version`.
+  Against an old baseline with another `schema_version` a device that was added or removed gets the
+  status `newer-probe-only`: it is not in `differences` and the exit code stays 0. The script above
+  reports this as BASELINE TOO OLD, unless a changed value makes it report CHANGED. If you already
+  upgraded, look at these rows before you replace the baseline with `collect --out`:
+  `jq -r '.rows[] | select(.status == "newer-probe-only") | [.field, .original, .actual] | @tsv' diff.json`.
+  A field with only an
+  old value belongs to a part that is gone; one with only a new value is new in the tool or was added.
 - **Not covered:** installed applications and packages, and the content of files. Use a package
   audit and a file integrity checker for those. A new Windows service, driver or update shows up,
   and so does a new Linux kernel or loaded module.
 
 ## Output and exit codes
 
-| Exit | Meaning                                                                     |
-|------|-----------------------------------------------------------------------------|
-| 0    | done; for `check` and `compare`: no differences                             |
-| 1    | `check` or `compare` found differences                                      |
-| 2    | could not run: bad reading, missing or unwritable file, wrong option, macOS |
+| Exit | Meaning                                                                                             |
+|------|-----------------------------------------------------------------------------------------------------|
+| 0    | done; for `check` and `compare`: no differences (see `counts.newer-probe-only`)                     |
+| 1    | `check` or `compare` found differences                                                              |
+| 2    | could not run: bad reading, missing or unwritable file, wrong option, `collect` or `check` on macOS |
 
 - `--json` prints `{"ok", "command", "data", "skipped"}`, or `{"ok": false, "command", "error"}`.
+  A wrong option or a missing argument is the exception: plain text on standard error, no JSON.
   `--json-bare` prints only the data. `--out` and `--save` always write the data without the
   envelope. `collect`, `check` and `compare` take `--json` after the command name.
 - A reading has `meta`, `summary` (the same fields on Windows and Linux) and one key per section.
@@ -133,15 +212,18 @@ comparison holds the same values.
 
 ## Bind a licence from Python
 
-`uv add "fingerprint-machine>=0.3.0"` (Python 3.15). Store keyed hashes of the ids, grouped by the
+`uv add "fingerprint-machine>=0.4.0"` (Python 3.15). When uv answers that a version "was published
+after the exclude newer time", a cooldown hides a new release or one of its dependencies: wait until
+it has passed.
+
+Store keyed hashes of the ids, grouped by the
 part they belong to, and accept the machine while at least half of the parts still match:
 
 ```python
 import hashlib
 import hmac
-from typing import Any
 
-from fingerprint_machine import Section, read_machine
+from fingerprint_machine import Section, read_machine, typed_summary
 
 KEY = b"replace with your own key"
 SECTIONS = [Section.SMBIOS, Section.PLATFORM, Section.WINDOWS, Section.DISKS, Section.NETWORK]
@@ -150,13 +232,13 @@ JUNK |= {"to be filled by o.e.m.", "00000000-0000-0000-0000-000000000000"}
 
 
 def machine_hashes() -> dict[str, list[str]]:
-    summary: Any = read_machine(sections=SECTIONS, cpuid=False)["summary"]
-    system = summary["system"]
+    summary = typed_summary(read_machine(sections=SECTIONS, cpuid=False))
+    system = summary.system
     parts = {
-        "os": [summary["os"]["machine_id"]],  # /etc/machine-id or MachineGuid
-        "board": [system["uuid"], system["serial"], system["board_serial"]],
-        "disks": [disk["serial"] for disk in summary["disks"]],
-        "nics": [nic["mac"] for nic in summary["nics"]],
+        "os": [summary.os.machine_id],  # /etc/machine-id or MachineGuid
+        "board": [system.uuid, system.serial, system.board_serial],
+        "disks": [disk.serial for disk in summary.disks],
+        "nics": [nic.mac for nic in summary.nics],
     }
     hashed = {part: _hashes(part, values) for part, values in parts.items()}
     return {part: digests for part, digests in hashed.items() if digests}
@@ -176,9 +258,8 @@ def matches(issued: dict[str, list[str]], now: dict[str, list[str]]) -> bool:
     return same >= max(1, (len(issued) + 1) // 2)
 ```
 
-A value the reading does not have is `None`, never a missing key; `disks` and `nics` are lists and
-can be empty. `nics` holds physical and VM adapters, not bridges or VPNs; `disks` can include a USB
-disk. A new mainboard changes the UUID, the serials and often a network card at once, which is why
+A value the reading does not have is `None`; `disks` and `nics` are tuples and can be empty.
+`nics` holds physical and VM adapters, not bridges or VPNs; `disks` can include a USB disk. A new mainboard changes the UUID, the serials and often a network card at once, which is why
 the ids are counted per part and not one by one.
 
 - **Hash and check with the same rights.** On Linux only root reads the `board` ids. A root
@@ -189,15 +270,35 @@ the ids are counted per part and not one by one.
   id would pass. An ordinary user on Linux can get only two, for example `os` and `nics`: only root
   reads `board`, and a VM's disks often have no serial. Do not issue a machine-bound licence there:
   use another check, for example activation on your server.
+- **It takes time on Windows:** from several seconds to more than half a minute, most of it in the
+  `windows` section. Do not block the program's start on it: check in a background thread.
+- `read_machine()` raises `UnsupportedPlatformError` (same import) on macOS, so a program that also runs there
+  needs another check. `load_reading()` raises `NotAReadingError` for a file that is no reading.
 - Sign the licence file (for example with Ed25519) on your own server and ship only the public key.
   `KEY` ships in your program and can be extracted: it only makes the ids harder to guess from the
   file. The signature is what proves a licence is yours.
 - An administrator can change these ids and a VM host can set all of them. This stops a casual
   copy, not a determined user.
+- On Windows, read as administrator, `platform.vm_generation_id` changes when a VM is cloned,
+  imported, restored or rolled back to a snapshot. A change is a hint, not proof of a copy.
 - Cloned VMs often share `machine_id`, sometimes disk serials too, and then pass the check. A move
   to another hypervisor can change everything but `machine_id`, and then the licence fails it. Plan
   how such a customer gets a new licence.
 - The ids can be personal data: store the hashes, never the reading.
+
+To read the summary as an object with fixed, type-checked fields instead of a dictionary, use
+`typed_summary(reading)`; it returns a `Summary`:
+
+```python
+from fingerprint_machine import Summary, read_machine, typed_summary
+
+summary: Summary = typed_summary(read_machine(cpuid=False))
+print(summary.cpu.name, [card.device_id for card in summary.graphics_cards])
+```
+
+It has the same field names as the JSON (`summary.disks`, `summary.monitors`, `summary.os`) and
+raises `NotAReadingError`, also imported from `fingerprint_machine`, when the reading has no summary
+or a value has the wrong type.
 
 The API also has `save_json`, `load_reading`, `check` and `compare_files`:
 [library guide](https://github.com/bitranox/fingerprint-machine/blob/main/docs/library.md).

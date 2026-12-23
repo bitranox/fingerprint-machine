@@ -3,14 +3,14 @@
 [Back to the README](../README.md). The sections and their fields are in
 [What a reading holds](reading.md).
 
-The package needs Python 3.15. Add it to a project with `uv add fingerprint-machine` or
+This guide needs fingerprint-machine 0.4.0 or newer and Python 3.15. Add it to a project with `uv add fingerprint-machine` or
 `pip install fingerprint-machine`. Import everything from `fingerprint_machine`; the modules below it
 are internal and may change in any release.
 
 ## Read this machine
 
 ```python
-from fingerprint_machine import Section, read_machine
+from fingerprint_machine import Section, read_machine, typed_summary
 
 reading = read_machine(label="web-01", sections=[Section.SMBIOS, Section.PLATFORM, Section.WINDOWS])
 print(reading["summary"])
@@ -37,7 +37,8 @@ for disk in summary.disks:
 
 The fields have the names of the dictionary's keys, and `reading["summary"]` stays as it is. Lists
 become tuples, and the object cannot be changed. A value the reading does not hold is `None`; `nics`,
-`scsi_controllers`, `disks` and `cpu.hypervisors` are then empty.
+`scsi_controllers`, `disks`, `graphics_cards`, `monitors`, `memory.module_sizes` and `cpu.hypervisors`
+are then empty, and `memory.modules` is 0.
 
 It takes a reading from `load_reading()` too. A field that an older reading lacks gets its default, a
 field that only a newer version knows is ignored, and a value of the wrong type raises
@@ -61,7 +62,9 @@ for path in result.comparison.differences():
 ```
 
 Read the same sections both times: a section that only one of the readings has counts as a
-difference.
+difference. When the baseline comes from a version with an older `schema_version`, a field that only
+one of the readings has is not in `differences()`; `result.comparison.rows` lists it with the status
+`newer-probe-only`. Take a new baseline after such an upgrade.
 
 ## Bind a licence to a machine
 
@@ -74,7 +77,6 @@ numbers themselves.
 ```python
 import hashlib
 import hmac
-from typing import Any
 
 KEY = b"replace with your own key"
 SECTIONS = [Section.SMBIOS, Section.PLATFORM, Section.WINDOWS, Section.DISKS, Section.NETWORK]
@@ -83,13 +85,13 @@ JUNK |= {"to be filled by o.e.m.", "00000000-0000-0000-0000-000000000000"}
 
 
 def machine_hashes() -> dict[str, list[str]]:
-    summary: Any = read_machine(sections=SECTIONS, cpuid=False)["summary"]
-    system = summary["system"]
+    summary = typed_summary(read_machine(sections=SECTIONS, cpuid=False))
+    system = summary.system
     parts = {
-        "os": [summary["os"]["machine_id"]],  # /etc/machine-id or MachineGuid
-        "board": [system["uuid"], system["serial"], system["board_serial"]],
-        "disks": [disk["serial"] for disk in summary["disks"]],
-        "nics": [nic["mac"] for nic in summary["nics"]],
+        "os": [summary.os.machine_id],  # /etc/machine-id or MachineGuid
+        "board": [system.uuid, system.serial, system.board_serial],
+        "disks": [disk.serial for disk in summary.disks],
+        "nics": [nic.mac for nic in summary.nics],
     }
     hashed = {part: _hashes(part, values) for part, values in parts.items()}
     return {part: digests for part, digests in hashed.items() if digests}
@@ -122,13 +124,17 @@ else:
   shipped inside your program can be extracted, so the hash above hides the ids and proves nothing.
 - Anyone with administrator rights can change these ids, and every id of a VM can be set by its host.
   The binding stops a casual copy, not a determined user.
-- On Linux the UUID and the serials are readable by root only, and are `None` for an ordinary user.
+- On Linux the UUID and the system and board serials are readable by root only, and are `None` for an
+  ordinary user. Disk serials and MAC addresses are readable by everyone.
   Issue and check the licence with the same rights.
 - Issue a licence only when `machine_hashes()` has at least three parts. With two, a copy that shares
-  one id would pass. An ordinary user on Linux can get only two, for example `os` and `nics`; such a
-  machine needs another check, for example activation on your server.
+  one id would pass. An ordinary user on Linux gets no `board` part, so a machine without disk serials
+  or without a PCI network card has only two; it needs another check, for example activation on your
+  server.
 - Cloned VMs often share `machine_id`, and moving a VM to another hypervisor can change every id
   but that one. Plan a way to issue a licence again.
+- On Windows `machine_hashes()` takes from several seconds to more than half a minute. Run it in the
+  background or keep its result for a while, so that your program does not wait for it at every start.
 - These values can count as personal data. Store the hashes, not the reading.
 
 ## Reference
@@ -137,9 +143,10 @@ else:
 |---|---|
 | `read_machine(*, label=None, sections=None, cpuid=True)` | Reads the machine the program runs on and returns the reading. `label` defaults to the computer name. `cpuid=False` never runs CPUID, which needs executable memory that endpoint security may flag. Values it may not read are missing or recorded as errors. Raises `UnsupportedPlatformError` |
 | `typed_summary(reading)` | Returns the reading's summary as a `Summary`. Raises `NotAReadingError` when there is no summary or a value has the wrong type |
-| `Summary` | The typed summary: `system`, `cpu`, `memory`, `nics`, `scsi_controllers`, `disks`, `os`, `windows`, `security`. `as_json()` returns it as a dictionary |
+| `Summary` | The typed summary: `system`, `cpu`, `memory`, `nics`, `scsi_controllers`, `disks`, `graphics_cards`, `monitors`, `os`, `windows`, `security`. `as_json()` returns it as a dictionary |
 | `SystemSummary`, `CpuSummary`, `MemorySummary` | The records in `system`, `cpu` and `memory` |
 | `NicSummary`, `ScsiControllerSummary`, `DiskSummary` | One entry of `nics`, `scsi_controllers` and `disks` |
+| `GraphicsCardSummary`, `MonitorSummary` | One entry of `graphics_cards` and `monitors` |
 | `OsSummary`, `WindowsSummary`, `SecuritySummary` | The records in `os`, `windows` (every field `None` on Linux) and `security` |
 | `Section` | The names of the sections, for `sections`: `Section.SMBIOS`, `Section.DISKS`, `Section.NETWORK` and so on. `list(Section)` gives them all |
 | `save_json(path, document)` | Writes a reading or a comparison document to a file, atomically |
@@ -148,7 +155,7 @@ else:
 | `compare_files(original, actual)` | Compares two saved readings and returns a `ComparisonResult`. Works on every system, macOS included |
 | `ComparisonResult` | `comparison.differences()` lists the paths that differ, `comparison.rows` holds every compared field with both values, `score` the counts, `labels` the two names, and `document` the same result as JSON |
 | `UnsupportedPlatformError` | Raised by `read_machine` on a system that is neither Windows nor Linux |
-| `NotAReadingError` | Raised for a file that is not a reading |
+| `NotAReadingError` | Raised by `load_reading()` for a file that is not a reading, and by `typed_summary()` |
 | `get_config()` | The merged configuration of the command line tool, see [CONFIG.md](../CONFIG.md) |
 | `print_info()` | Prints the installed version and the project links |
 

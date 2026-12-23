@@ -9,17 +9,32 @@ Contents:
     * :func:`smbios_system` - system, BIOS, baseboard and chassis from SMBIOS types 0-3.
     * :func:`smbios_memory` - the installed memory modules from SMBIOS type 17.
     * :func:`cpuid_cpu` - vendor, brand, ProcessorId and hypervisors from the ``cpuid`` section.
+    * :func:`is_graphics_card`, :func:`pci_graphics_card` - a display-class entry of the ``pci`` section.
+    * :func:`monitor_summary` - a monitor from its decoded EDID.
+    * :func:`card_order`, :func:`monitor_order` - the order both OSes list them in.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .summary_model import CpuSummary, MemorySummary, SystemSummary
-from .summary_values import canonical_uuid, integer, memory_device_bytes, obj, processor_id, rows, text
+from .summary_model import CpuSummary, GraphicsCardSummary, MemorySummary, MonitorSummary, SystemSummary
+from .summary_values import (
+    canonical_uuid,
+    device_order,
+    integer,
+    memory_device_bytes,
+    obj,
+    processor_id,
+    rows,
+    text,
+)
 
 if TYPE_CHECKING:
     from .json_types import JsonObject
+
+# PCI base class 03h, display controller (PCI Code and ID Assignment Specification).
+_DISPLAY_CLASS = "0x03"
 
 
 def smbios_system(body: JsonObject) -> SystemSummary:
@@ -90,4 +105,81 @@ def cpuid_cpu(body: JsonObject, *, counts: CpuSummary) -> CpuSummary:
     )
 
 
-__all__ = ["cpuid_cpu", "smbios_memory", "smbios_system"]
+def is_graphics_card(row: JsonObject) -> bool:
+    """Tell whether an entry of ``pci.devices`` is a display controller.
+
+    Example:
+        >>> is_graphics_card({"class_code": "0x030000"}), is_graphics_card({"class_code": "0x020000"})
+        (True, False)
+    """
+    return (text(row.get("class_code")) or "").lower().startswith(_DISPLAY_CLASS)
+
+
+def pci_graphics_card(row: JsonObject) -> GraphicsCardSummary:
+    """Return the card an entry of ``pci.devices`` describes; an empty entry gives an empty card.
+
+    Example:
+        >>> pci_graphics_card({"vendor_id": "0x1234", "address": "0000:00:02.0"}).pci_address
+        '0000:00:02.0'
+    """
+    return GraphicsCardSummary(
+        name=text(row.get("name")),
+        vendor_id=text(row.get("vendor_id")),
+        device_id=text(row.get("device_id")),
+        subsystem_vendor_id=text(row.get("subsystem_vendor_id")),
+        subsystem_id=text(row.get("subsystem_id")),
+        pci_address=text(row.get("address")),
+        driver=text(row.get("driver")),
+    )
+
+
+def monitor_summary(edid: JsonObject, *, connector: str | None = None) -> MonitorSummary:
+    """Return the monitor a decoded EDID describes; every field is None for one that sends no EDID.
+
+    The serial is the text one where the monitor has it, else the EDID's serial number, where 0
+    means the maker set none.
+
+    Example:
+        >>> monitor_summary({"name": "P1", "serial": None, "serial_number": 42}).serial
+        '42'
+        >>> monitor_summary({"serial_number": 0}).serial is None
+        True
+    """
+    number = integer(edid.get("serial_number"))
+    return MonitorSummary(
+        manufacturer=text(edid.get("manufacturer")),
+        product_code=text(edid.get("product_code")),
+        name=text(edid.get("name")),
+        serial=text(edid.get("serial")) or (str(number) if number else None),
+        year=integer(edid.get("year")),
+        week=integer(edid.get("week")),
+        connector=connector,
+    )
+
+
+def card_order(card: GraphicsCardSummary) -> tuple[int, str]:
+    """Return the sort key of a card: by where it sits, as NICs and controllers are sorted."""
+    return device_order(card.pci_address, vmbus_instance=card.vmbus_instance)
+
+
+def monitor_order(monitor: MonitorSummary) -> tuple[str, ...]:
+    """Return the sort key of a monitor: by what it says about itself, since the OSes name ports differently.
+
+    Example:
+        >>> monitor_order(MonitorSummary(manufacturer="AAA")) < monitor_order(MonitorSummary(manufacturer="BBB"))
+        True
+    """
+    said = (monitor.manufacturer, monitor.product_code, monitor.serial, monitor.name, monitor.connector)
+    return tuple(value or "" for value in said)
+
+
+__all__ = [
+    "card_order",
+    "cpuid_cpu",
+    "is_graphics_card",
+    "monitor_order",
+    "monitor_summary",
+    "pci_graphics_card",
+    "smbios_memory",
+    "smbios_system",
+]

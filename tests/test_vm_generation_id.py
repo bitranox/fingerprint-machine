@@ -86,9 +86,9 @@ def test_a_recorded_id_of_the_wrong_shape_is_an_error_not_an_absent_device(block
 
 
 @pytest.mark.os_agnostic
-def test_a_reading_with_the_new_row_carries_schema_version_5() -> None:
+def test_a_reading_with_the_new_row_carries_the_current_schema_version() -> None:
     meta = json_object(_windows_reading({"hex": _RAW})["meta"])
-    assert meta["schema_version"] == 5
+    assert meta["schema_version"] == 6
 
 
 @pytest.mark.os_agnostic

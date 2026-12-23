@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.hazmat.primitives.serialization import Encoding
 from cryptography.x509.oid import NameOID
-from windows_builder import windows_extras
+from windows_builder import MONITOR, windows_extras
 
 from fingerprint_machine.domain.json_types import JsonObject, JsonValue
 
@@ -220,6 +220,7 @@ def machine_document(*, product_id: str = "00330-80000-00000-AA111", serial: str
             {"DeviceID": nic_pnp, "Name": "vmxnet3 Ethernet Adapter"},
             {"DeviceID": scsi_pnp, "Name": "VMware PVSCSI Controller"},
             {"DeviceID": r"ACPI\PNP0A03\0", "Name": "PCI Bus"},
+            {"DeviceID": MONITOR, "Name": "Generic PnP Monitor"},
         ],
         "root/cimv2:Win32_PnPSignedDriver": [{"DeviceID": nic_pnp, "DriverVersion": "1.9.19.0"}],
         "root/StandardCimv2:MSFT_NetAdapter": [

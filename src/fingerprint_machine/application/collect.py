@@ -59,8 +59,9 @@ if TYPE_CHECKING:
 #: ``meta.os``, Linux readings and the ``cpuid`` section; 4 added ``vmbus_instance`` to the
 #: summary's NICs and storage controllers, and VMBus storage controllers to the summary;
 #: ``smbios.chids`` and the ``uefi`` section; 5 added ``platform.vm_generation_id``, and is the
-#: version every row 0.3.0 adds is recorded under.
-SCHEMA_VERSION = 5
+#: version every row 0.3.0 adds is recorded under; 6 added the summary's graphics cards and
+#: monitors, and ``present`` to the monitors Windows lists.
+SCHEMA_VERSION = 6
 
 _STORAGE = "root/Microsoft/Windows/Storage"
 _STANDARD = "root/StandardCimv2"
@@ -273,7 +274,7 @@ def read_devices(src: WindowsSources) -> JsonValue:
         "drivers_error": drivers_error,
         # Every kernel driver installed, loaded or not: Linux lists only the loaded ones (modules).
         "system_drivers": guarded(lambda: cim("Win32_SystemDriver")(src)),
-        "displays": guarded(lambda: read_displays(src)),
+        "displays": guarded(lambda: read_displays(src, present=present)),
     }
 
 

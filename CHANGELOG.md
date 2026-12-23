@@ -6,13 +6,27 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
 ### Added
 
 - `typed_summary(reading)`: the summary of a reading as a `Summary` object with fixed fields, so an
   editor or type checker finds a misspelled name. It works on a reading from `read_machine()` and on a
   saved one from `load_reading()`; a value of the wrong type raises `NotAReadingError` naming the field.
-  `Summary` and the nine record types it holds are exported for annotations. `reading["summary"]` is
-  unchanged.
+  `Summary` and the eleven record types it holds are exported for annotations. `reading["summary"]`
+  stays a dictionary.
+- The summary lists the graphics cards (`graphics_cards`) and the connected monitors (`monitors`) on
+  Windows and Linux, so `check` and `compare` name a swapped card or monitor in the summary.
+- Each entry of `devices.displays` in a Windows reading says whether the monitor is `present`. Windows
+  keeps the entry of a monitor that was unplugged.
+
+### Changed
+
+- `meta.schema_version` is 6. A reading saved by 0.3.x has no graphics cards and monitors in its
+  summary; take a new baseline to compare them.
+- The skill lists a machine's hardware for an inventory, reports a baseline that is too old to compare
+  every field, installs the tool on Windows where only administrators can change it, and uses
+  `typed_summary()` in the licence example, as the library guide does.
 
 ## [0.3.1] - 2026-12-22
 
@@ -119,7 +133,7 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   seven-day cooldown for uv and for pip.
 - `meta.schema_version` is 5. A 0.2.3 reading (version 4) compared with a newer one marks the rows
   only the newer one collects as newer-probe-only instead of counting them as differences.
-- Runtime floors raised: `lib_layered_config>=9.2.1` and `pwshpy>=1.23.0`.
+- Runtime floors raised: `lib_layered_config>=9.2.1` and `pwshpy>=1.25.0`.
 
 ### Fixed
 
@@ -207,13 +221,6 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   - A machine that booted BIOS has empty lists. A Linux machine that booted UEFI without efivarfs
     mounted (a container) records the section as one error.
 
-### Fixed
-
-- A Windows disk on a VMBus SCSI controller no longer gets a made-up PCI address as its
-  `controller` (`0000:00:8fd7.13bc`): `MSFT_Disk.Location` writes the channel instance id's first
-  32 bits where the device and function numbers stand. A location naming a PCI controller the
-  summary lists takes that controller's address, segment included.
-
 ### Changed
 
 - `compare` and `check` match the entries of `pci.devices`, `smbios.structures`, `acpi.tables`,
@@ -238,6 +245,10 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ### Fixed
 
+- A Windows disk on a VMBus SCSI controller no longer gets a made-up PCI address as its
+  `controller` (`0000:00:8fd7.13bc`): `MSFT_Disk.Location` writes the channel instance id's first
+  32 bits where the device and function numbers stand. A location naming a PCI controller the
+  summary lists takes that controller's address, segment included.
 - On Windows, a PCI function on a segment other than 0 (a Hyper-V virtual PCI function such as
   a MANA VF) gets its real address. Windows reports its bus number as `segment << 8 | bus`;
   `pci.devices[].address` read that as the bus and wrote `0000:c9d000:00.0`, and now writes

@@ -18,7 +18,9 @@ tree.
 ## Consequences
 
 - **Library consumers** can import the same in-memory adapters for their
-  own testing without depending on this project's test suite.
+  own testing without depending on this project's test suite. They are not
+  part of the public API ([library.md](../library.md)) and may change in any
+  release.
 - **src/ includes test-support code**, slightly increasing the installed
   package size. This is acceptable because the modules are small and
   carry no heavy dependencies beyond what production code already uses.

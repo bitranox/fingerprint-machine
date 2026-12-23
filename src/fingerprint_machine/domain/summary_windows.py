@@ -9,7 +9,8 @@ tunnel or a VPN adapter does not) and storage controllers on the PCI bus or on V
 Storage Spaces controller or another software controller under ``ROOT\``). Windows files an AHCI
 controller under its IDE controllers, so those are read too, as Linux lists AHCI beside SCSI and
 NVMe. On both OSes NICs and controllers on PCI come first in address order, then those on VMBus
-in channel instance order. The full sections still hold everything.
+in channel instance order. Graphics cards follow the same rule (a remote-session display adapter is
+software), and a monitor counts only while Windows has it present. The full sections still hold everything.
 
 Contents:
     * :func:`summarize_windows` - the summary of a Windows reading's sections.
@@ -24,7 +25,9 @@ from .identity import vmware_pvscsi_sas_wwid
 from .summary_model import (
     CpuSummary,
     DiskSummary,
+    GraphicsCardSummary,
     MemorySummary,
+    MonitorSummary,
     NicSummary,
     OsSummary,
     ScsiControllerSummary,
@@ -34,7 +37,16 @@ from .summary_model import (
     WindowsSummary,
     fill_missing,
 )
-from .summary_shared import cpuid_cpu, smbios_memory, smbios_system
+from .summary_shared import (
+    card_order,
+    cpuid_cpu,
+    is_graphics_card,
+    monitor_order,
+    monitor_summary,
+    pci_graphics_card,
+    smbios_memory,
+    smbios_system,
+)
 from .summary_values import (
     PciNumbers,
     canonical_disk_id,
@@ -196,6 +208,48 @@ def _scsi(row: JsonObject, pci: dict[str, JsonObject]) -> ScsiControllerSummary:
     )
 
 
+def _services(body: JsonObject) -> dict[str, str]:
+    """The driver service of each device, by its instance id, from the registry."""
+    return {
+        key.upper(): service
+        for d in rows(body, "devices", "instances")
+        if (key := text(d.get("instance_id"))) and (service := text(obj(d, "registry").get("Service")))
+    }
+
+
+def _graphics_cards(body: JsonObject, pci: dict[str, JsonObject]) -> list[GraphicsCardSummary]:
+    """The display-class PCI functions present and the video controllers WMI names, each card once.
+
+    A card without a working driver is missing from WMI, and a VMBus one from the ``pci`` section.
+    """
+    named = {
+        pnp.upper(): text(row.get("Name"))
+        for row in rows(body, "hardware", "video")
+        if _on_hardware_bus(row) and (pnp := text(row.get("PNPDeviceID")))
+    }
+    present = {key for key, row in pci.items() if row.get("present") is True and is_graphics_card(row)}
+    services = _services(body)
+    cards: list[GraphicsCardSummary] = []
+    for key in sorted(named.keys() | present):
+        row = _listed(key, pci)
+        given = GraphicsCardSummary(
+            name=named.get(key), vmbus_instance=vmbus_instance_from_pnp(key), driver=services.get(key)
+        )
+        cards.append(fill_missing(given, pci_graphics_card(row)))
+    return cards
+
+
+def _monitor_name(display: JsonObject) -> str | None:
+    """The name Windows gives the monitor; a localized one is stored as ``@file,%key%;name``."""
+    name = text(display.get("name"))
+    return text(name.rsplit(";", 1)[-1]) if name is not None and name.startswith("@") else name
+
+
+def _monitors(body: JsonObject) -> list[MonitorSummary]:
+    present = (d for d in rows(body, "devices", "displays") if d.get("present") is True)
+    return [fill_missing(monitor_summary(obj(d, "edid")), MonitorSummary(name=_monitor_name(d))) for d in present]
+
+
 def _only(candidates: list[str]) -> str | None:
     return candidates[0] if len(candidates) == 1 else None
 
@@ -313,6 +367,8 @@ def summarize_windows(body: JsonObject) -> Summary:
             sorted(controllers, key=lambda c: device_order(c.pci_address, vmbus_instance=c.vmbus_instance))
         ),
         disks=_disks(body, controllers),
+        graphics_cards=tuple(sorted(_graphics_cards(body, pci), key=card_order)),
+        monitors=tuple(sorted(_monitors(body), key=monitor_order)),
         os=_os(body),
         windows=_windows(body),
         security=_security(body),

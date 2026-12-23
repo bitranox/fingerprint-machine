@@ -20,7 +20,9 @@ from .machine_errors import NotAReadingError
 from .summary_model import (
     CpuSummary,
     DiskSummary,
+    GraphicsCardSummary,
     MemorySummary,
+    MonitorSummary,
     NicSummary,
     OsSummary,
     ScsiControllerSummary,
@@ -126,6 +128,8 @@ def typed_summary(reading: JsonObject) -> Summary:
         nics=many(NicSummary, "nics"),
         scsi_controllers=many(ScsiControllerSummary, "scsi_controllers"),
         disks=many(DiskSummary, "disks"),
+        graphics_cards=many(GraphicsCardSummary, "graphics_cards"),
+        monitors=many(MonitorSummary, "monitors"),
         os=one(OsSummary, "os"),
         windows=one(WindowsSummary, "windows"),
         security=one(SecuritySummary, "security"),

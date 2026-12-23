@@ -38,6 +38,7 @@ _HYPERVISOR = "cpuid 0x40000000 hypervisor signature"
 _NIC_MAC = "nic permanent mac address"
 _PCI_DSN = "pci device serial number"
 _VMBUS_INSTANCE = "vmbus channel instance id"
+_MONITOR_EDID = "monitor edid"
 
 # shape prefix -> source. A prefix matches that key and everything below it; one ending in "*"
 # matches any shape that starts with the text before the star (a family of keys).
@@ -117,6 +118,11 @@ _SOURCES: Final[Mapping[str, str]] = MappingProxyType(
         "summary.disks[].serial": "disk serial number (vpd 0x80)",
         "summary.disks[].unique_id": "disk identifier (vpd 0x83)",
         "summary.disks[].controller_vmbus_instance": _VMBUS_INSTANCE,
+        "summary.graphics_cards[]": "pci device",
+        "summary.graphics_cards[].pci_address": "pci address",
+        "summary.graphics_cards[].vmbus_instance": _VMBUS_INSTANCE,
+        "summary.monitors[]": _MONITOR_EDID,
+        "devices.displays[].edid": _MONITOR_EDID,
         "pci.devices[].config.capabilities": "pci configuration space capability",
         "pci.devices[].dsn": _PCI_DSN,
         "pci.devices[]": "pci device",

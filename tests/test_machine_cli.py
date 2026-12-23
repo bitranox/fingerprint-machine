@@ -79,7 +79,7 @@ def test_collect_json_is_an_envelope_with_every_section() -> None:
     ):
         assert section in reading, section
     meta = _obj(reading["meta"])
-    assert (meta["schema_version"], meta["os"]) == (5, "windows")
+    assert (meta["schema_version"], meta["os"]) == (6, "windows")
 
 
 @pytest.mark.os_agnostic

@@ -3,7 +3,8 @@
 [Back to the README](README.md)
 
 It needs Python 3.15 or newer, and Windows or Linux. uv fetches a suitable Python by itself; pip
-and pipx need one that is already installed.
+and pipx need one that is already installed. With an older Python, pip and pipx do not refuse: they
+install 0.1.0, which reads Windows only and has no Python API.
 
 ## With uv (recommended)
 
@@ -53,7 +54,7 @@ and root's own uv would download a second Python.
 
 ## With pip
 
-Use a virtual environment:
+Use a virtual environment, made with Python 3.15 or newer (`python --version`):
 
 ```bash
 python -m venv .venv
@@ -73,14 +74,14 @@ python -m pip install --upgrade --uploaded-prior-to=P7D fingerprint-machine
 ## With pipx
 
 ```bash
-pipx install fingerprint-machine
+pipx install --python python3.15 fingerprint-machine
 pipx upgrade fingerprint-machine
 ```
 
 ## From source
 
 The repository commits a `uv.lock`, which pins every package, transitive ones included, to an exact
-version and file hash. This runs the exact set CI tests:
+version and file hash. This installs exactly that set:
 
 ```bash
 git clone https://github.com/bitranox/fingerprint-machine.git
@@ -98,6 +99,16 @@ without a cooldown takes the newest release of each one at that moment.
 fingerprint-machine --version
 ```
 
+It must not say 0.1.0; that release comes from a Python older than 3.15.
+
 The command is also installed as `fingerprint_machine`. Reading everything needs root on Linux and
 an elevated prompt on Windows; [Using fingerprint-machine](docs/usage.md) shows how to run it and
 what is missing without those rights.
+
+## Uninstall
+
+```bash
+uv tool uninstall fingerprint-machine            # installed with uv
+pipx uninstall fingerprint-machine               # installed with pipx
+python -m pip uninstall fingerprint-machine      # in the virtual environment
+```
