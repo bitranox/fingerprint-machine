@@ -127,11 +127,11 @@ files.
 
 ### Exit codes and JSON
 
-| Exit code | Meaning                                                                                                                               |
-|-----------|---------------------------------------------------------------------------------------------------------------------------------------|
-| 0         | done; for `compare` and `check`, no differences                                                                                       |
-| 1         | `compare` or `check` found differences                                                                                                |
-| 2         | could not run: neither Windows nor Linux (`collect`, `check`), a file that is missing, unwritable or not a reading, or a wrong option |
+| Exit code | Meaning                                                                                                                                                    |
+|-----------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 0         | done; for `compare` and `check`, no differences                                                                                                            |
+| 1         | `compare` or `check` found differences                                                                                                                     |
+| 2         | could not run: neither Windows nor Linux (`collect`, `check`), a file that is missing, unwritable or not a reading, a wrong option, or an unexpected error |
 
 These codes are for `collect`, `compare` and `check`. The configuration commands use others, for
 example 13 when a file may not be written and 78 for a broken configuration.

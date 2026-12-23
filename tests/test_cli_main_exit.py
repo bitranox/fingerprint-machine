@@ -10,12 +10,15 @@ with the services replaced at the composition seam.
 from __future__ import annotations
 
 import dataclasses
+import errno
+import subprocess
 from typing import TYPE_CHECKING, Any
 
 import click
 import pytest
 from lib_layered_config import Config
 
+from fingerprint_machine.adapters.cli.exit_codes import code_for_an_unhandled_exception
 from fingerprint_machine.adapters.cli.main import main
 from fingerprint_machine.composition import AppServices, build_testing
 
@@ -124,7 +127,7 @@ def test_traceback_shows_the_full_trace_of_a_crash_during_root_setup(
     exit_code = main(["--traceback", "info"], services_factory=_crashing_loader(RuntimeError("boom")))
 
     err = strip_ansi(capsys.readouterr().err)
-    assert exit_code == 1
+    assert exit_code == 2
     assert "Traceback (most recent call last)" in err
     assert "RuntimeError: boom" in err
 
@@ -136,6 +139,33 @@ def test_a_crash_during_root_setup_without_traceback_prints_only_the_summary(
     exit_code = main(["info"], services_factory=_crashing_loader(RuntimeError("boom")))
 
     err = strip_ansi(capsys.readouterr().err)
-    assert exit_code == 1
+    assert exit_code == 2
     assert "RuntimeError: boom" in err
     assert "Traceback" not in err
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("command", ["check", "compare", "collect"])
+def test_a_crash_never_exits_with_the_code_for_no(capsys: pytest.CaptureFixture[str], command: str) -> None:
+    """1 is these commands" answer "no", so a caller reading only the code must not get it from a bug."""
+    exit_code = main([command], services_factory=_crashing_loader(RuntimeError("boom")))
+
+    assert exit_code == 2
+    assert "boom" in capsys.readouterr().err
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (RuntimeError("boom"), 2),
+        (OSError(errno.EPERM, "not permitted"), 2),
+        (subprocess.CalledProcessError(1, "tool"), 2),
+        (FileNotFoundError(errno.ENOENT, "gone"), 2),
+        (KeyboardInterrupt(), 130),
+        (SystemExit(1), 1),
+    ],
+    ids=["bug", "eperm-is-errno-1", "child-exited-1", "mapped-code-stays", "interrupt-stays", "stated-exit-stays"],
+)
+def test_only_a_stated_exit_may_leave_1(error: BaseException, expected: int) -> None:
+    assert code_for_an_unhandled_exception(error) == expected
