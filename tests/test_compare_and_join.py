@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fingerprint_machine.domain.compare import FieldStatus, compare_readings, score
+from fingerprint_machine.domain.machine_errors import NotAReadingError
 from fingerprint_machine.domain.network import join_adapters
 
 if TYPE_CHECKING:
@@ -33,11 +34,12 @@ def test_a_counter_property_is_shown_but_not_scored() -> None:
 
 
 @pytest.mark.os_agnostic
-def test_a_field_only_the_newer_schema_collects_is_not_a_difference() -> None:
-    old: JsonObject = {"meta": {"probe_version": 1}, "smbios": {"system": {"serial": "S"}}}
-    new: JsonObject = {"meta": {"schema_version": 2}, "smbios": {"system": {"serial": "S"}, "slots": [{"bus": 1}]}}
-    assert _statuses(old, new)["smbios.slots[0].bus"] is FieldStatus.NEWER_PROBE_ONLY
-    assert compare_readings(old, new).differences() == []
+@pytest.mark.parametrize("original", [{"schema_version": 5}, {}])
+def test_readings_of_different_schema_versions_are_refused(original: JsonObject) -> None:
+    a: JsonObject = {"meta": original, "x": 1}
+    b: JsonObject = {"meta": {"schema_version": 6}, "x": 1}
+    with pytest.raises(NotAReadingError, match="take a new baseline"):
+        compare_readings(a, b)
 
 
 @pytest.mark.os_agnostic

@@ -462,10 +462,23 @@ def test_two_values_that_differ_only_in_an_unseen_character_look_different(tmp_p
 @pytest.mark.parametrize("char", _UNSEEN, ids=_name_of)
 def test_check_spells_out_what_the_baseline_file_holds(tmp_path: Path, char: str) -> None:
     baseline, _ = _two_readings(tmp_path, f"EV{char}IL", "", label=f"EV{char}IL")
+    saved = tmp_path / "original.json"
+    document = json.loads(saved.read_text(encoding="utf-8"))
+    document["meta"]["schema_version"] = 6
+    saved.write_text(json.dumps(document), encoding="utf-8")
     code, out = _run(["check", baseline], _machine())
-    # The fresh reading has no such field, so nothing counts as different; the row is shown anyway.
-    assert code == 0
+    # The fresh reading lacks the baseline's fields, so they count as differences.
+    assert code == 1
     _assert_only_spelled_out(out, char)
+
+
+@pytest.mark.os_agnostic
+def test_check_refuses_a_baseline_of_another_schema_version_with_exit_2(tmp_path: Path) -> None:
+    baseline = tmp_path / "old.json"
+    baseline.write_text(json.dumps({"meta": {"schema_version": 5}}), encoding="utf-8")
+    result = CliRunner().invoke(cli, ["check", str(baseline)], obj=_machine())
+    assert result.exit_code == 2
+    assert "take a new baseline" in result.output
 
 
 @pytest.mark.os_agnostic

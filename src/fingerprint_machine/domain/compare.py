@@ -8,20 +8,16 @@ List entries are paired by position, except in the lists
 are paired by what each entry describes, so one extra device on one side differs in its own rows
 only, instead of shifting every entry after it.
 
-Two kinds of path are shown but not scored, because their difference says nothing about the
-machine:
+Readings of two schema versions are refused (see :mod:`.schema`).
 
-* volatile paths: mostly counters and clocks that change between two readings of the same machine
+Volatile paths are shown but not scored, because their difference says nothing about the
+machine: mostly counters and clocks that change between two readings of the same machine
   (free memory, uptime, lease expiry, interrupt counts), and a few paths left out for another
   reason, given beside each (devices the firmware declares only under a condition, the line number
   of a udev rule). They are named in four ways: by path prefix, matched on the path's shape (list
   indexes stripped, so one entry covers every device); by leaf name for a property that turns up
   in many WMI classes; by name and vendor GUID for a UEFI variable the firmware rewrites on every
   boot; and by a pattern for the checksum of the boot logo's ACPI table.
-* paths only one side has when the two readings come from different schema versions: a newer
-  reader collects fields an older one never asked for, and the older baseline cannot be
-  re-collected once the machine it came from is gone.
-
 Contents:
     * :class:`FieldStatus` - the status of one compared field.
     * :class:`FieldRow` - one compared field.
@@ -44,6 +40,8 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from .list_keys import LIST_KEYS, NO_KEYS, entry_labels
+from .machine_errors import NotAReadingError
+from .schema import schema_version
 from .sources import path_shape, source_of
 from .uefi_variables import EFI_GLOBAL_VARIABLE, MTC_VENDOR, VariableId
 
@@ -217,7 +215,6 @@ class FieldStatus(StrEnum):
     ONLY_ORIGINAL = "only-original"
     ONLY_ACTUAL = "only-actual"
     VOLATILE = "volatile"
-    NEWER_PROBE_ONLY = "newer-probe-only"
 
 
 #: The statuses that count towards the score.
@@ -303,51 +300,39 @@ def is_volatile(path: str) -> bool:
     return leaf in VOLATILE_KEYS
 
 
-def schema_version(reading: Mapping[str, JsonValue]) -> JsonValue:
-    """Return the schema version a reading records, or None for one that records none.
-
-    Version-1 readings (the predecessor script) recorded it as ``probe_version``.
-
-    Examples:
-        >>> schema_version({"meta": {"schema_version": 2}}), schema_version({"meta": {"probe_version": 1}})
-        (2, 1)
-        >>> schema_version({}) is None
-        True
-    """
-    meta = reading.get("meta")
-    if not isinstance(meta, dict):
-        return None
-    return meta.get("schema_version", meta.get("probe_version"))
-
-
-def _status(path: str, *, in_a: bool, in_b: bool, same_schema: bool) -> FieldStatus:
+def _status(path: str, *, in_a: bool, in_b: bool) -> FieldStatus:
     if is_volatile(path):
         return FieldStatus.VOLATILE
     if in_a and in_b:
         return FieldStatus.SAME
-    if not same_schema:
-        return FieldStatus.NEWER_PROBE_ONLY
     return FieldStatus.ONLY_ACTUAL if in_b else FieldStatus.ONLY_ORIGINAL
 
 
 def compare_readings(a: JsonObject, b: JsonObject) -> Comparison:
     """Compare two readings path by path.
 
+    Raises:
+        NotAReadingError: the two readings record different schema versions.
+
     Examples:
         >>> c = compare_readings({"x": {"y": 1, "z": 2}}, {"x": {"y": 1, "z": 3, "w": 4}})
         >>> [(r.path, r.status.value) for r in c.rows]
         [('x.w', 'only-actual'), ('x.y', 'same'), ('x.z', 'diff')]
-        >>> old = {"meta": {"probe_version": 1}, "x": 1}
-        >>> new = {"meta": {"schema_version": 2}, "x": 1, "y": 2}
-        >>> [(r.path, r.status.value) for r in compare_readings(old, new).rows if r.path == "y"]
-        [('y', 'newer-probe-only')]
+        >>> compare_readings({"meta": {"schema_version": 5}}, {"meta": {"schema_version": 6}})  # doctest: +ELLIPSIS
+        Traceback (most recent call last):
+        ...
+        fingerprint_machine.domain.machine_errors.NotAReadingError: the readings have schema versions 5 and 6; ...
     """
     fa, fb = dict(flatten(a, keys=LIST_KEYS)), dict(flatten(b, keys=LIST_KEYS))
-    same_schema = schema_version(a) == schema_version(b)
+    va_schema, vb_schema = schema_version(a), schema_version(b)
+    if va_schema != vb_schema:
+        raise NotAReadingError(
+            f"the readings have schema versions {va_schema} and {vb_schema}; take a new baseline with this version"
+        )
     out = Comparison()
     for path in sorted(set(fa) | set(fb)):
         va, vb = fa.get(path), fb.get(path)
-        status = _status(path, in_a=path in fa, in_b=path in fb, same_schema=same_schema)
+        status = _status(path, in_a=path in fa, in_b=path in fb)
         if status == FieldStatus.SAME and va != vb:
             status = FieldStatus.DIFF
         out.rows.append(FieldRow(path, va, vb, status, source_of(path)))
@@ -452,6 +437,5 @@ __all__ = [
     "comparison_document",
     "flatten",
     "is_volatile",
-    "schema_version",
     "score",
 ]

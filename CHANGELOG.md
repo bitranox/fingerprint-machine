@@ -6,6 +6,15 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+### Changed
+
+- Breaking: readings of one schema version only. `compare` and `check` exit 2 and ask for a new
+  baseline when the two versions differ, and `typed_summary()` raises `NotAReadingError` for another
+  version or for a summary that lacks a field or holds an unknown one. The `newer-probe-only` status
+  is gone.
+
 ### Fixed
 
 - An unexpected error (a defect in the program) ends with exit code 2, "could not run", instead of 1. 1 means

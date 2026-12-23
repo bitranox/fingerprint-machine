@@ -318,9 +318,9 @@ def _entry(signature: str, table_id: str, **fields: JsonValue) -> JsonObject:
     return {"signature": signature, "oem_table_id": table_id, "checksum": 1, **fields}
 
 
-def _acpi_reading(item: str, *entries: JsonObject, schema: int = 5) -> JsonObject:
+def _acpi_reading(item: str, *entries: JsonObject) -> JsonObject:
     listed: list[JsonValue] = list(entries)
-    return {"meta": {"schema_version": schema}, "acpi": {item: listed}}
+    return {"meta": {"schema_version": 5}, "acpi": {item: listed}}
 
 
 def _acpi_statuses(original: JsonObject, actual: JsonObject) -> dict[str, FieldStatus]:
@@ -330,9 +330,8 @@ def _acpi_statuses(original: JsonObject, actual: JsonObject) -> dict[str, FieldS
 
 @pytest.mark.os_agnostic
 @pytest.mark.parametrize("item", ["tables", "names"])
-@pytest.mark.parametrize("original_schema", [4, 5])
-def test_a_table_that_is_no_ssdt_pairs_whatever_its_table_id(item: str, original_schema: int) -> None:
-    original = _acpi_reading(item, _entry("DSDT", "OLDBOARD"), schema=original_schema)
+def test_a_table_that_is_no_ssdt_pairs_whatever_its_table_id(item: str) -> None:
+    original = _acpi_reading(item, _entry("DSDT", "OLDBOARD"))
     actual = _acpi_reading(item, _entry("DSDT", "NEWBOARD"))
     assert _acpi_statuses(original, actual) == {
         f"acpi.{item}[=DSDT].checksum": FieldStatus.SAME,

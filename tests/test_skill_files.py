@@ -31,7 +31,7 @@ _INVOCATION = re.compile(
 _OPTION = re.compile(r"(?<![\w-])--[a-z][a-z-]*")
 _CODE_SPAN = re.compile(r"`([^`\n]+)`")
 _PYTHON_BLOCK = re.compile(r"^```python\n(.*?)^```$", re.MULTILINE | re.DOTALL)
-_UV_OPTIONS = {"--exclude-newer", "--compile-bytecode"}
+_UV_OPTIONS = {"--exclude-newer", "--compile-bytecode", "--from"}
 
 
 def _text() -> str:

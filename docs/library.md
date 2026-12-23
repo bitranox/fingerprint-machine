@@ -3,7 +3,7 @@
 [Back to the README](../README.md). The sections and their fields are in
 [What a reading holds](reading.md).
 
-This guide needs fingerprint-machine 0.4.0 or newer and Python 3.15. Add it to a project with `uv add fingerprint-machine` or
+This guide needs fingerprint-machine 0.5.0 or newer and Python 3.15. Add it to a project with `uv add fingerprint-machine` or
 `pip install fingerprint-machine`. Import everything from `fingerprint_machine`; the modules below it
 are internal and may change in any release.
 
@@ -40,9 +40,9 @@ become tuples, and the object cannot be changed. A value the reading does not ho
 `scsi_controllers`, `disks`, `graphics_cards`, `monitors`, `memory.module_sizes` and `cpu.hypervisors`
 are then empty, and `memory.modules` is 0.
 
-It takes a reading from `load_reading()` too. A field that an older reading lacks gets its default, a
-field that only a newer version knows is ignored, and a value of the wrong type raises
-`NotAReadingError` naming the field, for example `summary.nics[0].mac`. `summary.as_json()` gives the
+It takes a reading from `load_reading()` too. It reads the current schema version only: a reading of another
+version, a missing or unknown field, and a value of the wrong type raise `NotAReadingError` naming
+the field, for example `summary.nics[0].mac`. `summary.as_json()` gives the
 dictionary back.
 
 ## Save a reading and check against it later
@@ -62,9 +62,8 @@ for path in result.comparison.differences():
 ```
 
 Read the same sections both times: a section that only one of the readings has counts as a
-difference. When the baseline comes from a version with an older `schema_version`, a field that only
-one of the readings has is not in `differences()`; `result.comparison.rows` lists it with the status
-`newer-probe-only`. Take a new baseline after such an upgrade.
+difference. A baseline of another `schema_version` raises `NotAReadingError`: take a new baseline
+after such an upgrade.
 
 ## Bind a licence to a machine
 

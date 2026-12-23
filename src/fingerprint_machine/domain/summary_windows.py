@@ -1,8 +1,8 @@
 r"""The summary of a Windows reading: SMBIOS and CPUID first, WMI and the registry where they miss.
 
 The SMBIOS and CPUID sections are decoded the same way on Linux, so taking them first keeps the
-two OSes' summaries in step; WMI fills what they leave None (an older reading without a ``cpuid``
-section, a table that failed to read).
+two OSes' summaries in step; WMI fills what they leave None (CPUID was skipped, a table that
+failed to read).
 
 Like the Linux summary, it lists hardware only: adapters that report ``HardwareInterface`` (a
 tunnel or a VPN adapter does not) and storage controllers on the PCI bus or on VMBus (not the

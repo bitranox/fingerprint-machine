@@ -111,17 +111,12 @@ DIR=/var/lib/fingerprint             # install -d -m 700 /var/lib/fingerprint; h
 rm -f "$DIR/diff.json"
 "$FP" check "$DIR/baseline.json" --out "$DIR/diff.json" >/dev/null 2>"$DIR/error.txt"
 rc=$?
-old=$(jq -r '.counts["newer-probe-only"] // 0' "$DIR/diff.json" 2>/dev/null)
-if [ "$rc" -eq 0 ] && [ "$old" = 0 ]; then
+if [ "$rc" -eq 0 ]; then
     exit 0
-elif [ "$rc" -eq 0 ] && [ -n "$old" ]; then
-    logger -t fingerprint "BASELINE TOO OLD: $old fields not compared, take a new baseline"
-    exit 3
 elif [ "$rc" -eq 1 ] && [ -s "$DIR/diff.json" ]; then
     logger -t fingerprint "CHANGED: $(jq -r '.differences[:20] | join(", ")' "$DIR/diff.json")"
 else
     logger -t fingerprint "CHECK DID NOT RUN (exit $rc): $(tail -n 3 "$DIR/error.txt")"
-    [ "$rc" -ne 0 ] || rc=2          # jq is missing or failed
 fi
 exit "$rc"
 ```
@@ -145,8 +140,7 @@ exit "$rc"
 
 - **Windows:** run the same `check ... --out ...` from a scheduled task as SYSTEM with highest
   privileges, and take the baseline through a task with that same account. The task's last result
-  is the exit code: 1 means changed, any other number but 0 means the check did not run. A 0 with
-  `counts.newer-probe-only` above 0 in the comparison means that the baseline is too old.
+  is the exit code: 1 means changed, any other number but 0 means the check did not run.
 - **Windows, where to install it for that task:** the default place belongs to one user, who could
   replace the program that SYSTEM runs. In an elevated PowerShell, install it where only
   administrators can change it, and point the task at `bin\fingerprint-machine.exe` there:
@@ -172,26 +166,26 @@ exit "$rc"
   then every run alerts again.
 - **Monitors** count too: a replaced one gives `diff` rows, one that is not connected during the
   reading `only-original` rows. Two monitors of the same model without serial numbers look alike.
-- **To upgrade the tool:** run the check once more with the installed version, upgrade, then take a
-  new baseline. A new version can read more fields and then writes a higher `meta.schema_version`.
-  Against an old baseline with another `schema_version` a device that was added or removed gets the
-  status `newer-probe-only`: it is not in `differences` and the exit code stays 0. The script above
-  reports this as BASELINE TOO OLD, unless a changed value makes it report CHANGED. If you already
-  upgraded, look at these rows before you replace the baseline with `collect --out`:
-  `jq -r '.rows[] | select(.status == "newer-probe-only") | [.field, .original, .actual] | @tsv' diff.json`.
-  A field with only an
-  old value belongs to a part that is gone; one with only a new value is new in the tool or was added.
+- **To upgrade the tool:** run the check once more with the installed version and look at what it
+  reports, upgrade, then take a new baseline. A new version can write a higher
+  `meta.schema_version`. Two readings with different schema versions are not compared: `check` and
+  `compare` exit 2 and ask for a new baseline, and the script above logs that as CHECK DID NOT RUN.
+  If you already upgraded, take the new baseline with `collect --out`; to see what changed since
+  the old one, first run `check` with the version that wrote it.
+  The reading records that version in `meta.tool_version`:
+  `uvx --from fingerprint-machine==<version> fingerprint-machine check baseline.json` runs it (put
+  `sudo "$(command -v uvx)"` in place of `uvx` for a baseline taken as root).
 - **Not covered:** installed applications and packages, and the content of files. Use a package
   audit and a file integrity checker for those. A new Windows service, driver or update shows up,
   and so does a new Linux kernel or loaded module.
 
 ## Output and exit codes
 
-| Exit | Meaning                                                                                             |
-|------|-----------------------------------------------------------------------------------------------------|
-| 0    | done; for `check` and `compare`: no differences (see `counts.newer-probe-only`)                     |
-| 1    | `check` or `compare` found differences                                                              |
-| 2    | could not run: bad reading, missing or unwritable file, wrong option, `collect` or `check` on macOS |
+| Exit | Meaning                                                                                                                   |
+|------|---------------------------------------------------------------------------------------------------------------------------|
+| 0    | done; for `check` and `compare`: no differences                                                                           |
+| 1    | `check` or `compare` found differences                                                                                    |
+| 2    | could not run: bad reading, other schema version, missing or unwritable file, wrong option, `collect` or `check` on macOS |
 
 - `--json` prints `{"ok", "command", "data", "skipped"}`, or `{"ok": false, "command", "error"}`.
   A wrong option or a missing argument is the exception: plain text on standard error, no JSON.

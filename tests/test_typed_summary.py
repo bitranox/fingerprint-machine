@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 from dataclasses import fields
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
@@ -35,6 +35,10 @@ def _filled[R: DataclassInstance](record: type[R]) -> R:
     return record(**values)
 
 
+def _reading(summary: JsonValue) -> JsonObject:
+    return {"meta": {"schema_version": 6}, "summary": summary}
+
+
 def _full_summary() -> fm.Summary:
     return fm.Summary(
         system=_filled(fm.SystemSummary),
@@ -54,20 +58,61 @@ def _full_summary() -> fm.Summary:
 @pytest.mark.os_agnostic
 def test_every_field_of_every_record_comes_back() -> None:
     summary = _full_summary()
-    assert fm.typed_summary({"summary": summary.as_json()}) == summary
+    assert fm.typed_summary(_reading(summary.as_json())) == summary
 
 
 @pytest.mark.os_agnostic
-def test_a_field_an_older_reading_lacks_takes_its_default() -> None:
-    assert fm.typed_summary({"summary": {}}) == fm.Summary()
-    older: JsonObject = {"summary": {"nics": [{"name": "eth0"}], "memory": {}}}
-    assert fm.typed_summary(older) == fm.Summary(nics=(fm.NicSummary(name="eth0"),))
+@pytest.mark.parametrize("meta", [{"schema_version": 5}, {"schema_version": 7}, {}])
+def test_a_reading_of_another_schema_version_is_refused(meta: JsonObject) -> None:
+    with pytest.raises(fm.NotAReadingError, match=r"^meta.schema_version: "):
+        fm.typed_summary({"meta": meta, "summary": fm.Summary().as_json()})
+
+
+def _changed(path: tuple[str, ...], *, drop: str | None = None, add: str | None = None) -> JsonObject:
+    summary = _full_summary().as_json()
+    target: Any = summary
+    for step in path:
+        target = target[int(step)] if step.isdigit() else target[step]
+    if drop is not None:
+        del target[drop]
+    if add is not None:
+        target[add] = "x"
+    return _reading(summary)
 
 
 @pytest.mark.os_agnostic
-def test_a_field_a_newer_reading_adds_is_ignored() -> None:
-    newer: JsonObject = {"summary": {"os": {"name": "Debian", "flavour": 1}, "printers": [{"name": "x"}]}}
-    assert fm.typed_summary(newer) == fm.Summary(os=fm.OsSummary(name="Debian"))
+@pytest.mark.parametrize(
+    ("path", "drop", "add", "refused_at"),
+    [
+        ((), "monitors", None, "summary.monitors"),
+        ((), None, "printers", "summary.printers"),
+        (("os",), "name", None, "summary.os.name"),
+        (("os",), None, "flavour", "summary.os.flavour"),
+        (("nics", "0"), "mac", None, r"summary.nics\[0\].mac"),
+    ],
+)
+def test_a_summary_with_other_fields_than_the_record_is_refused(
+    path: tuple[str, ...], drop: str | None, add: str | None, refused_at: str
+) -> None:
+    with pytest.raises(fm.NotAReadingError, match=rf"^{refused_at}: "):
+        fm.typed_summary(_changed(path, drop=drop, add=add))
+
+
+def _empty_record(key: str) -> JsonObject:
+    """The JSON of one empty record, as the list under ``key`` holds it."""
+    summary = fm.Summary(nics=(fm.NicSummary(),), monitors=(fm.MonitorSummary(),))
+    return cast("list[JsonObject]", summary.as_json()[key])[0]
+
+
+_NIC = _empty_record("nics")
+_MONITOR = _empty_record("monitors")
+
+
+def _merged(base: JsonValue, patch: JsonValue) -> JsonValue:
+    """``patch`` laid over a complete summary; a list entry is laid over an empty record of its kind."""
+    if isinstance(base, dict) and isinstance(patch, dict):
+        return {**base, **{k: _merged(base.get(k), v) for k, v in patch.items()}}
+    return patch
 
 
 _WRONG_TYPES: list[tuple[JsonValue, str]] = [
@@ -79,10 +124,10 @@ _WRONG_TYPES: list[tuple[JsonValue, str]] = [
     ({"cpu": {"hypervisors": ["KVM", None]}}, "summary.cpu.hypervisors[1]"),
     ({"memory": {"modules": None}}, "summary.memory.modules"),
     ({"memory": {"module_sizes": [1, "2"]}}, "summary.memory.module_sizes[1]"),
-    ({"nics": [{}, {"mac": []}]}, "summary.nics[1].mac"),
+    ({"nics": [_NIC, {**_NIC, "mac": []}]}, "summary.nics[1].mac"),
     ({"nics": {}}, "summary.nics"),
     ({"disks": [None]}, "summary.disks[0]"),
-    ({"monitors": [{"year": "2020"}]}, "summary.monitors[0].year"),
+    ({"monitors": [{**_MONITOR, "year": "2020"}]}, "summary.monitors[0].year"),
     ({"windows": None}, "summary.windows"),
     ([], "summary"),
     (None, "summary"),
@@ -93,19 +138,20 @@ _WRONG_TYPES: list[tuple[JsonValue, str]] = [
 @pytest.mark.parametrize(("summary", "path"), _WRONG_TYPES)
 def test_a_value_of_the_wrong_type_is_refused_by_its_path(summary: JsonValue, path: str) -> None:
     with pytest.raises(fm.NotAReadingError) as refused:
-        fm.typed_summary({"summary": summary})
+        fm.typed_summary(_reading(_merged(fm.Summary().as_json(), summary)))
     assert str(refused.value).startswith(f"{path}: ")
 
 
 @pytest.mark.os_agnostic
 def test_a_document_without_a_summary_is_refused() -> None:
     with pytest.raises(fm.NotAReadingError, match=r"^summary: "):
-        fm.typed_summary({"meta": {}})
+        fm.typed_summary({"meta": {"schema_version": 6}})
 
 
 @pytest.mark.os_agnostic
 def test_text_the_kernel_did_not_write_as_utf8_is_kept() -> None:
-    assert fm.typed_summary({"summary": {"system": {"serial": "A\udc80"}}}).system.serial == "A\udc80"
+    summary = fm.Summary(system=fm.SystemSummary(serial="A\udc80"))
+    assert fm.typed_summary(_reading(summary.as_json())).system.serial == "A\udc80"
 
 
 @pytest.mark.os_agnostic

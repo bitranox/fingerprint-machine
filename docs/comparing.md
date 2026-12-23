@@ -5,25 +5,22 @@
 Fields are compared by path, for example `smbios.system.serial` or
 `network.adapters[0].hardware[0].BusNumber`. Each field gets one status:
 
-| Status             | Meaning                                                          | Counted |
-|--------------------|------------------------------------------------------------------|---------|
-| `same`             | both readings hold the same value                                | yes     |
-| `diff`             | the values differ                                                | yes     |
-| `only-original`    | only the first reading has the field                             | yes     |
-| `only-actual`      | only the second reading has the field                            | yes     |
-| `volatile`         | the value changes on its own, see below                          | no      |
-| `newer-probe-only` | only one reading has the field, and their schema versions differ | no      |
+| Status          | Meaning                                 | Counted |
+|-----------------|-----------------------------------------|---------|
+| `same`          | both readings hold the same value       | yes     |
+| `diff`          | the values differ                       | yes     |
+| `only-original` | only the first reading has the field    | yes     |
+| `only-actual`   | only the second reading has the field   | yes     |
+| `volatile`      | the value changes on its own, see below | no      |
 
 `compare` and `check` exit with 1 when a field is `diff`, `only-original` or `only-actual`. The
 score, "identical: N of M scored fields", is the share of `same` among the counted ones.
 
 ## Readings from different versions
 
-A newer version of the tool can collect fields an older one did not know, and then writes a higher
-`meta.schema_version`. When the two schema versions differ, a field that only one reading has is
-marked `newer-probe-only`, whichever reading that is. A device added or removed between the two
-readings is then not counted either; a changed value still is. Take a new baseline after an upgrade
-that raises the schema version.
+A reading records its layout version as `meta.schema_version`. `compare` and `check` compare
+readings of one schema version only; for two different ones they exit with 2 and ask for a new
+baseline. Take a new baseline after an upgrade that raises the schema version.
 
 ## What is never counted
 

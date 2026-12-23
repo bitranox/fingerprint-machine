@@ -34,6 +34,7 @@ from ..domain.identity import (
 )
 from ..domain.machine_errors import SourceError
 from ..domain.network import BY_INDEX, BY_NAME, join_adapters
+from ..domain.schema import SCHEMA_VERSION
 from ..domain.smbios import decode_smbios
 from ..domain.summary import summarize
 from ..domain.vm_generation import generation_id_text
@@ -54,14 +55,6 @@ if TYPE_CHECKING:
 
     from ..domain.json_types import JsonObject, JsonValue
     from .machine_ports import MachineSources
-
-#: The reading layout version. 1 was the predecessor script's layout (``probe_version``); 3 added
-#: ``meta.os``, Linux readings and the ``cpuid`` section; 4 added ``vmbus_instance`` to the
-#: summary's NICs and storage controllers, and VMBus storage controllers to the summary;
-#: ``smbios.chids`` and the ``uefi`` section; 5 added ``platform.vm_generation_id``, and is the
-#: version every row 0.3.0 adds is recorded under; 6 added the summary's graphics cards and
-#: monitors, and ``present`` to the monitors Windows lists.
-SCHEMA_VERSION = 6
 
 _STORAGE = "root/Microsoft/Windows/Storage"
 _STANDARD = "root/StandardCimv2"

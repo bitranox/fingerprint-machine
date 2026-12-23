@@ -50,3 +50,24 @@ licensed program does while its check runs (the author's decision).
       writing process keeps it beside the skill.
 
 Decisions: none - this skill keeps no decision ledger
+
+## Readings of different schema versions are refused
+
+- [x] RED (opus, headless, no tools): given the earlier text, the subject answered that a schema
+      mismatch gives `check` exit 0 and a "BASELINE TOO OLD" log with exit 3. The tool exits 2.
+- [x] The cron script ran against the real tool with a stub `logger`: unchanged baseline exit 0 and
+      no log; `summary.cpu.cores` changed: exit 1, "CHANGED: summary.cpu.cores"; baseline with
+      schema version 5: exit 2, "CHECK DID NOT RUN (exit 2): Error: the readings have schema
+      versions 5 and 6; take a new baseline with this version"; no baseline file: exit 2.
+- [x] `uvx --from fingerprint-machine==0.4.0 fingerprint-machine check` ran and reported the
+      changed field (exit 1).
+- [x] GREEN (opus and haiku): exit 2, CHECK DID NOT RUN, new baseline; old baseline checked with
+      the version that wrote it. Re-probe (haiku) after adding the `meta.tool_version` sentence
+      gave the pinned `uvx` command and quoted that sentence.
+- [x] Gaps closed: no command for running the version that wrote a baseline (added).
+- [x] Gaps declined: how to read a JSON field (general knowledge); a Windows form of the pinned
+      command (not run on Windows; the Windows section gives the interpreter options); exact stderr text of the refusal (the script logs
+      it verbatim); pausing the job during an upgrade (a run in between logs CHECK DID NOT RUN,
+      which names the remedy).
+- [x] Version-history finder over SKILL.md: no history line.
+- [x] Decisions: none - the skill keeps no ledger; the behaviour decision is in the CHANGELOG

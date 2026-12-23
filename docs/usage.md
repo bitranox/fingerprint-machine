@@ -79,8 +79,8 @@ it complements a package audit or a file integrity checker and does not replace 
 show up too: take a new baseline after an update.
 
 Take a new baseline after every upgrade of fingerprint-machine as well. When the upgrade raised the
-schema version (`meta.schema_version`), a check against the old baseline does not count what only one
-of the two readings has, so an added or removed device would go unreported.
+schema version (`meta.schema_version`), a check against the old baseline exits with 2 and asks for a
+new one.
 
 On a machine that starts containers or VPNs, their network interfaces, addresses and routes come and
 go and count as differences. There, take the baseline with the `--section`s you want and without
@@ -150,8 +150,8 @@ row has `field`, `original`, `actual`, `status` and `source`.
 ## Troubleshooting
 
 - `command not found` under sudo or cron: use the full path, `sudo "$(command -v fingerprint-machine)"`.
-- `fingerprint-machine --version` says 0.1.0, or `collect` says it needs Windows: pip or pipx ran on a
-  Python older than 3.15 and installed the old release. See the [install guide](../INSTALL.md#with-pip).
+- pip or pipx reports `No matching distribution found`: it runs on a Python older than 3.15. See the
+  [install guide](../INSTALL.md#with-pip).
 - Many `NeedsRootError` or access-denied entries, no serial numbers, or 0 memory modules: run it as
   root or from an elevated prompt.
 - A check reports changes nobody made: compare with the rights the baseline was taken with, and see
