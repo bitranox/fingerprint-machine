@@ -6,6 +6,14 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `typed_summary(reading)`: the summary of a reading as a `Summary` object with fixed fields, so an
+  editor or type checker finds a misspelled name. It works on a reading from `read_machine()` and on a
+  saved one from `load_reading()`; a value of the wrong type raises `NotAReadingError` naming the field.
+  `Summary` and the nine record types it holds are exported for annotations. `reading["summary"]` is
+  unchanged.
+
 ## [0.3.1] - 2026-12-22
 
 ### Changed

@@ -21,6 +21,29 @@ version), `summary` (the identity values under the same names on Windows and Lin
 section read. Without `sections` every section of the running system is read, which takes longer.
 The summary holds only what the chosen sections supply.
 
+## Read the summary with checked field names
+
+`typed_summary()` returns the same summary as an object with fixed fields, so an editor completes the
+names and a type checker finds a misspelled one:
+
+```python
+from fingerprint_machine import Summary, typed_summary
+
+summary: Summary = typed_summary(reading)
+print(summary.system.uuid, summary.os.machine_id)
+for disk in summary.disks:
+    print(disk.model, disk.serial)
+```
+
+The fields have the names of the dictionary's keys, and `reading["summary"]` stays as it is. Lists
+become tuples, and the object cannot be changed. A value the reading does not hold is `None`; `nics`,
+`scsi_controllers`, `disks` and `cpu.hypervisors` are then empty.
+
+It takes a reading from `load_reading()` too. A field that an older reading lacks gets its default, a
+field that only a newer version knows is ignored, and a value of the wrong type raises
+`NotAReadingError` naming the field, for example `summary.nics[0].mac`. `summary.as_json()` gives the
+dictionary back.
+
 ## Save a reading and check against it later
 
 ```python
@@ -113,6 +136,11 @@ else:
 | Name | What it does |
 |---|---|
 | `read_machine(*, label=None, sections=None, cpuid=True)` | Reads the machine the program runs on and returns the reading. `label` defaults to the computer name. `cpuid=False` never runs CPUID, which needs executable memory that endpoint security may flag. Values it may not read are missing or recorded as errors. Raises `UnsupportedPlatformError` |
+| `typed_summary(reading)` | Returns the reading's summary as a `Summary`. Raises `NotAReadingError` when there is no summary or a value has the wrong type |
+| `Summary` | The typed summary: `system`, `cpu`, `memory`, `nics`, `scsi_controllers`, `disks`, `os`, `windows`, `security`. `as_json()` returns it as a dictionary |
+| `SystemSummary`, `CpuSummary`, `MemorySummary` | The records in `system`, `cpu` and `memory` |
+| `NicSummary`, `ScsiControllerSummary`, `DiskSummary` | One entry of `nics`, `scsi_controllers` and `disks` |
+| `OsSummary`, `WindowsSummary`, `SecuritySummary` | The records in `os`, `windows` (every field `None` on Linux) and `security` |
 | `Section` | The names of the sections, for `sections`: `Section.SMBIOS`, `Section.DISKS`, `Section.NETWORK` and so on. `list(Section)` gives them all |
 | `save_json(path, document)` | Writes a reading or a comparison document to a file, atomically |
 | `load_reading(path, *, max_bytes=...)` | Loads a saved reading, also one saved from `collect --json`. Raises `NotAReadingError` |

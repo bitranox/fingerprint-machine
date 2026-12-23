@@ -1,0 +1,119 @@
+"""The typed summary: a reading's ``summary`` dictionary as records with fixed, checked fields."""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import fields
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+import fingerprint_machine as fm
+from fingerprint_machine.adapters.live_reading import read_live
+from fingerprint_machine.composition import build_testing
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from _typeshed import DataclassInstance
+
+    from fingerprint_machine.domain.json_types import JsonObject, JsonValue
+
+_READABLE = sys.platform == "win32" or sys.platform.startswith("linux")
+_SAMPLES: dict[str, object] = {
+    "str | None": "text",
+    "int | None": 7,
+    "int": 3,
+    "tuple[str, ...]": ("a", "b"),
+    "tuple[int | None, ...]": (1, None),
+}
+
+
+def _filled[R: DataclassInstance](record: type[R]) -> R:
+    """A record whose every field holds a value other than its default."""
+    values: dict[str, Any] = {f.name: _SAMPLES[str(f.type)] for f in fields(record)}
+    return record(**values)
+
+
+def _full_summary() -> fm.Summary:
+    return fm.Summary(
+        system=_filled(fm.SystemSummary),
+        cpu=_filled(fm.CpuSummary),
+        memory=_filled(fm.MemorySummary),
+        nics=(_filled(fm.NicSummary), fm.NicSummary(mac="00:00:5e:00:53:01")),
+        scsi_controllers=(_filled(fm.ScsiControllerSummary),),
+        disks=(_filled(fm.DiskSummary),),
+        os=_filled(fm.OsSummary),
+        windows=_filled(fm.WindowsSummary),
+        security=_filled(fm.SecuritySummary),
+    )
+
+
+@pytest.mark.os_agnostic
+def test_every_field_of_every_record_comes_back() -> None:
+    summary = _full_summary()
+    assert fm.typed_summary({"summary": summary.as_json()}) == summary
+
+
+@pytest.mark.os_agnostic
+def test_a_field_an_older_reading_lacks_takes_its_default() -> None:
+    assert fm.typed_summary({"summary": {}}) == fm.Summary()
+    older: JsonObject = {"summary": {"nics": [{"name": "eth0"}], "memory": {}}}
+    assert fm.typed_summary(older) == fm.Summary(nics=(fm.NicSummary(name="eth0"),))
+
+
+@pytest.mark.os_agnostic
+def test_a_field_a_newer_reading_adds_is_ignored() -> None:
+    newer: JsonObject = {"summary": {"os": {"name": "Debian", "flavour": 1}, "gpus": [{"name": "x"}]}}
+    assert fm.typed_summary(newer) == fm.Summary(os=fm.OsSummary(name="Debian"))
+
+
+_WRONG_TYPES: list[tuple[JsonValue, str]] = [
+    ({"system": {"uuid": 5}}, "summary.system.uuid"),
+    ({"cpu": {"cores": "4"}}, "summary.cpu.cores"),
+    ({"cpu": {"cores": True}}, "summary.cpu.cores"),
+    ({"cpu": {"cores": 4.0}}, "summary.cpu.cores"),
+    ({"cpu": {"hypervisors": "KVM"}}, "summary.cpu.hypervisors"),
+    ({"cpu": {"hypervisors": ["KVM", None]}}, "summary.cpu.hypervisors[1]"),
+    ({"memory": {"modules": None}}, "summary.memory.modules"),
+    ({"memory": {"module_sizes": [1, "2"]}}, "summary.memory.module_sizes[1]"),
+    ({"nics": [{}, {"mac": []}]}, "summary.nics[1].mac"),
+    ({"nics": {}}, "summary.nics"),
+    ({"disks": [None]}, "summary.disks[0]"),
+    ({"windows": None}, "summary.windows"),
+    ([], "summary"),
+    (None, "summary"),
+]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(("summary", "path"), _WRONG_TYPES)
+def test_a_value_of_the_wrong_type_is_refused_by_its_path(summary: JsonValue, path: str) -> None:
+    with pytest.raises(fm.NotAReadingError) as refused:
+        fm.typed_summary({"summary": summary})
+    assert str(refused.value).startswith(f"{path}: ")
+
+
+@pytest.mark.os_agnostic
+def test_a_document_without_a_summary_is_refused() -> None:
+    with pytest.raises(fm.NotAReadingError, match=r"^summary: "):
+        fm.typed_summary({"meta": {}})
+
+
+@pytest.mark.os_agnostic
+def test_text_the_kernel_did_not_write_as_utf8_is_kept() -> None:
+    assert fm.typed_summary({"summary": {"system": {"serial": "A\udc80"}}}).system.serial == "A\udc80"
+
+
+@pytest.mark.os_agnostic
+def test_a_saved_reading_gives_the_same_typed_summary(tmp_path: Path) -> None:
+    reading = read_live(build_testing().machine_sources())
+    fm.save_json(tmp_path / "a.json", reading)
+    assert fm.typed_summary(fm.load_reading(tmp_path / "a.json")) == fm.typed_summary(reading)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.skipif(not _READABLE, reason="reading a machine needs Windows or Linux")
+def test_the_typed_summary_of_this_machine_holds_what_its_dictionary_holds() -> None:
+    reading = fm.read_machine(sections=[fm.Section.PLATFORM, fm.Section.NETWORK, fm.Section.CPU], cpuid=False)
+    assert fm.typed_summary(reading).as_json() == reading["summary"]

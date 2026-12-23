@@ -39,6 +39,7 @@ moves or removes a module, a CLI option or a public name.
 - `src/fingerprint_machine/domain/network.py`  -  Joins the per-adapter WMI classes and the network class key into one record per adapter
 - `src/fingerprint_machine/domain/summary.py`  -  The `summary` block of a reading: picks the Windows or the Linux builder
 - `src/fingerprint_machine/domain/summary_model.py`  -  The summary as frozen records, the same fields on both OSes, and `fill_missing`
+- `src/fingerprint_machine/domain/summary_reader.py`  -  `typed_summary`: the `summary` dictionary of a reading, live or from a file, checked and turned back into those records
 - `src/fingerprint_machine/domain/summary_shared.py`  -  Summary fields read the same way on both OSes: decoded SMBIOS (system, BIOS, board, chassis, type 17 modules) and the `cpuid` section
 - `src/fingerprint_machine/domain/summary_windows.py`  -  The summary of a Windows reading (SMBIOS and CPUID first, then WMI, the registry and the `pci` section)
 - `src/fingerprint_machine/domain/summary_linux.py`  -  The summary of a Linux reading (SMBIOS and CPUID first, then `/sys/class/dmi/id`, sysfs and procfs; hardware only)
@@ -260,6 +261,7 @@ moves or removes a module, a CLI option or a public name.
 - `tests/test_settings_dotenv_numbers.py`  -  Digit-only `.env` values reach every text setting as the text the operator wrote
 - `tests/test_summary_builders.py`  -  The per-OS summary builders on the inputs the cross-OS fixture does not reach
 - `tests/test_summary_cross_os.py`  -  One VMware guest read under Windows and under Linux: the summaries agree on the hardware
+- `tests/test_typed_summary.py`  -  The typed summary: every field comes back, older and newer readings load, a wrong type is refused by its path
 - `tests/test_uefi_section.py`  -  The `uefi` section: the allowlisted variables read on both OSes, and the efivarfs listing on Linux
 - `tests/test_uefi_variables.py`  -  UEFI variable decoding from hand-built bytes, laid out as EDK2's MdePkg headers declare them
 - `tests/test_vm_generation_id.py`  -  The VM Generation ID: its value on Windows, its device on Linux, through the real collection
