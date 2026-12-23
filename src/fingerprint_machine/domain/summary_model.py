@@ -17,10 +17,11 @@ Contents:
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from typing import TYPE_CHECKING, cast
 
+# Lazy, not type-checking only: inspect.signature() evaluates the public annotations.
+lazy from .json_types import JsonObject, JsonValue
+
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
-
-    from .json_types import JsonObject, JsonValue
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -5,6 +5,9 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
+# Lazy, not type-checking only: inspect.signature() evaluates the public annotations.
+lazy from collections.abc import Sequence
+
 from ..adapters.config.deploy import deploy_configuration
 from ..adapters.config.display import display_config
 
@@ -22,13 +25,14 @@ from ..adapters.windows.platform import PwshpyPlatformSource
 from ..adapters.windows.registry import LibRegistrySource
 from ..application.machine_ports import LinuxSources, MachineSources, WindowsSources
 from ..domain.machine_errors import UnsupportedPlatformError
+lazy from ..application.collect import Section
+lazy from ..domain.json_types import JsonObject
 
 # Static conformance assertions - pyright verifies that each adapter function
 # structurally satisfies its corresponding Protocol at type-check time.
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable
 
-    from ..application.collect import Section
     from ..application.machine_ports import CpuidSource, LinuxSource, PlatformSource, RegistrySource
     from ..application.ports import (
         CheckLoggingConfig,
@@ -38,7 +42,6 @@ if TYPE_CHECKING:
         GetDefaultConfigPath,
         InitLogging,
     )
-    from ..domain.json_types import JsonObject
 
     _assert_get_config: GetConfig = get_config
     _assert_get_default_config_path: GetDefaultConfigPath = get_default_config_path

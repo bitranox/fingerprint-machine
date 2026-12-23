@@ -31,12 +31,13 @@ from .summary_model import (
     WindowsSummary,
 )
 
+# Lazy, not type-checking only: inspect.signature() evaluates the public annotations.
+lazy from .json_types import JsonObject, JsonValue
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from _typeshed import DataclassInstance
-
-    from .json_types import JsonObject, JsonValue
 
 
 def _refusal(path: str, wanted: str, value: JsonValue) -> NotAReadingError:

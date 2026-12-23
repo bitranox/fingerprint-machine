@@ -1,6 +1,7 @@
 """The library surface: reading this machine from Python, and the page that documents it."""
 
 import datetime as dt
+import inspect
 import re
 import sys
 from pathlib import Path
@@ -70,6 +71,37 @@ def test_a_saved_reading_checks_against_itself(tmp_path: Path) -> None:
 def test_the_library_page_documents_every_exported_name() -> None:
     page = _PAGE.read_text(encoding="utf-8")
     assert [name for name in fm.__all__ if f"`{name}" not in page] == []
+
+
+def _public_callables() -> dict[str, object]:
+    """Every exported name and the public methods this package gives it; exceptions inherit a C constructor."""
+    found: dict[str, object] = {}
+    for name in fm.__all__:
+        exported = getattr(fm, name)
+        if not (inspect.isclass(exported) and issubclass(exported, BaseException)):
+            found[name] = exported
+        if inspect.isclass(exported):
+            found |= {
+                f"{name}.{attribute}": value
+                for attribute, value in vars(exported).items()
+                if not attribute.startswith("_") and inspect.isfunction(value)
+            }
+    return found
+
+
+@pytest.mark.os_agnostic
+def test_every_exported_name_has_a_readable_signature() -> None:
+    """A name imported for type checking only makes the evaluation of a lazy annotation fail."""
+    unreadable: dict[str, str] = {}
+    public = _public_callables()
+    assert {"read_machine", "ComparisonResult", "Summary.as_json"} <= set(public)
+    for name, exported in public.items():
+        assert callable(exported)
+        try:
+            inspect.signature(exported)
+        except (NameError, ValueError) as error:
+            unreadable[name] = str(error)
+    assert unreadable == {}
 
 
 @pytest.mark.os_agnostic

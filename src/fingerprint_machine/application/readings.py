@@ -11,16 +11,14 @@ Contents:
 import json
 import os
 import secrets
-from typing import TYPE_CHECKING, NamedTuple, cast
+from typing import NamedTuple, cast
+
+# Lazy, not type-checking only: inspect.signature() evaluates the public annotations.
+lazy from pathlib import Path
 
 from ..domain.compare import Comparison, ReadingLabels, Score, compare_readings, comparison_document, score
 from ..domain.machine_errors import NotAReadingError
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    from ..domain.json_types import JsonObject, JsonValue
-
+lazy from ..domain.json_types import JsonObject, JsonValue
 
 #: The largest file read as a reading. A real reading is a few MB; the cap keeps a wrong path
 #: (a device, ``/dev/zero``, a disk image) from being read until memory runs out.
