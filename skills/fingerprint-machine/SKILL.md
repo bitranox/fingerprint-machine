@@ -11,12 +11,35 @@ field. It changes nothing on the machine it reads.
 
 ## Install and rights
 
+uv comes first. Where uv is already installed, run `uv self update` every time; when that answers
+that self-update is not available, update uv with the package manager that installed it
+(`brew upgrade uv`, `winget upgrade astral-sh.uv`). Where it is missing, install it and open a new
+shell:
+
 ```bash
-uvx --exclude-newer "7 days" fingerprint-machine --help      # run it once
-uv tool install --compile-bytecode --exclude-newer "7 days" fingerprint-machine
+curl -LsSf https://astral.sh/uv/install.sh | sh                                         # Linux
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"      # Windows
 ```
 
-`--exclude-newer "7 days"` skips releases younger than a week. uv fetches the Python 3.15 it needs.
+Then install the tool. The line is the same on both systems. For a scheduled job, only
+administrators may be able to change the tool: on Linux run all of these lines as root, on Windows
+use the block under "Watch for unauthorized changes".
+
+```bash
+uv tool install --managed-python --python 3.15 --compile-bytecode --exclude-newer "7 days" --exclude-newer-package "fingerprint-machine=false" --exclude-newer-package "pwshpy=false" --exclude-newer-package "lib-cli-exit-tools=false" --exclude-newer-package "lib-layered-config=false" --exclude-newer-package "lib-log-rich=false" --exclude-newer-package "lib-registry=false" --exclude-newer-package "fake-winreg=false" fingerprint-machine
+```
+
+- `--managed-python --python 3.15`: uv downloads its own Python 3.15 and ignores the system's.
+- `--exclude-newer "7 days"` is a cooldown: it skips third-party releases younger than a week.
+- `--exclude-newer-package "<name>=false"` exempts a package from it. The seven named ones are the
+  tool itself and libraries of the same author, so their new releases install at once. When one of
+  them needs a third-party release that is still skipped, uv installs the newest older version that
+  fits.
+- `uv tool upgrade fingerprint-machine` updates the tool and keeps the cooldown and the exemptions.
+- Shell does not find the command: run `uv tool update-shell` and open a new shell.
+
+To run it once without installing, use `uvx` in place of `uv tool install`, leave out
+`--compile-bytecode` and add the arguments at the end (`... fingerprint-machine --help`).
 
 - **Linux:** run the installed tool as root: `sudo "$(command -v fingerprint-machine)" collect ...`.
   sudo resets the PATH, so plain `sudo fingerprint-machine` and `sudo uvx` often find nothing.
@@ -152,7 +175,7 @@ exit "$rc"
   $env:UV_TOOL_DIR = "$env:ProgramFiles\fingerprint-machine\tools"
   $env:UV_TOOL_BIN_DIR = "$env:ProgramFiles\fingerprint-machine\bin"
   $env:UV_PYTHON_INSTALL_DIR = "$env:ProgramFiles\fingerprint-machine\python"
-  uv tool install --managed-python --python 3.15 --compile-bytecode --exclude-newer "7 days" fingerprint-machine
+  uv tool install --managed-python --python 3.15 --compile-bytecode --exclude-newer "7 days" --exclude-newer-package "fingerprint-machine=false" --exclude-newer-package "pwshpy=false" --exclude-newer-package "lib-cli-exit-tools=false" --exclude-newer-package "lib-layered-config=false" --exclude-newer-package "lib-log-rich=false" --exclude-newer-package "lib-registry=false" --exclude-newer-package "fake-winreg=false" fingerprint-machine
   ```
 
   Set the three variables again before `uv tool upgrade fingerprint-machine`. Keep the baseline and the comparison in a
@@ -206,9 +229,20 @@ comparison holds the same values.
 
 ## Bind a licence from Python
 
-`uv add "fingerprint-machine>=0.5.0"` (Python 3.15). When uv finds no solution and its
-hint names `exclude-newer`, a cooldown in your uv settings hides a new release or one of its
-dependencies: the hint gives the publishing date, so wait until that is older than your cooldown.
+The library needs Python 3.15; `uv init --managed-python --python 3.15 myproject` starts a project
+with it. Put the cooldown into the project's `pyproject.toml`, with the same
+exemptions as above:
+
+```toml
+[tool.uv]
+exclude-newer = "7 days"
+exclude-newer-package = { fingerprint-machine = false, pwshpy = false, lib-cli-exit-tools = false, lib-layered-config = false, lib-log-rich = false, lib-registry = false, fake-winreg = false }
+python-preference = "only-managed"
+```
+
+Then run `uv add "fingerprint-machine>=0.5.0"` in the project folder. When uv finds no solution and
+its hint names `exclude-newer`, the cooldown hides a third-party package that is still needed: the
+hint gives the publishing date, so wait until that is older than a week.
 
 Store keyed hashes of the ids, grouped by the
 part they belong to, and accept the machine while at least half of the parts still match:

@@ -64,16 +64,17 @@ lists every section and what is left out.
 
 ## Quick start
 
-With [uv](https://docs.astral.sh/uv/), which fetches the Python 3.15 the tool needs by itself:
+[Install or update uv](https://github.com/bitranox/fingerprint-machine/blob/main/INSTALL.md#install-or-update-uv) first. uv brings the Python 3.15 the tool
+needs along:
 
 ```bash
-uv tool install --compile-bytecode --exclude-newer "7 days" fingerprint-machine
+uv tool install --managed-python --python 3.15 --compile-bytecode --exclude-newer "7 days" --exclude-newer-package "fingerprint-machine=false" --exclude-newer-package "pwshpy=false" --exclude-newer-package "lib-cli-exit-tools=false" --exclude-newer-package "lib-layered-config=false" --exclude-newer-package "lib-log-rich=false" --exclude-newer-package "lib-registry=false" --exclude-newer-package "fake-winreg=false" fingerprint-machine
 ```
 
 `--exclude-newer "7 days"` is a cooldown: it skips releases younger than a week, so a hijacked
-package that is pulled again within that time never reaches you. The
-[install guide](https://github.com/bitranox/fingerprint-machine/blob/main/INSTALL.md)
-covers installing uv, pip with the same cooldown, and pipx.
+package that is pulled again within that time never reaches you. The packages named after it come from
+the author of this tool and are exempt. The [install guide](https://github.com/bitranox/fingerprint-machine/blob/main/INSTALL.md)
+explains every option, updating and uninstalling.
 
 Read the machine, then compare it later:
 
@@ -85,6 +86,22 @@ fingerprint-machine check before.json --diff-only
 # Linux
 sudo "$(command -v fingerprint-machine)" collect --out before.json
 sudo "$(command -v fingerprint-machine)" check before.json --diff-only
+```
+
+`check` and `compare` list every field that changed and exit with 1. This is what `compare` prints for
+two example readings in which only the system serial number differs:
+
+```text
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ field                         ┃ original                               ┃ actual                                ┃ status ┃ source                             ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ smbios.raw_hex                │ 001a0000010200e8030000000000000000000… │ 001a0000010200e803000000000000000000… │ diff   │ smbios table                       │
+│ smbios.structures[=1].strings │ ["Example Systems", "Model X",         │ ["Example Systems", "Model X",        │ diff   │ smbios table                       │
+│                               │ "1.0",...                              │ "1.0",...                             │        │                                    │
+│ smbios.system.serial          │ SER-0001                               │ SER-0002                              │ diff   │ smbios type 1 system serial number │
+│ summary.system.serial         │ SER-0001                               │ SER-0002                              │ diff   │ smbios type 1 system serial number │
+└───────────────────────────────┴────────────────────────────────────────┴───────────────────────────────────────┴────────┴────────────────────────────────────┘
+identical: 262 of 266 scored fields (98.5 %)
 ```
 
 It also runs without administrator or root rights. Values it may not read are then recorded as
@@ -103,14 +120,18 @@ bind a licence through the Python API. Install it from within Claude Code:
 
 ## Documentation
 
-- [Install guide](https://github.com/bitranox/fingerprint-machine/blob/main/INSTALL.md): uv, pip, pipx, from source
+- [Install guide](https://github.com/bitranox/fingerprint-machine/blob/main/INSTALL.md): uv, the cooldown, updating, from source
 - [Usage](https://github.com/bitranox/fingerprint-machine/blob/main/docs/usage.md): commands, options, exit codes, JSON output
 - [Python library](https://github.com/bitranox/fingerprint-machine/blob/main/docs/library.md): the API, with examples
 - [What a reading holds](https://github.com/bitranox/fingerprint-machine/blob/main/docs/reading.md): every section, and what is never written
 - [How comparing works](https://github.com/bitranox/fingerprint-machine/blob/main/docs/comparing.md): what counts as a difference
 - [Configuration and logging](https://github.com/bitranox/fingerprint-machine/blob/main/CONFIG.md)
 - [Changelog](https://github.com/bitranox/fingerprint-machine/blob/main/CHANGELOG.md)
+- [AI stance](https://github.com/bitranox/fingerprint-machine/blob/main/ai-stance.md): why AI is used as a tool here
+- [AI transparency](https://github.com/bitranox/fingerprint-machine/blob/main/ai-transparency.md): what the AI did, what the human did, how it is tested
 - For contributors: [contributor guide](https://github.com/bitranox/fingerprint-machine/blob/main/CONTRIBUTING.md), [development handbook](https://github.com/bitranox/fingerprint-machine/blob/main/DEVELOPMENT.md),
   [module reference](https://github.com/bitranox/fingerprint-machine/blob/main/docs/systemdesign/module_reference.md)
 
-Licensed under the [MIT License](https://github.com/bitranox/fingerprint-machine/blob/main/LICENSE).
+## License
+
+[MIT License](https://github.com/bitranox/fingerprint-machine/blob/main/LICENSE).

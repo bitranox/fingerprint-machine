@@ -16,7 +16,7 @@ dependencies = [
     # Parses --set override values (adapters/config/overrides.py); ships with pydantic.
     "pydantic-core",
     "pwshpy>=1.25.0",
-    "lib-registry>=3.4.1",
+    "lib-registry>=3.6.0",
     "cryptography>=51.0.1",
     "rich>=15.0.0",
 ]
@@ -58,7 +58,7 @@ dev = [
   "pytest>=9.2.0",
   "pytest-cov>=7.1.0",
   "pytest-xdist>=3.9.0",
-  "hypothesis>=6.177.0",
+  "hypothesis>=6.177.1",
   "ruff>=0.17.7",
   "pyright[nodejs]>=1.1.414",
   "bandit>=1.9.4",
@@ -76,7 +76,7 @@ dev = [
   # "codecov-cli>=11.2.8",
   "pip-audit>=2.10.1",
   "textual>=8.2.8",
-  "import-linter>=2.17",
+  "import-linter>=2.18",
   "httpx2>=2.18.1",
   # Transitive CVE pins: each raises the floor of a package another dependency pulls in.
   "click>=8.5.1",                # CVE-2026-7246
@@ -175,11 +175,11 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 [tool.ruff.lint.per-file-ignores]
 # Notebooks: a `!cmd` never raises, so CI sees a failing shell command only through
 # `assert _exit_code == N` after it: IPython injects `_exit_code` at run time (F821) and those
-# asserts are the gate (S101). The install cell runs pip and uv as argument lists rather than
+# asserts are the gate (S101), each naming the exit code it expects (PLR2004). The install cell runs pip and uv as argument lists rather than
 # `!` lines, which put a checkout path with a space into the shell unquoted; one argument is the
 # path the cell found, which S603 cannot tell from untrusted input, and the cell prints each
 # install's output the way a `!` line showed it (T201).
-"notebooks/*.ipynb" = ["F821", "S101", "S603", "T201"]
+"notebooks/*.ipynb" = ["F821", "PLR2004", "S101", "S603", "T201"]
 # Tests: assert is standard, test fixtures have passwords, magic values are clearer inline, temp paths are fine.
 # PLC0415: local/deferred imports are a deliberate test idiom - several tests import inside the test
 # body to exercise import-time and cache behaviour, so moving them to module top would defeat intent.

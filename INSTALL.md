@@ -2,98 +2,52 @@
 
 [Back to the README](README.md)
 
-It needs Python 3.15 or newer, and Windows or Linux. uv fetches a suitable Python by itself; pip
-and pipx need one that is already installed. With an older Python, pip and pipx find no version to
-install.
+## Install or update uv
 
-## With uv (recommended)
-
-### 1. Install uv
+Linux:
 
 ```bash
-# Linux, through your distribution's pipx
-pipx install uv
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
+
+Windows (PowerShell):
 
 ```powershell
-# Windows (PowerShell)
-winget install --id=astral-sh.uv -e
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-The [uv installation page](https://docs.astral.sh/uv/getting-started/installation/) lists every other way,
-its standalone installer included. Open a new terminal afterwards so `uv` and `uvx` are on the PATH.
-
-### 2. Install the tool, with a cooldown
+You already have uv? Update it:
 
 ```bash
-uv tool install --compile-bytecode --exclude-newer "7 days" fingerprint-machine
-uv tool upgrade fingerprint-machine      # later; keeps both options
+uv self update
 ```
 
-`--exclude-newer "7 days"` skips every release younger than seven days, for the tool and for all its
-dependencies. A hijacked release that is found and pulled within that time never reaches you. The
-price is that a new version of the tool arrives a week late too. To take a release at once, install
-it without the option:
+If that answers "Self-update is only available for uv binaries installed via the standalone
+installation scripts", a package manager installed uv: update it there, for example with
+`brew upgrade uv` or `winget upgrade astral-sh.uv`.
+
+## Install fingerprint-machine
+
+fingerprint-machine runs on Python 3.15, on Windows and Linux. You do not need to install Python
+yourself, uv brings 3.15 along:
 
 ```bash
-uv tool install --reinstall --compile-bytecode fingerprint-machine
+uv tool install --managed-python --python 3.15 --compile-bytecode --exclude-newer "7 days" --exclude-newer-package "fingerprint-machine=false" --exclude-newer-package "pwshpy=false" --exclude-newer-package "lib-cli-exit-tools=false" --exclude-newer-package "lib-layered-config=false" --exclude-newer-package "lib-log-rich=false" --exclude-newer-package "lib-registry=false" --exclude-newer-package "fake-winreg=false" fingerprint-machine
 ```
 
-`--compile-bytecode` compiles the tool's Python files at install time, as you. Without it the first
-run as root writes root-owned cache files into your tool environment, and a later `uv tool upgrade`
-or `uv tool uninstall` fails on them.
+- `--managed-python --python 3.15`: uv downloads its own Python 3.15. The Python of your system is not
+  used or changed.
+- `--compile-bytecode`: compiles the tool's Python files now, as you. Without it the first run as root
+  writes root-owned cache files into the tool's folder, and a later `uv tool upgrade` or
+  `uv tool uninstall` fails on them.
+- `--exclude-newer "7 days"`: a cooldown. Packages released in the last seven days are skipped, so a
+  hijacked release that is pulled within that time never reaches you.
+- `--exclude-newer-package "fingerprint-machine=false"`: the cooldown applies to the dependencies, not to
+  fingerprint-machine itself. The other packages named this way come from the same author.
 
-### Run it once, without installing
+If the shell does not find the command afterwards, run `uv tool update-shell` and open a new shell.
 
-```bash
-uvx --exclude-newer "7 days" fingerprint-machine --help
-```
-
-On Linux, install the tool rather than using `sudo uvx`: sudo resets the PATH, so root finds no uv,
-and root's own uv would download a second Python.
-
-## With pip
-
-Use a virtual environment, made with Python 3.15 or newer (`python --version`):
-
-```bash
-python -m venv .venv
-source .venv/bin/activate                # Windows: .venv\Scripts\activate
-python -m pip install --upgrade "pip>=26.1"
-python -m pip install --uploaded-prior-to=P7D fingerprint-machine
-```
-
-`--uploaded-prior-to=P7D` is pip's cooldown: only files uploaded at least seven days ago are
-considered, dependencies included. It needs pip 26.1 or newer, which the line before it installs.
-pip does not remember the option, so repeat it when you upgrade:
-
-```bash
-python -m pip install --upgrade --uploaded-prior-to=P7D fingerprint-machine
-```
-
-## With pipx
-
-```bash
-pipx install --python python3.15 fingerprint-machine
-pipx upgrade fingerprint-machine
-```
-
-## From source
-
-The repository commits a `uv.lock`, which pins every package, transitive ones included, to an exact
-version and file hash. This installs exactly that set:
-
-```bash
-git clone https://github.com/bitranox/fingerprint-machine.git
-cd fingerprint-machine
-uv sync --locked
-uv run fingerprint-machine --help
-```
-
-The published package declares only lower bounds for its dependencies, so an install from PyPI
-without a cooldown takes the newest release of each one at that moment.
-
-## Check the installation
+Check the installation:
 
 ```bash
 fingerprint-machine --version
@@ -103,10 +57,48 @@ The command is also installed as `fingerprint_machine`. Reading everything needs
 an elevated prompt on Windows; [Using fingerprint-machine](docs/usage.md) shows how to run it and
 what is missing without those rights.
 
+Try it without installing:
+
+```bash
+uvx --managed-python --python 3.15 --exclude-newer "7 days" --exclude-newer-package "fingerprint-machine=false" --exclude-newer-package "pwshpy=false" --exclude-newer-package "lib-cli-exit-tools=false" --exclude-newer-package "lib-layered-config=false" --exclude-newer-package "lib-log-rich=false" --exclude-newer-package "lib-registry=false" --exclude-newer-package "fake-winreg=false" fingerprint-machine --help
+```
+
+On Linux, install the tool rather than using `sudo uvx`: sudo resets the PATH, so root often finds no
+uv, and root's own uv would download a second Python.
+
+## Use it as a library
+
+[Using fingerprint-machine from Python](docs/library.md) shows how to add it to a project and has
+examples.
+
+## From source
+
+The repository commits a `uv.lock`, which pins every package, transitive ones included, to an exact
+version and file hash. This installs exactly that set:
+
+```bash
+git clone https://github.com/bitranox/fingerprint-machine.git
+cd fingerprint-machine
+uv sync --managed-python --python 3.15 --locked
+uv run fingerprint-machine --help
+```
+
+The published package declares only lower bounds for its dependencies, so an install from PyPI
+takes the newest release of each one that the cooldown allows.
+
+## Update
+
+```bash
+uv tool upgrade fingerprint-machine
+```
+
+The Python version, the cooldown and the compiling you installed with are kept.
+
 ## Uninstall
 
 ```bash
-uv tool uninstall fingerprint-machine            # installed with uv
-pipx uninstall fingerprint-machine               # installed with pipx
-python -m pip uninstall fingerprint-machine      # in the virtual environment
+uv tool uninstall fingerprint-machine
 ```
+
+Configuration files you created with `config-deploy` stay; [CONFIG.md](CONFIG.md#file-locations)
+lists where they are.

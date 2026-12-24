@@ -88,6 +88,21 @@ go and count as differences. There, take the baseline with the `--section`s you 
 
 ## Commands
 
+```text
+fingerprint-machine [GLOBAL OPTIONS] COMMAND [OPTIONS]
+```
+
+Global options go before the command:
+
+| Option                           | Meaning                                                                    |
+|----------------------------------|----------------------------------------------------------------------------|
+| `--version`                      | show the version and exit                                                  |
+| `--traceback` / `--no-traceback` | show the full Python traceback on errors                                   |
+| `--profile NAME`                 | load the configuration of a named profile                                  |
+| `--set SECTION.KEY=VALUE`        | override one configuration setting; repeatable                             |
+| `--env-file FILE`                | read this `.env` file instead of searching the folders above for one       |
+| `-h`, `--help`                   | show the help; also after a command, for example `collect --help`          |
+
 ### `collect`
 
 ```text
@@ -150,8 +165,6 @@ row has `field`, `original`, `actual`, `status` and `source`.
 ## Troubleshooting
 
 - `command not found` under sudo or cron: use the full path, `sudo "$(command -v fingerprint-machine)"`.
-- pip or pipx reports `No matching distribution found`: it runs on a Python older than 3.15. See the
-  [install guide](../INSTALL.md#with-pip).
 - Many `NeedsRootError` or access-denied entries, no serial numbers, or 0 memory modules: run it as
   root or from an elevated prompt.
 - A check reports changes nobody made: compare with the rights the baseline was taken with, and see
@@ -162,7 +175,10 @@ row has `field`, `original`, `actual`, `status` and `source`.
 The tool reads layered configuration (defaults, app, host, user, `.env`, environment) and logs
 through [lib_log_rich](https://github.com/bitranox/lib_log_rich). Reading a machine needs neither;
 see [CONFIG.md](../CONFIG.md) to change log levels or targets. The `config`, `config-deploy`,
-`config-generate-examples`, `info`, `logdemo` and `fail` commands belong to this part:
+`config-generate-examples`, `info`, `logdemo` and `fail` commands belong to this part. The options of
+the three `config` commands are in [CONFIG.md](../CONFIG.md#cli-commands). `logdemo --theme NAME`
+previews the log output in the theme `classic`, `dark`, `neon` or `pastel`, and `fail` raises an error on
+purpose, to test error handling. `info` and `fail` have no options.
 
 ```bash
 fingerprint-machine info                          # version and project details

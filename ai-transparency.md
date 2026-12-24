@@ -24,28 +24,57 @@ you can weigh the work on its merits. The reasoning behind working this way is i
   off Windows, so the registry code runs for real in the tests), and comparing readings field by
   field with changing counters left out of the score. On Linux the tool reads sysfs, procfs and
   kernel ioctls directly and never parses another tool's text output.
-- The human reviewed and corrected the work at each step; what ships is what they signed off on.
-- Every commit went out under the human's name and authority, with no AI co-author line. The
-  human is responsible for what is published.
+- The rules for comparing are theirs too: the exit codes a scheduled check can rely on (0 no
+  differences, 1 differences, 2 could not run, which includes a defect in the program), values that
+  change on their own are shown but never counted, devices are matched by what they are and not by
+  their place in a list, and only readings of the current schema version are compared.
+- So is what the package offers besides the command: a small Python API with a typed summary, a
+  licence example that asks for at least three parts of the machine, and a Claude Code skill.
+- All code is always reviewed by hand. The human corrected the work at each step; what ships is what
+  they signed off on.
+- Every commit went out under the human's name and authority. The human is responsible for what is
+  published.
 
 ## Where the AI was used
 
 As a tool, under the human's direction, it did the mechanical parts: typing the SMBIOS decoders,
 the readers, the CLI commands, the tests and the docs to the human's design; building synthetic
 test machines so no real serial or key appears in the repository; running the tool on real
-Windows and Linux machines and fixing what those runs showed; and checking the prose against the code so the
-docs describe what the code does now. None of the decisions, and none of the accountability, were
-the AI's.
+Windows and Linux machines and fixing what those runs showed; and checking the prose against the
+code so the docs describe what the code does now. None of the decisions, and none of the
+accountability, were the AI's.
 
 ## What's been checked
 
-The gate is `make test`, and CI runs the same checks: Ruff (lint and format), Pyright in strict
-mode, the import-linter layer contracts, Bandit, pip-audit, and Pytest with coverage, including
-the doctests in the source modules. The tests replay a recorded synthetic machine through the real
-CLI, and tests read the CI's own Windows and Linux
-runners for real. A planted product key proves that no
-full key reaches the output. CI runs on Linux and Windows under
-Python 3.15. The badges at the top of the README report the live state.
+The gate is `make test`, on Linux and on Windows under Python 3.15: Ruff (lint and format), Pyright in
+strict mode, the import-linter layer contracts, Bandit, pip-audit, and Pytest with coverage, including
+the doctests in the source modules. A release also needs a passing `make test-all` for exactly the
+released files, which runs Pytest and Pyright on every supported Python version.
+
+The end-to-end tests are part of that run and read the real machine they run on, not a recording:
+
+- `tests/test_windows_collect.py` runs `collect --json` on Windows and checks the whole reading.
+- `tests/test_linux_collect.py`, `tests/test_linux_pci_collect.py` and
+  `tests/test_linux_disks_network.py` run `collect` on Linux for the CPUID, PCI, device, disk and network
+  sections. The CPU vendor and the number of PCI devices must match what the kernel reports.
+- `tests/test_library.py` and `tests/test_typed_summary.py` read the machine through the Python API, on
+  both systems.
+- `tests/test_module_entry.py`, `tests/test_cli_config_errors.py` and `tests/test_safe_console.py` start the
+  program as a process of its own and check its output and exit code.
+
+The other tests replay a synthetic machine, most of them through the real command line. A planted
+product key proves there that no full key reaches the output.
+
+GitHub Actions does not run on every push. It has three workflows:
+
+- `default_cicd_public.yml`, every night or started by hand: the checks above on Linux and Windows with
+  Python 3.15 (a pip-audit finding fails `make test`, here it only warns), the built package installed
+  into a clean environment, and the notebook `notebooks/Quickstart.ipynb`.
+- `codeql.yml`, once a week or started by hand: CodeQL code scanning.
+- `default_release_public.yml`, on a version tag: builds the package and publishes it to PyPI. It runs no
+  tests.
+
+The badges at the top of the README report the live state.
 
 ## Checking it yourself
 

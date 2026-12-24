@@ -3,9 +3,36 @@
 [Back to the README](../README.md). The sections and their fields are in
 [What a reading holds](reading.md).
 
-This guide needs fingerprint-machine 0.5.0 or newer and Python 3.15. Add it to a project with `uv add fingerprint-machine` or
-`pip install fingerprint-machine`. Import everything from `fingerprint_machine`; the modules below it
-are internal and may change in any release.
+Import everything from `fingerprint_machine`; the modules below it are internal and may change in any
+release.
+
+## Add it to a project
+
+fingerprint-machine supports Python 3.15. [Install or update uv](../INSTALL.md#install-or-update-uv) first,
+then start a project with uv's own Python 3.15:
+
+```bash
+uv init --managed-python --python 3.15 myproject
+```
+
+Add a cooldown to its `pyproject.toml`. It skips packages released in the last seven days; the packages
+listed as `false` come from the author of fingerprint-machine and are exempt:
+
+```toml
+[tool.uv]
+exclude-newer = "7 days"
+exclude-newer-package = { fingerprint-machine = false, pwshpy = false, lib-cli-exit-tools = false, lib-layered-config = false, lib-log-rich = false, lib-registry = false, fake-winreg = false }
+python-preference = "only-managed"
+```
+
+Then, in the project folder:
+
+```bash
+uv add fingerprint-machine
+```
+
+Update it with `uv lock --upgrade-package fingerprint-machine` and `uv sync`, remove it with
+`uv remove fingerprint-machine`.
 
 ## Read this machine
 
@@ -141,7 +168,7 @@ else:
 | Name | What it does |
 |---|---|
 | `read_machine(*, label=None, sections=None, cpuid=True)` | Reads the machine the program runs on and returns the reading. `label` defaults to the computer name. `cpuid=False` never runs CPUID, which needs executable memory that endpoint security may flag. Values it may not read are missing or recorded as errors. Raises `UnsupportedPlatformError` |
-| `typed_summary(reading)` | Returns the reading's summary as a `Summary`. Raises `NotAReadingError` when there is no summary or a value has the wrong type |
+| `typed_summary(reading)` | Returns the reading's summary as a `Summary`. Raises `NotAReadingError` when the reading has another schema version or no summary, a field is missing or unknown, or a value has the wrong type |
 | `Summary` | The typed summary: `system`, `cpu`, `memory`, `nics`, `scsi_controllers`, `disks`, `graphics_cards`, `monitors`, `os`, `windows`, `security`. `as_json()` returns it as a dictionary |
 | `SystemSummary`, `CpuSummary`, `MemorySummary` | The records in `system`, `cpu` and `memory` |
 | `NicSummary`, `ScsiControllerSummary`, `DiskSummary` | One entry of `nics`, `scsi_controllers` and `disks` |
@@ -150,11 +177,11 @@ else:
 | `Section` | The names of the sections, for `sections`: `Section.SMBIOS`, `Section.DISKS`, `Section.NETWORK` and so on. `list(Section)` gives them all |
 | `save_json(path, document)` | Writes a reading or a comparison document to a file, atomically |
 | `load_reading(path, *, max_bytes=...)` | Loads a saved reading, also one saved from `collect --json`. Raises `NotAReadingError` |
-| `check(baseline, fresh)` | Compares a baseline with a newer reading and returns a `ComparisonResult` |
-| `compare_files(original, actual)` | Compares two saved readings and returns a `ComparisonResult`. Works on every system, macOS included |
+| `check(baseline, fresh)` | Compares a baseline with a newer reading and returns a `ComparisonResult`. Raises `NotAReadingError` when either has another schema version |
+| `compare_files(original, actual)` | Compares two saved readings and returns a `ComparisonResult`. Works on every system, macOS included. Raises `NotAReadingError` like `load_reading()` and `check()` |
 | `ComparisonResult` | `comparison.differences()` lists the paths that differ, `comparison.rows` holds every compared field with both values, `score` the counts, `labels` the two names, and `document` the same result as JSON |
 | `UnsupportedPlatformError` | Raised by `read_machine` on a system that is neither Windows nor Linux |
-| `NotAReadingError` | Raised by `load_reading()` for a file that is not a reading, and by `typed_summary()` |
+| `NotAReadingError` | Raised by `load_reading()` for a file that is not a reading, by `check()` and `compare_files()` for a reading of another schema version, and by `typed_summary()` for a summary it cannot read. A `ValueError` |
 | `get_config()` | The merged configuration of the command line tool, see [CONFIG.md](../CONFIG.md) |
 | `print_info()` | Prints the installed version and the project links |
 

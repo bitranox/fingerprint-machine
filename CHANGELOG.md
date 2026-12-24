@@ -6,6 +6,23 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+### Changed
+
+- The install guide describes one way, uv with its own Python 3.15 and a seven-day cooldown for the
+  dependencies. It starts with installing or updating uv, and no longer covers pip and pipx.
+- The usage page lists the global options and the options of `logdemo`. The library guide shows how to
+  add the package to a project and names every function that raises `NotAReadingError`.
+- The README links the AI stance and the AI transparency page. The transparency page names the
+  end-to-end tests and says when CI runs.
+- The shipped Claude Code skill installs the same way: uv first, its own Python 3.15, and a cooldown
+  that exempts this package and its author's libraries.
+- Raised the floor of `lib-registry` to 3.6.0.
+
+### Fixed
+
+- The Quickstart notebook expects exit code 2 from `fail`, as the program has returned since 0.5.0. It
+  expected 1, which made the nightly CI run fail.
+
 ## [0.5.0] - 2026-12-24
 
 ### Changed
