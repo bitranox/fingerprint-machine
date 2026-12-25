@@ -9,6 +9,7 @@
 [![Code Style: Ruff](https://img.shields.io/badge/Code%20Style-Ruff-46A3FF?logo=ruff&labelColor=000)](https://docs.astral.sh/ruff/)
 [![codecov](https://codecov.io/gh/bitranox/fingerprint-machine/graph/badge.svg)](https://codecov.io/gh/bitranox/fingerprint-machine)
 [![security: bandit](https://img.shields.io/badge/security-bandit-yellow.svg)](https://github.com/PyCQA/bandit)
+[![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-blue.svg)](https://deepwiki.com/bitranox/fingerprint-machine)
 
 Move a machine to other hardware or another hypervisor and its identity changes: system UUID,
 serials, MAC addresses, disk ids, the Windows device id. Any of these can break a licence, Windows
@@ -131,6 +132,10 @@ bind a licence through the Python API. Install it from within Claude Code:
 - [AI transparency](https://github.com/bitranox/fingerprint-machine/blob/main/ai-transparency.md): what the AI did, what the human did, how it is tested
 - For contributors: [contributor guide](https://github.com/bitranox/fingerprint-machine/blob/main/CONTRIBUTING.md), [development handbook](https://github.com/bitranox/fingerprint-machine/blob/main/DEVELOPMENT.md),
   [module reference](https://github.com/bitranox/fingerprint-machine/blob/main/docs/systemdesign/module_reference.md)
+
+Explore the code: [architecture diagram](https://gitdiagram.com/bitranox/fingerprint-machine) (GitDiagram),
+[ask questions about it](https://deepwiki.com/bitranox/fingerprint-machine) (DeepWiki). Both are made by AI of
+third parties and may contain errors.
 
 ## License
 
