@@ -6,6 +6,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-25
+
 ### Changed
 
 - The install guide describes one way, uv with its own Python 3.15 and a seven-day cooldown for the
